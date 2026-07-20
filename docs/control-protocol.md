@@ -55,6 +55,7 @@ Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的�
 默认 keep-alive 周期为 3.0 秒；连续漏过 3 个周期判定连接异常。握手阶段也接受并回显 `CALV`。
 client 的 `ServerProxy` 把 keep-alive alarm 设置为 `rate × 3` 并立即重建 timer；默认死亡窗口为 9 秒。alarm 到期记录 server dead，并以 `server is not responding` 原因调用 client disconnect。
 alarm reset 先移除旧 timer handler、删除旧 timer并清空指针；只有窗口大于 0 才创建新的 one-shot timer。
+server proxy 的主动 keep-alive tick 仅调用 `send_keep_alive_1_6()`，即发送无 payload 的 `CALV`；发送函数本身不改 heartbeat 状态。
 
 client 每次 input-ready 持续读取 4-byte message code 直到当前 stream 返回 0，之后才统一冲刷压缩鼠标移动。code 短于 4 bytes 以 `incomplete message from server` 断开；unknown code 以 `invalid message from server` 断开；解析抛 `XBadClient` 时先回 `EBAD`，再以同一 invalid 原因断开。
 
