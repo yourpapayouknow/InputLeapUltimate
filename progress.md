@@ -26,6 +26,9 @@
   - 检查真实 link line、CMake cache、SDK libc++ 和 reference 状态，确认是构建参数问题且受控源码未变。
   - 显式传 SDK 后完成所有核心和测试 target；最终仅 macOS bundle 的 Qt rpath 打包失败。
   - 运行 CTest：GUI suite 通过；integration 失败 5 个 macOS clipboard/HID 用例；unit suite 也失败，待单独定位。
+  - 将 unit 缩小为 126/128，通过之外仅两个 SSL fingerprint 固定向量失败。
+  - 检查 macOS TCC：当前 event listen/post 均未授权，确认 HID integration 不具备运行前置。
+  - 将 macOS clipboard integration 缩小为 11/13 通过，仅两项值比较待解析。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -49,6 +52,8 @@
 | 原版第一轮完整 build | 未改源码完成编译链接 | configure 通过；71% 链接因空 sysroot 失败 | 未通过，根因已定位 |
 | 原版第二轮代码 build | 核心、GUI、client/server、测试二进制生成 | 全部生成；仅最终 bundle packaging 失败 | 核心通过，打包未通过 |
 | 原版 CTest | 三个 suite 全通过或列出真实基线 | GUI 通过；unit/integration 失败 | 未通过，继续定位 |
+| 原版 unit brief | 定位所有失败项 | 126/128；仅 SSL fingerprint 固定向量 2 项 | 已定位 |
+| macOS input TCC | 具备 listen/post 权限 | listen=false，post=false | 阻止 HID 真机验收 |
 
 ## 错误日志
 

@@ -61,6 +61,9 @@
 - 当前 Homebrew OpenSSL 3.6 静态库按 macOS 26 构建，而 Xcode 16.3 SDK 标称 15.4，链接产生大量“newer macOS version”警告；本机运行成功，但不能据此声称低版本部署兼容。
 - 初次 CTest：`guiunittests` 通过；`integrationtests` 失败 5 项，分别为 `OSXClipboardTests` 两项 add/get 和 `OSXKeyStateTests` 三项 fake-and-poll；`unittests` 也失败，具体用例待单独 brief 运行定位。
 - macOS HID fake-and-poll 测试在当前执行环境未观察到注入按键；这可能涉及 IOHIDPostEvent 已弃用、辅助功能/Input Monitoring 授权或当前 macOS 行为，必须通过原版 GUI 权限状态和真机事件验证后才能定性。
+- 单独运行 unit brief：128 项中 126 通过，只有 `SecureUtilsTest.FormatSslFingerprintHexWithSeparators` 和 `SecureUtilsTest.CreateFingerprintRandomArt` 失败。实际 fingerprint 仍为格式正确的 32-byte SHA-256 表示，但固定伪随机向量与期望不同，需按当前 OpenSSL 3.6 行为标注基线漂移。
+- 直接调用 macOS TCC preflight：`CGPreflightListenEventAccess=false`、`CGPreflightPostEventAccess=false`，足以解释当前 3 个 `OSXKeyStateTests.fakeAndPoll_*` 失败；不能通过修改代码绕过权限门禁。
+- 单独运行 `OSXClipboardTests.*`：13 项中 11 通过，仅 add-new 与 add-replace 的值比较失败，真实格式差异待读取日志。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -106,7 +109,7 @@
 | 原版构建工具/子模块初始缺失 | 已安装 CMake/Qt 并初始化两个锁定子模块；下一步执行标准 Debug configure/build/test。 |
 | 原版第一次链接找不到 libc++ | CMake 的 `CMAKE_OSX_SYSROOT` 为空但上游仍写出 `--sysroot`；下一次显式传本地 SDK path。 |
 | 原版 bundle 打包失败 | `macdeployqt` 与当前 Homebrew Qt 6.11 rpath 不匹配；与已构建核心/测试分开跟踪，不改源码掩盖。 |
-| 原版 CTest 非全绿 | GUI tests 通过；integration 的 clipboard/HID 和 unit suite 有失败，继续单独定位及检查 macOS 权限。 |
+| 原版 CTest 非全绿 | GUI 全过；unit 126/128；clipboard 11/13；HID 失败确认当前 TCC listen/post 均未授权。 |
 
 ## 资源
 

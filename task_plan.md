@@ -126,6 +126,8 @@
 | 原版 build 链接时报 `library 'c++' not found` | 1 | 已证明空 `CMAKE_OSX_SYSROOT` 破坏 link line；重新 configure 时显式传 Xcode SDK path。 |
 | `InputLeap_MacOS` bundle 的 Qt rpath 解析失败 | 1 | 核心和测试二进制已完成；将打包兼容作为独立问题，基线阶段先运行测试。 |
 | CTest 中 unit/integration 未全过 | 1 | GUI tests 已过；下一步用 brief/filter 单独定位 unit，检查 clipboard/HID 失败所需权限与系统行为。 |
+| unit 固定 SSL fingerprint 向量 2 项失败 | 1 | 已确认其余 126 项通过；记录当前 OpenSSL 3.6 输出，后续契约区分格式语义与旧伪随机 fixture。 |
+| HID integration 3 项失败 | 1 | TCC preflight 明确 listen/post 都为 false；保留失败，需用户在原版 GUI 授权后做真机门禁。 |
 
 ## 备注
 
