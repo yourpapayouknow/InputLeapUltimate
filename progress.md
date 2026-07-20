@@ -51,6 +51,7 @@
   - 开始连接状态机追踪；CodeGraph 确认 `Client::connect` 到 `handshakeComplete` 由异步 stream 回调桥接，静态 direct trace 在此断开。
   - 展开 client connect/connected/failed：固化 suspended/幂等、每次 resolve、安全级别、handler/timer 注册顺序、wait-for-hello 与 clipboard reset/失败清理语义。
   - 展开 `setupConnection/handle_hello`：固化六类 handler、版本兼容条件、hello-back/self-version、screen/timeout 顺序以及缓存消息补发 input-ready 的边沿语义。
+  - 追踪 server accept/unknown proxy：固化 hello-back 长度/版本校验、stream 所有权移交、正式 1.6 proxy 升级，以及 ready 前不发布成功的两阶段语义。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
