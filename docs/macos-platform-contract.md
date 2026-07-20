@@ -28,6 +28,14 @@
 - `Server` 的 key down/repeat/up handler 只解包 `KeyInfo` 并调用对应 `onKey*`；后者再按 active screen 或配置的广播 screen 集选择 client，wire 层保持 key id、modifier mask、repeat count 与 physical button 数值不变。
 - client 的 `ServerProxy` 以 4-byte code 分派到 key/mouse/lifecycle/clipboard handler；正常 handler 返回后总会追加 `CNOP` delayed-ACK workaround，close/bad/unknown 除外。具体 key handler 再进入 `Client → Screen → KeyState`，其参数与翻译顺序继续单独固化。
 
+## 客户端键盘接收与平台注入入口
+
+- key down/repeat/up handler 都先 `flushCompressedMouse()`，形成鼠标移动与键盘事件之间的顺序屏障；随后按协议读取 unsigned 16-bit id/mask/button，repeat 额外读取 count。
+- wire id/mask 分别经过 `ServerProxy::translateKey` 与 `translateModifierMask`，physical button 和 repeat count 不翻译；之后调用 `Client::keyDown/keyRepeat/keyUp`，`Client` 只是薄委托到 `Screen`。
+- `Screen::keyDown` 对 Delete 且 Control+Alt 同时有效的组合先尝试 `fakeCtrlAltDel()`；平台返回 true 时不再发送普通 Delete，否则回退到 `fakeKeyDown(id, mask, button)`。
+- `Screen::keyRepeat` 断言当前不是 primary，再调用平台 `fakeKeyRepeat(id, mask, count, button)`。`Screen::keyUp` 有意忽略 wire id/mask，只用 physical button 调用 `fakeKeyUp(button)`，由 shadow key state 决定释放哪个本地 virtual key。
+- 平台 `fakeKeyDown/repeat/up` 最终生成 `Keystroke`，在 macOS 进入前述 `OSXKeyState::fakeKey → postHIDVirtualKey`；因此 Swift 不能把 key-up 重新按当前布局从 KeyID 映射，必须按 key-down 时记录的 physical button/state 成对释放。
+
 ## 尚待固化
 
 - TIS keyboard layout 建图、group 变化与 dead key/AltGr 行为。

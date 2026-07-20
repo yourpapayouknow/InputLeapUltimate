@@ -78,6 +78,7 @@
   - 固化 primary Quartz capture：确认 tap 位置/mask/lifecycle、timeout 恢复、modifier/hotkey/regular/media 分流、repeat/dead-key/AltGr 规则和离屏事件截获。
   - 贯通 capture 到 server：确认 half-duplex 合成/重复抑制、InputFilter immediate retarget/first-match 规则和 Server key event 解包路由。
   - 开始 client receive 链：确认 4-byte code 分派与每条成功消息后的 `CNOP` delayed-ACK workaround，包括 `CALV → CALV echo → CNOP` 顺序及 close/bad/unknown 例外。
+  - 贯通 client key receive 到平台入口：固化 mouse flush 屏障、id/mask 翻译、Ctrl+Alt+Delete 特例、secondary repeat 约束及 key-up 仅按 physical button 释放。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
