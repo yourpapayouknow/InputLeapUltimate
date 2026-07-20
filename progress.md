@@ -42,8 +42,9 @@
   - 查询原版协议测试资产：CodeGraph 未返回协议专用测试符号，记录为需用字面文件搜索确认的 coverage 缺口。
   - 用文件名/字面搜索确认上游没有协议专用测试；提取完整 1.6 消息格式和 4 MiB/1 MiB 上限，建立 `docs/control-protocol.md` 与待 oracle 验证的首个 `DKDN` fixture。
   - 检查原版构建产物与 `MockStream`：确认可链接静态库齐全，决定用最小本地 `CaptureStream` 构建真实原版 wire oracle，避免引入 gMock。
-  - 展开 packet/stream filter 构造函数：确认必须提供有效 event queue，oracle 将复用上游 `TestEventQueue`。
+  - 展开 packet/stream filter 构造函数：确认必须提供有效 event queue。
   - 核对 `IStream` 与 `TestEventQueue/EventQueue` 构造依赖：确定最小 capture 实现的完整虚接口及 `Arch` 初始化前置。
+  - 找到更小的原版初始化入口 `MinimalApp`，其自带正确顺序的 `Arch/Log/EventQueue` 初始化；oracle 不再需要额外编译 `TestEventQueue`。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
