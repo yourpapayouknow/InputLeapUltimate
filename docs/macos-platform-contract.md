@@ -10,9 +10,19 @@
 - modifier 通过 `IOHIDPostEvent(..., NX_FLAGSCHANGED, ..., modifiers, true)` 注入；普通键设置 `repeat=false`、virtual key code、ASCII charset 与 char=0，再通过 `NX_KEYDOWN/NX_KEYUP` 注入，传入 modifier flags=0、process=false。
 - 两种 `IOHIDPostEvent` 调用都断言返回 `KERN_SUCCESS`。当前 macOS 上该 API 已弃用，且本机 `CGPreflightPostEventAccess=false`；Swift 必须用现代系统入口复现左右 modifier、flags-changed、down/up 与布局结果，并以原版获权环境作差分，而不是照搬失效 API。
 
+## 输入捕获与键盘事件
+
+- primary 在 enable 时创建 `kCGHIDEventTap`、`kCGHeadInsertEventTap`、default option、all-events mask 的 Quartz event tap，并挂入当前 CFRunLoop；secondary 也建独立 tap，但只用于本地活动/光标处理。disable 先移除 run-loop source，再 disable/release tap。
+- primary tap 把 button、move/drag、wheel、key down/up/flags-changed 分派到 `OSXScreen`。tap 因 timeout 禁用时原版立即 `CGEventTapEnable(..., true)`；因 user input 禁用时只记录错误。
+- key handler 从 `kCGKeyboardEventKeycode` 和 event flags 取 virtual key/modifier。`kCGEventFlagsChanged` 先比较 old/new mask 并调用 `handleModifierKeys`，再处理 modifier-only hotkey 的 down/up 生命周期，然后结束，不走普通 key mapping。
+- 普通 hotkey 以 `(virtualKey, Carbon modifier mask & 0xff00)` 查表；命中后发布 primary hotkey down/up 并截断普通键路径。
+- 普通键从 event type 得到 down/up，并从 `kCGKeyboardEventAutorepeat` 得到 repeat；`mapKeyFromEvent` 返回一个 physical `KeyButton` 和零个或多个 `KeyID`。button=0 直接忽略；未记录为 down 的 key-up 被当作 dead-key release 丢弃。
+- AltGr 不直接发送：发送 mask 先去掉 AltGr，若原 mask 含 AltGr 还去掉 Super；本机按键状态更新所用 mask 也去掉 AltGr。down/up 更新 `KeyState` 后，对映射出的每个 `KeyID` 依序调用 `sendKeyEvent(..., down, isRepeat, key, sendMask, count=1, button)`。
+- media key 从 `NX_SYSDEFINED` 单独解码，使用当前 active modifiers、button=0 和同一 `sendKeyEvent` 入口。
+- 除 mouse-move/drag 为满足 cursor-centering 明确返回原 event 外，primary tap 最终在 `m_isOnScreen=true` 时放行事件，在 false 时返回 null；因此离开 primary 后键、button、wheel 等被截获，不应到达本机应用。
+
 ## 尚待固化
 
-- macOS event tap 捕获、hotkey 与 auto-repeat 到 `KeyState/Screen` 事件的精确顺序。
 - TIS keyboard layout 建图、group 变化与 dead key/AltGr 行为。
 - 鼠标捕获、warp 抑制、相对移动和 CoreGraphics 注入参数。
 - `NSPasteboard` 对文本、HTML、图片与 ownership/changeCount 的行为等价边界。

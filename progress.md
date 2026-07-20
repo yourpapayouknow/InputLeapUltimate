@@ -75,6 +75,7 @@
   - 扩展原版 wire oracle 为双向 filter 测试：覆盖半包、分段消费、多包、零长度、deferred shutdown 与超限 format-error；CTest 和 fixture diff 全绿，根 CodeGraph 同步到 42 nodes/41 edges。
   - 补齐当前协议 1.6 的 31-frame golden 集：覆盖全部现行 message family 与 empty string/list 边界，明确排除只供旧 proxy 使用的 1.0 专用格式；CTest 与 fixture diff 全绿。
   - 开始 macOS 平台端到端契约：先固化 `OSXKeyState` group/button 分流、左右 modifier NX masks、pressed state 与 `IOHIDPostEvent` 注入参数。
+  - 固化 primary Quartz capture：确认 tap 位置/mask/lifecycle、timeout 恢复、modifier/hotkey/regular/media 分流、repeat/dead-key/AltGr 规则和离屏事件截获。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
