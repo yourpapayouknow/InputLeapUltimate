@@ -47,7 +47,7 @@
   - 核对上游 unit-test `Main.cpp`：oracle 最终采用完全相同的 `Arch.init → Log` 前置，再直接建立 `EventQueue`；无需 `MinimalApp` 或 `TestEventQueue`。
   - 建立并运行 `tools/wire-oracle`：直接调用固定 reference 生成完整 `DKDN` packet，内置断言通过，首个 wire golden 已由原版可执行代码确认。
   - oracle 提交后的根 CodeGraph 增量同步仍显示 0 files；执行 `codegraph index --force` 后恢复为 1 C++ file、29 nodes、44 edges，建立首个源码索引基线。
-  - 扩展原版 oracle 为 16 个完整控制 packet，注册 CTest，并把真实输出保存到 `fixtures/control-wire.txt` 供后续 Swift tests 消费。
+  - 首轮扩展原版 oracle 为 16 个代表性控制 packet，注册 CTest，并把真实输出保存到 `fixtures/control-wire.txt` 供后续 Swift tests 消费。
   - 开始连接状态机追踪；CodeGraph 确认 `Client::connect` 到 `handshakeComplete` 由异步 stream 回调桥接，静态 direct trace 在此断开。
   - 展开 client connect/connected/failed：固化 suspended/幂等、每次 resolve、安全级别、handler/timer 注册顺序、wait-for-hello 与 clipboard reset/失败清理语义。
   - 展开 `setupConnection/handle_hello`：固化六类 handler、版本兼容条件、hello-back/self-version、screen/timeout 顺序以及缓存消息补发 input-ready 的边沿语义。
@@ -72,7 +72,8 @@
   - 展开 server clipboard 去重/传播与 client grab：固化 sequence/owner/size/content 四层门禁、非来源端 dirty 标记、active-only 推送和 own/sent 清零顺序。
   - 完成 clipboard ownership 事件链：固化本地 grab 的 enable/size gate、`CCLP` 先行、active 延迟上传，以及 server 对 primary/stale sequence 的非对称规则和全屏 ownership 传播。
   - 展开 `PacketStreamFilter`：固化 4096-byte 缓冲、半包/多包 ready 规则、超限/零长度缺陷、shutdown 延迟与两段式 write 语义。
-  - 扩展原版 wire oracle 为双向 filter 测试：覆盖半包、分段消费、多包、零长度、deferred shutdown 与超限 format-error；CTest 和 16-frame fixture diff 全绿，根 CodeGraph 同步到 42 nodes/41 edges。
+  - 扩展原版 wire oracle 为双向 filter 测试：覆盖半包、分段消费、多包、零长度、deferred shutdown 与超限 format-error；CTest 和 fixture diff 全绿，根 CodeGraph 同步到 42 nodes/41 edges。
+  - 补齐当前协议 1.6 的 31-frame golden 集：覆盖全部现行 message family 与 empty string/list 边界，明确排除只供旧 proxy 使用的 1.0 专用格式；CTest 与 fixture diff 全绿。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -100,7 +101,7 @@
 | macOS input TCC | 具备 listen/post 权限 | listen=false，post=false | 阻止 HID 真机验收 |
 | macOS clipboard integration | 写后读与覆盖读返回原文本 | 11/13；两项因旧 Carbon pasteboard 返回空串 | 已定位系统 API 退化 |
 | 原版 `DKDN` wire oracle | 真实输出匹配协议推导 | `00 00 00 0a 44 4b 44 4e 00 41 00 03 00 1e` | 通过 |
-| 原版控制 wire fixture 集 | 覆盖代表性消息且全部内置断言通过 | 16 个 packet；fixture 文件与 stdout 完全一致 | 通过 |
+| 原版控制 wire fixture 集 | 覆盖全部当前 1.6 message family 且内置断言通过 | 31 个 packet；fixture 文件与 stdout 完全一致 | 通过 |
 
 ## 错误日志
 

@@ -21,7 +21,7 @@
 - 底层 input-shutdown 到达时设置 pending 标志。若当前 `m_size != 0`，shutdown 事件被延迟，最后一个完整缓存包消费完才重新投递；只有残缺 payload 时原版会一直无法排空。若只有残缺 header（`m_size == 0`），shutdown 会立即上送。
 - 显式 `shutdownInput()` 与 `close()` 都先清空当前 size 和全部 buffer，再调用底层 stream；`close()` 不额外合成 packet 级事件。
 - 写入不是一次原子 write：先向底层写 4-byte length，再单独写 payload；count=0 仍写 header，并调用一次 0-byte payload write。write/shutdown/error 传播继续由底层 stream 与 `StreamFilter` 负责。
-- `tools/wire-oracle` 已直接驱动固定 reference 的真实 filter 验证 partial header、partial payload、分段 read、同批多 packet、zero-length、deferred shutdown 与 4 MiB+1 format-error；该测试与 16 条发送 fixture 同属 CTest，且不会改变 fixture 标准输出。
+- `tools/wire-oracle` 已直接驱动固定 reference 的真实 filter 验证 partial header、partial payload、分段 read、同批多 packet、zero-length、deferred shutdown 与 4 MiB+1 format-error；该测试与 31 条发送 fixture 同属 CTest，且不会改变 fixture 标准输出。
 
 ## `ProtocolUtil` 格式语言
 
@@ -223,7 +223,7 @@ server 对 incompatible client 应回 `EICV(1,6)`，对 bad hello 应回 `EBAD`�
 
 `tools/wire-oracle` 直接链接固定 reference 的 `ProtocolUtil`、`PacketStreamFilter` 及其依赖；2026-07-21 在本机运行输出与上述完整 packet 逐字节一致，且工具内置断言不一致时非零退出。
 
-机器可读输出保存在 `fixtures/control-wire.txt`。同一 oracle 还验证 greeting/back、enter、key repeat/up、mouse down/move/relative/wheel、clipboard、options、原版 file/drag、incompatible error 与 keep-alive，共 16 个完整 packet。
+机器可读输出保存在 `fixtures/control-wire.txt`。同一 oracle 生成 31 个完整 packet，覆盖当前协议 1.6 的 greeting、控制/生命周期、键鼠、clipboard/info/options、原版 file/drag 与全部 error message 常量，并额外固定 empty `%s` 和 empty `%4I` 边界。仅供旧版本 proxy 使用的 1.0 键鼠常量不属于当前 1.6 兼容目标。
 
 复现：
 

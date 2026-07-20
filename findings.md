@@ -54,7 +54,7 @@
 - `CaptureStream` 必须实现 `IStream` 的 close/read/write/flush/shutdown/get_event_target/isReady/getSize 全接口；它可持有自己的 `EventTarget` 并只在 `write` 累积 bytes。
 - `TestEventQueue` 继承真实 `EventQueue`，其构造函数会通过全局 `ARCH` 注册 interrupt/terminate handlers，不能直接默认构造。上游 unit-test `Main.cpp` 的最小真实顺序是 `Arch arch; arch.init(); Log log;`；oracle 采用相同顺序后直接构造 `EventQueue`，无需 `MinimalApp`、`App` 或测试 queue。
 - `tools/wire-oracle` 已直接链接固定 reference 并通过原版 `ProtocolUtil → PacketStreamFilter` 生成 `DKDN(0x0041,0x0003,0x001e)`；真实完整帧为 `00 00 00 0a 44 4b 44 4e 00 41 00 03 00 1e`，与源码推导逐字节一致。
-- oracle 已扩展为 16 个完整 packet，并将实际输出固定到 `fixtures/control-wire.txt`：覆盖 greeting/back、enter、key down/repeat/up、mouse down/move/relative/wheel、clipboard/options、原版 file/drag、incompatible 与 keep-alive。
+- oracle 已扩展为 31 个完整 packet，并将实际输出固定到 `fixtures/control-wire.txt`：覆盖当前 1.6 greeting、控制/生命周期、键鼠、clipboard/info/options、原版 file/drag、全部 error code，以及 empty string/list 边界；旧 1.0 专用格式明确排除。
 - `PacketStreamFilter` 以 4096-byte 读循环缓存底层输入，只有非零声明长度且整包到齐才 ready；半 header/半 payload 都不上送，消费完当前包会从缓存继续解析下一 header，重复 input-ready 会被抑制。
 - 过 4 MiB header 已消费后发布 format-error；零长度因与 no-current-packet 共用 `m_size=0` 而永不 ready。input-shutdown 对已有 `m_size` 延迟到包排空，但残缺 payload 因不可读会卡住；主动 shutdown/close 则直接清 size 和 buffer。
 - filter 写路径把 4-byte length 和 payload 分成两次底层 write，零长度也保留 header 与 0-byte write 调用；Swift wire 输出和错误传播测试需覆盖这个边界。
