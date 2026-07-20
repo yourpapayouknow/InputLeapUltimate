@@ -29,6 +29,7 @@
   - 将 unit 缩小为 126/128，通过之外仅两个 SSL fingerprint 固定向量失败。
   - 检查 macOS TCC：当前 event listen/post 均未授权，确认 HID integration 不具备运行前置。
   - 将 macOS clipboard integration 缩小为 11/13 通过，仅两项值比较待解析。
+  - 定位两项 clipboard 失败：旧 Carbon Pasteboard 同步 error 2，写入后读取无 converter；确定现代 NSPasteboard 行为等价迁移策略。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -54,6 +55,7 @@
 | 原版 CTest | 三个 suite 全通过或列出真实基线 | GUI 通过；unit/integration 失败 | 未通过，继续定位 |
 | 原版 unit brief | 定位所有失败项 | 126/128；仅 SSL fingerprint 固定向量 2 项 | 已定位 |
 | macOS input TCC | 具备 listen/post 权限 | listen=false，post=false | 阻止 HID 真机验收 |
+| macOS clipboard integration | 写后读与覆盖读返回原文本 | 11/13；两项因旧 Carbon pasteboard 返回空串 | 已定位系统 API 退化 |
 
 ## 错误日志
 

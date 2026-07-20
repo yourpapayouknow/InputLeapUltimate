@@ -64,6 +64,9 @@
 - 单独运行 unit brief：128 项中 126 通过，只有 `SecureUtilsTest.FormatSslFingerprintHexWithSeparators` 和 `SecureUtilsTest.CreateFingerprintRandomArt` 失败。实际 fingerprint 仍为格式正确的 32-byte SHA-256 表示，但固定伪随机向量与期望不同，需按当前 OpenSSL 3.6 行为标注基线漂移。
 - 直接调用 macOS TCC preflight：`CGPreflightListenEventAccess=false`、`CGPreflightPostEventAccess=false`，足以解释当前 3 个 `OSXKeyStateTests.fakeAndPoll_*` 失败；不能通过修改代码绕过权限门禁。
 - 单独运行 `OSXClipboardTests.*`：13 项中 11 通过，仅 add-new 与 add-replace 的值比较失败，真实格式差异待读取日志。
+- 两个 clipboard 失败的实际值均为空串；运行日志先报告 `PasteboardSynchronize ... error 2`，写入 12 bytes 后读取报告 `Unable to find converter for data`。
+- `OSXClipboard` 使用旧 Carbon Pasteboard Services；converter 依次覆盖 HTML、BMP、`public.utf16-plain-text` 和 locale text。当前 macOS 上旧 API 写后读失败，Swift 实现应以相同格式/编码/换行语义为契约，使用当前 `NSPasteboard`/UTType 原生 API，而不是照搬已退化的 Carbon 调用。
+- 原版 macOS 底层还使用在新 SDK 中已弃用的 `IOHIDPostEvent`、`IOMasterPort`、`NSDragPboard`、`NSFilenamesPboardType` 与 promised-files API；“底层一致”需要逐项选择行为等价的现代 API并以差分测试证明，字面 API 一致在当前系统不可行。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -87,6 +90,7 @@
 | QUIC 文件协议复用 prepare/chunk/complete 状态机 | 它覆盖容量协商、幂等块、缺块补传和有界失败，不需要移植 Ktor/HTTP。 |
 | QUIC 首选 Apple Network.framework | 本机 SDK 已原生提供所需可靠 stream/TLS/流量窗口，避免第三方 QUIC 依赖。 |
 | CrossPaste 仅作洁净室行为参考，不复制其实现 | AGPLv3 与 InputLeap GPLv2 许可不同；直接混入代码会扩大许可义务与溯源风险。 |
+| 原版已失效/弃用 macOS API 采用现代行为等价项 | 旧 Carbon pasteboard 已在本机真实失败；保留它会违反“基础功能一致”，所以以格式、时序和可观察行为为验收。 |
 
 ## 待补证据
 

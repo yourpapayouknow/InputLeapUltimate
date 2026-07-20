@@ -128,6 +128,7 @@
 | CTest 中 unit/integration 未全过 | 1 | GUI tests 已过；下一步用 brief/filter 单独定位 unit，检查 clipboard/HID 失败所需权限与系统行为。 |
 | unit 固定 SSL fingerprint 向量 2 项失败 | 1 | 已确认其余 126 项通过；记录当前 OpenSSL 3.6 输出，后续契约区分格式语义与旧伪随机 fixture。 |
 | HID integration 3 项失败 | 1 | TCC preflight 明确 listen/post 都为 false；保留失败，需用户在原版 GUI 授权后做真机门禁。 |
+| macOS clipboard add/get 2 项失败 | 1 | Carbon Pasteboard 同步 error 2 且 converter 无法匹配；Swift 改用 NSPasteboard/UTType 保留行为语义。 |
 
 ## 备注
 
