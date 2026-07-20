@@ -92,6 +92,15 @@ client 每次 input-ready 持续读取 4-byte message code 直到当前 stream �
 - 位于角落时同时生成水平与垂直候选，按水平后垂直顺序执行 `mapToNeighbor` 与 `isSwitchOkay`；首个通过者调用 `switchScreen` 并返回 true。
 - 原版 drag-drop 可在切换前启动 drag-info thread并暂时返回 false；这是现有文件逻辑进入鼠标热路径的耦合点。阶段 6 的文件复制粘贴不得复用或扩展该路径。
 
+### Secondary 移动与切屏提交
+
+- secondary move 在 active 已回到 primary 时视为 stale 并丢弃。
+- 启用 relative moves 且 server 锁屏时，dx/dy 直接发送给 active client，不更新 server 绝对坐标。
+- 普通模式维护两次 delta并累加绝对坐标；离开边界方向按 left/right 优先于 top/bottom 判定，经 `mapToNeighbor/isSwitchOkay` 决定是否跳转。未跳转则夹到当前屏幕边缘，仅在坐标变化时发 absolute move。
+- 原版在 secondary 真正跨屏前会中断 `m_sendFileThread`；新 QUIC 文件复制必须与指针切屏解耦，跨屏不取消文件任务。
+- `switchScreen` 先停止等待、保存目标坐标并把两代 delta 清零。跨到不同屏幕时先要求当前 active `leave()` 成功；随后处理离开 primary 时的 clipboard refresh，切换 active、递增 enter sequence，并用 primary toggle mask enter 新屏。
+- enter 后按 maximum clipboard size 把每个 clipboard 发给新 active screen，最后发布 screen-switched event；超过上限的 clipboard 跳过。同屏 wrap 不 leave/enter，只发 mouse move。
+
 ### 状态、剪贴板与原版文件消息
 
 | code | 格式 | 字段 |

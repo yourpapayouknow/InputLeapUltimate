@@ -75,6 +75,9 @@
 - mouse down/up 从 signed 1-byte 解码；absolute/relative/wheel 从 signed 16-bit pairs 解码，直接转发到 client screen（除上述压缩/忽略规则）。
 - primary edge move 仅在 active==primary 时有效；server 维护两次 delta、按 jump-zone clamp，并在角落按水平后垂直尝试 `mapToNeighbor/isSwitchOkay`，首个成功者切屏。
 - 原版 drag-drop 在 `onMouseMovePrimary` 热路径可启动 drag-info thread 并暂缓切屏，证明旧文件逻辑会影响键鼠流转；新文件剪贴板必须完全绕开此分支。
+- secondary 锁屏 relative 模式直接转发 dx/dy且不维护绝对坐标；普通模式累积坐标、按 x 方向优先于 y 方向判边，未切屏则 clamp 并发 absolute move。
+- `switchScreen` 先 stop wait/保存位置/清 delta，跨屏依次 leave → primary clipboard refresh → active 赋值 → seq++ → enter(toggle mask) → 有上限的 clipboard 同步 → switched event；同屏只 mouseMove。
+- secondary 跨屏会中断原版 `m_sendFileThread`，是又一处文件/键鼠耦合；新 QUIC 文件任务明确不接受该取消源。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
