@@ -75,6 +75,15 @@ client 每次 input-ready 持续读取 4-byte message code 直到当前 stream �
 
 接收 `DKDN` 前必须先冲刷压缩中的鼠标移动，再做 key/modifier translation，最后调用 client key-down。服务端默认只向 active client 转发，也支持按屏幕名集合或 `*` 广播。
 
+### 鼠标接收与压缩顺序
+
+- absolute move 读取 signed 16-bit x/y。仅在未忽略、尚未压缩且 stream 还有输入时进入压缩；压缩期间只保留最后一组 x/y，同时取消 relative 压缩并把 relative 累积清零。
+- relative move 读取 signed 16-bit dx/dy。仅在未忽略、尚未 relative-compress 且 stream 还有输入时进入压缩；压缩期间累加 dx/dy。
+- `flushCompressedMouse` 先发送保存的 absolute move，再发送累计的 relative move；随后清标志并把 relative 累积归零。
+- key down/repeat/up、mouse down/up、wheel 在解析和转发自身之前先 flush；一次 input-ready 消息批次耗尽后也 flush。
+- `ignoreMouse` 生效时移动被丢弃且不启动新的压缩；button/wheel 不走这条忽略分支。
+- mouse button 是 signed 1-byte 字段；absolute/relative/wheel 均为两组 signed 16-bit 字段。
+
 ### 状态、剪贴板与原版文件消息
 
 | code | 格式 | 字段 |

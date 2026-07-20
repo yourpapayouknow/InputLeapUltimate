@@ -60,6 +60,7 @@
   - 展开消息循环与 alarm reset：固化 drain-all 后冲刷鼠标、短/未知/bad message 处理，以及 one-shot timer 替换规则。
   - 确认 server keep-alive tick 的 wire 边界：只发送 `CALV`，timer/state 由独立 heartbeat 方法负责。
   - 展开 server heartbeat rate/flatline：确认数值赋值与 timer reset 分离，flatline 直接断开 client proxy。
+  - 完成鼠标接收/压缩契约：固化 absolute last-value、relative accumulation、absolute-before-relative flush，以及 key/button/wheel/批次末尾的顺序屏障。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
