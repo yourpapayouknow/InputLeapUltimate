@@ -84,6 +84,7 @@
   - 完成 TIS key-map 生成契约：固化 group/special/regular 枚举、dead/half-duplex、modifier sensitivity/required 计算和 Alt/Super hotkey 对换。
   - 完成 macOS mouse 平台契约：固化 button 对换、屏内 absolute/离屏 warp-relative、bogus/fractional 处理、display clamp、drag/click/modifier/delta 注入与 wheel 缩放。
   - 开始 macOS clipboard 平台契约：先固化 converter 顺序、HTML/plain/UTF16 UTI 与编码，以及 BMP file-header/DIB 双向布局和原版 bounds 缺口。
+  - 展开 pasteboard access：固化 open/time/close、clear/synchronize、first-item/first-converter、text 双 flavor 与逐 byte LF/CR 规则，并确定 `NSPasteboard.changeCount` 等价边界。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

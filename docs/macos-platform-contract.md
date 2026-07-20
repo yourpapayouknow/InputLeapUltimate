@@ -88,3 +88,12 @@
 - UTF-16 text 对应 `public.utf16-plain-text`，协议侧仍是 UTF-8；写 pasteboard 用原版 `Unicode::UTF8ToUTF16` 的 host-endian UTF-16 bytes，读回用 `UTF16ToUTF8`。
 - bitmap 对应 `com.microsoft.bmp`，协议 `kBitmap` 保存无 14-byte file header 的 DIB。写 pasteboard 时补 `BM` header、总 size、reserved=0、pixel offset=14+40；读回要求总长大于 54 且 magic 为 `BM`，标准 offset=54 时去掉前 14 bytes，否则拼接 40-byte DIB header 与 offset 后的 pixel bytes。
 - BMP decoder 没有在读取 header offset 后验证 offset 不超过 data size；Swift 必须安全拒绝越界 BMP，同时对所有良构标准/非标准 offset 输入保持上述重组结果。
+
+### Pasteboard 访问与换行
+
+- 构造时连接系统 clipboard 并 synchronize；失败则永久保存 null pasteboard，后续操作返回失败/空。`open(time)` 只检查 pasteboard 并保存逻辑 time，不做锁或同步；`close()` 是 no-op，`getTime()` 返回最后一次 open 的 time。
+- `clear()` 直接 `PasteboardClear` 并以 OSStatus 决定成功。`synchronize()` 调用 `PasteboardSynchronize`，只有 flags 含 `kPasteboardModified` 时报告外部变化。
+- `add(format,data)` 遍历全部 matching converters，因此 `kText` 会同时写 UTF-16 和 locale plain-text flavor；全部写入 item id 0，原版忽略 converter/put 的错误状态。Swift 应一次性声明同一 pasteboard item 的对应 types，并以可观测的 formats 保持一致。
+- `has/get` 只查看 pasteboard 的第 1 个 item。`has` 只要任一 matching converter flavor 存在即 true；`get` 按固定 converter 顺序选择第一个存在的 flavor，复制完整 bytes 后转换，找不到或 copy 失败返回空字符串。
+- 所有 text-like converter 在编码前把每个 LF byte (`0x0a`) 单独换成 CR (`0x0d`)，解码后把每个 CR 单独换回 LF；它不识别 CRLF 对，所以输入 CRLF 写出时成为 CRCR，读回成为 LFLF。HTML 也走同一换行规则。
+- `NSPasteboard` 迁移以 `changeCount` 对应 `kPasteboardModified`，但必须保留 first-item only、converter priority、text 双 flavor、逻辑 time 与逐 byte 换行语义；不能直接采用 AppKit 默认字符串标准化后宣称兼容。
