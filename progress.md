@@ -56,6 +56,7 @@
   - 展开 client restart timeout/failed：纠正为固定间隔重试，并固化 restartable、retry flag、suspended 与 QUIT 分支。
   - 确认 `RETRY_TIME=1.0s` 及 disconnected 分支：已连接断开不检查 retry flag，与首次 connection-failed 策略分离。
   - 展开重连 timer：确认 one-shot、触发时先移除/删除 timer 再启动 client 的顺序。
+  - 展开 client keep-alive alarm：确认 rate×3、默认 9 秒死亡窗口与固定 disconnect 原因。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

@@ -67,6 +67,7 @@
 - 上游 `ClientProxyUnknown::handle_data` 在确认版本受支持前已 move `stream_`；unsupported 合法版本随后在 catch 中又用 `stream_` 写 `EICV`，存在 null stream/assert 风险。需用原版黑盒测试确定实际结果；Swift 暂实现协议意图而不复制未证实崩溃。
 - 当前 `ClientApp` 重连不是指数退避：`RETRY_TIME=1.0` 秒，旧 1/3/5 秒逻辑已注释。connection-failed 仅在 app restartable 且 `FailInfo.retry` 时重试；disconnected 只检查 restartable；两者在 suspended 时都不排 timer，不可重启则发 QUIT。
 - `scheduleClientRestart` 建一次性 timer；timer handler 先移除 handler、删除 timer，再 `startClient`。Swift 需避免 repeating timer 或重叠重连任务。
+- client `ServerProxy::setKeepAliveRate` 使用 `rate * kKeepAlivesUntilDeath`，其中 missed count 为 3，并立即 reset alarm；默认 3 秒 rate 对应 9 秒死亡窗口。alarm 到期以 `server is not responding` 原因断开。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。

@@ -53,6 +53,7 @@ Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的�
 | `QINF` | `QINF` | query client info |
 
 默认 keep-alive 周期为 3.0 秒；连续漏过 3 个周期判定连接异常。握手阶段也接受并回显 `CALV`。
+client 的 `ServerProxy` 把 keep-alive alarm 设置为 `rate × 3` 并立即重建 timer；默认死亡窗口为 9 秒。alarm 到期记录 server dead，并以 `server is not responding` 原因调用 client disconnect。
 
 ### 输入
 
