@@ -22,6 +22,8 @@
   - 审计本机 Swift/Xcode/SDK：确认 Network.framework 原生 QUIC 自 macOS 12 可用。
   - 审计三仓许可与 InputLeap CMake/test 配置；发现本机缺 CMake 且两个测试依赖子模块未初始化。
   - 安装 CMake 4.4.0、Qt 6.11.1；初始化 InputLeap 锁定的 gtest/gulrak 子模块，未改 reference 受控源码。
+  - 原版标准 Debug configure 通过；build 至 71% 因空 `--sysroot` 导致 GUI 链接找不到 libc++。
+  - 检查真实 link line、CMake cache、SDK libc++ 和 reference 状态，确认是构建参数问题且受控源码未变。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -42,6 +44,7 @@
 | CrossPaste 可移植边界 | 分离可借鉴状态机与禁用传输层 | 保留 lazy pasteboard 与 push 状态机；排除 Ktor HTTP/TCP | 通过 |
 | 本机 QUIC 可行性 | 无第三方库即可建立可靠非 TCP stream | SDK 存在 `NWProtocolQUIC`，macOS 12+ | 通过 |
 | 原版构建前置 | CMake/Qt/OpenSSL 与测试依赖可用 | CMake 4.4、Qt 6.11、OpenSSL 3.6；两个 submodule 已锁定检出 | 通过 |
+| 原版第一轮完整 build | 未改源码完成编译链接 | configure 通过；71% 链接因空 sysroot 失败 | 未通过，根因已定位 |
 
 ## 错误日志
 
@@ -51,6 +54,7 @@
 | 2026-07-21 | CodeGraph not initialized | 1 | 遵循项目规则询问是否执行初始化。 |
 | 2026-07-21 | 根目录执行 `git status` 失败 | 1 | 改为分别检查子目录。 |
 | 2026-07-21 | `cmake` / `ninja` command not found | 1 | 记录最小工具链要求；下一步安装 CMake（可用默认 Makefiles，不强制 Ninja）。 |
+| 2026-07-21 | `ld: library 'c++' not found` | 1 | link line 的空 `--sysroot` 吞掉后续参数；下一轮显式传 Xcode SDK path。 |
 
 ## 5 问恢复检查
 

@@ -123,6 +123,7 @@
 | 项目根目录未初始化 CodeGraph | 1 | 用户已授权持续更新；根目录及三个 reference 均已初始化。 |
 | 项目根目录不是 Git 仓库 | 1 | 分别检查子目录；reference 仓库均为独立 Git 仓库，主源码边界待确认。 |
 | 本机缺少 CMake，InputLeap 子模块未初始化 | 1 | 已安装 CMake 4.4/Qt 6.11 并检出仓库锁定子模块；进入原版构建测试。 |
+| 原版 build 链接时报 `library 'c++' not found` | 1 | 已证明空 `CMAKE_OSX_SYSROOT` 破坏 link line；重新 configure 时显式传 Xcode SDK path。 |
 
 ## 备注
 

@@ -52,6 +52,10 @@
 - 当前本机没有 `cmake`/`ninja`，InputLeap 的 `ext/gtest` 与 `ext/gulrak-filesystem` 子模块未初始化，原版构建基线因此尚未开始。
 - 已按 InputLeap CMake 需求安装 Homebrew CMake 4.4.0 与 Qt 6.11.1；沿用已有 OpenSSL 3.6.3。没有安装非必要的 Ninja。
 - 已按 `.gitmodules` 锁定版本初始化 `ext/gtest@15460959` 和 `ext/gulrak-filesystem@614bbe87`；父 reference 的受控文件未变。
+- InputLeap 标准 Debug configure 成功，识别版本 `3.0.3-git-2025-11-28-34a34fb2`、Qt 6 与静态 OpenSSL 3.6.3。
+- 第一轮完整 build 在 71% 链接 GUI/GUI tests 时失败：`ld: library 'c++' not found`。根因是上游 CMake 拼出空值 `--sysroot ${CMAKE_OSX_SYSROOT}`，实际 link line 为 `/usr/bin/c++ --sysroot -Wformat ...`；SDK 内 `usr/lib/libc++.tbd` 存在。
+- 下一轮只需显式传 `CMAKE_OSX_SYSROOT=$(xcrun --show-sdk-path)` 重新 configure；不需要修改 InputLeap 源码。
+- 第一轮 build 未改变 reference 受控文件；生成的翻译 `.qm` 为上游已忽略产物。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -95,6 +99,7 @@
 | CodeGraph 初始未初始化 | 用户授权后已对主仓及三个 reference 完成初始化；后续提交后检查同步状态。 |
 | 根目录不是 Git 仓库 | 后续分别记录各子项目状态，避免假设统一版本边界。 |
 | 原版构建工具/子模块初始缺失 | 已安装 CMake/Qt 并初始化两个锁定子模块；下一步执行标准 Debug configure/build/test。 |
+| 原版第一次链接找不到 libc++ | CMake 的 `CMAKE_OSX_SYSROOT` 为空但上游仍写出 `--sysroot`；下一次显式传本地 SDK path。 |
 
 ## 资源
 
