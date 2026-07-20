@@ -46,6 +46,7 @@
   - 核对 `IStream` 与 `TestEventQueue/EventQueue` 构造依赖：确定最小 capture 实现的完整虚接口及 `Arch` 初始化前置。
   - 核对上游 unit-test `Main.cpp`：oracle 最终采用完全相同的 `Arch.init → Log` 前置，再直接建立 `EventQueue`；无需 `MinimalApp` 或 `TestEventQueue`。
   - 建立并运行 `tools/wire-oracle`：直接调用固定 reference 生成完整 `DKDN` packet，内置断言通过，首个 wire golden 已由原版可执行代码确认。
+  - oracle 提交后的根 CodeGraph 增量同步仍显示 0 files；执行 `codegraph index --force` 后恢复为 1 C++ file、29 nodes、44 edges，建立首个源码索引基线。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -86,6 +87,7 @@
 | 2026-07-21 | `macdeployqt` cannot resolve rpath | 1 | 核心/测试已构建；隔离为当前 Qt 打包问题，不修改 reference。 |
 | 2026-07-21 | CTest unit/integration failed | 1 | integration 已列 5 个 clipboard/HID 用例；单独运行 unit brief 并核对 macOS 权限。 |
 | 2026-07-21 | wire oracle 首次编译缺平台宏 | 1 | 从原版 `flags.make` 提取最小 `SYSAPI_UNIX/WINAPI_CARBON/_THREAD_SAFE` 定义和 gulrak include；重建及内置断言通过。 |
+| 2026-07-21 | 空仓 CodeGraph `sync` 未发现首个源码文件 | 1 | 执行 `codegraph index --force` 全量重建；根索引恢复为 1 file/29 nodes/44 edges。 |
 
 ## 5 问恢复检查
 
