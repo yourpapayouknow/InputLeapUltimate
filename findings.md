@@ -44,6 +44,12 @@
 - Yank 可借鉴的已证实产品语义包括：10 MB 以上只先发送元数据、粘贴时按需下载；传输状态包含 pending/in-progress/paused/completed/failed/cancelled；PIN 配对和 AES-256-GCM。
 - Yank 默认文件块为 1 MiB，块记录 offset/checksum/is-last；接收端在目标同目录写隐藏临时文件并在完成后原子移动，支持从 offset 继续。
 - Yank 使用 MD5 做分块和全文件 checksum；本项目只借鉴流程，不采用 MD5 作为安全完整性算法。QUIC 自带 AEAD，若还需端到端内容摘要，应使用本机 CryptoKit 的 SHA-256。
+- 本机环境：macOS 26.5、Apple Silicon；Xcode 16.3；Swift 6.1；当前 Xcode SDK 为 macOS 15.4。
+- 本地 Network.framework Swift interface 证明 `NWProtocolQUIC` 自 macOS 12.0 可用；提供 ALPN、TLS security options、idle timeout、UDP payload、连接/stream 流量窗口、双向/单向 stream 限额和 keep-alive。macOS 13.0 额外提供 QUIC datagram，但可靠文件传输不需要 datagram。
+- 三仓许可：InputLeap 为 GPLv2 并带 OpenSSL 链接例外；CrossPaste 为 AGPLv3；Yank 为 MIT。
+- InputLeap CMake 默认 `INPUTLEAP_BUILD_GUI=ON`、`INPUTLEAP_BUILD_TESTS=ON`，要求 CMake 3.21+、Qt 6.2+（GUI）与 OpenSSL 1.1.1+；macOS 链接 ScreenSaver、IOKit、ApplicationServices、Foundation、Carbon。
+- InputLeap macOS integration tests 包含 `OSXClipboardTests`、`OSXKeyStateTests`、`OSXScreenTests`；unit tests 也收集 `platform/OSX*.cpp`，可作为移植 oracle。
+- 当前本机没有 `cmake`/`ninja`，InputLeap 的 `ext/gtest` 与 `ext/gulrak-filesystem` 子模块未初始化，原版构建基线因此尚未开始。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -65,6 +71,8 @@
 | macOS 键盘迁移必须保留 TIS/Carbon 映射和 HID 注入语义 | 只换成高层 AppKit 事件会破坏布局、修饰键和底层行为一致性。 |
 | 文件剪贴板采用原生 lazy provider 语义 | CrossPaste 测试证明写入阶段不解析文件、真正粘贴读取时才提供数据，可避免复制大文件时阻塞。 |
 | QUIC 文件协议复用 prepare/chunk/complete 状态机 | 它覆盖容量协商、幂等块、缺块补传和有界失败，不需要移植 Ktor/HTTP。 |
+| QUIC 首选 Apple Network.framework | 本机 SDK 已原生提供所需可靠 stream/TLS/流量窗口，避免第三方 QUIC 依赖。 |
+| CrossPaste 仅作洁净室行为参考，不复制其实现 | AGPLv3 与 InputLeap GPLv2 许可不同；直接混入代码会扩大许可义务与溯源风险。 |
 
 ## 待补证据
 
@@ -72,6 +80,7 @@
 - 三个 reference 的 commit、license、核心架构、文件/剪贴板实现和协议细节。
 - 原版 macOS 输入捕获/注入、剪贴板与网络的真实调用链。
 - 本机 Xcode/Swift/macOS SDK/部署目标及 Network.framework QUIC 可用性。
+- Swift 新实现最低部署目标初步不能低于 macOS 12（受 `NWProtocolQUIC` 限制）；是否提高到当前支持范围需结合用户对旧 macOS 的要求。
 - InputLeap `send_drag_info_1_6` 是否仅传元数据、是否有独立内容流，以及现有实现完整度。
 - CrossPaste 的实际文件内容协议、连接复用/隔离、分块、校验与加密调用链。
 - CrossPaste 的 chunk size、接收端落盘/清理和 push 与 pull 选择条件仍需补证据。
@@ -83,6 +92,7 @@
 |---|---|
 | CodeGraph 初始未初始化 | 用户授权后已对主仓及三个 reference 完成初始化；后续提交后检查同步状态。 |
 | 根目录不是 Git 仓库 | 后续分别记录各子项目状态，避免假设统一版本边界。 |
+| 原版构建工具/子模块缺失 | 需安装 CMake 3.21+ 并初始化两个子模块，再跑 core tests；GUI 另需验证 Qt 6.2+。 |
 
 ## 资源
 

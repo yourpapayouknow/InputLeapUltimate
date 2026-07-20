@@ -19,6 +19,8 @@
   - 追踪 InputLeap 核心符号：确认键鼠为 TCP/TLS，现有 drag/file chunk 与键鼠共用 `IStream`，确认 macOS 键位映射与 HID 注入底层要求。
   - 追踪 Yank 文件路径：确认 1 MiB 分块、offset 续传、临时文件与原子落盘；排除 MD5 作为新实现安全校验。
   - 追踪 CrossPaste push 与 macOS pasteboard：确认 lazy provider、远端 marker、prepare/chunk/complete、缺块补传、幂等块和流式落盘；确认具体网络仍是 Ktor/HTTP。
+  - 审计本机 Swift/Xcode/SDK：确认 Network.framework 原生 QUIC 自 macOS 12 可用。
+  - 审计三仓许可与 InputLeap CMake/test 配置；发现本机缺 CMake 且两个测试依赖子模块未初始化。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -37,6 +39,8 @@
 | 新文件通道候选筛查 | 不复用 TCP 传输 | Yank 明确 TCP/9876；CrossPaste mDNS 服务为 `_tcp` | 通过，排除直接复用 |
 | InputLeap 连接隔离审计 | 判断现有文件流是否独立 | `ClientProxy1_6` 在同一 `IStream` 处理输入、心跳和文件块 | 不满足新增要求，已定位切分点 |
 | CrossPaste 可移植边界 | 分离可借鉴状态机与禁用传输层 | 保留 lazy pasteboard 与 push 状态机；排除 Ktor HTTP/TCP | 通过 |
+| 本机 QUIC 可行性 | 无第三方库即可建立可靠非 TCP stream | SDK 存在 `NWProtocolQUIC`，macOS 12+ | 通过 |
+| 原版构建前置 | CMake 与测试依赖可用 | CMake 缺失，两个 submodule 未初始化 | 未通过，已定位 |
 
 ## 错误日志
 
@@ -45,6 +49,7 @@
 | 2026-07-21 | 重复创建 goal 被拒绝 | 1 | 查询后确认相同目标已 active，不再重复创建。 |
 | 2026-07-21 | CodeGraph not initialized | 1 | 遵循项目规则询问是否执行初始化。 |
 | 2026-07-21 | 根目录执行 `git status` 失败 | 1 | 改为分别检查子目录。 |
+| 2026-07-21 | `cmake` / `ninja` command not found | 1 | 记录最小工具链要求；下一步安装 CMake（可用默认 Makefiles，不强制 Ninja）。 |
 
 ## 5 问恢复检查
 
