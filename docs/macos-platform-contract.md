@@ -36,6 +36,15 @@
 - `Screen::keyRepeat` 断言当前不是 primary，再调用平台 `fakeKeyRepeat(id, mask, count, button)`。`Screen::keyUp` 有意忽略 wire id/mask，只用 physical button 调用 `fakeKeyUp(button)`，由 shadow key state 决定释放哪个本地 virtual key。
 - 平台 `fakeKeyDown/repeat/up` 最终生成 `Keystroke`，在 macOS 进入前述 `OSXKeyState::fakeKey → postHIDVirtualKey`；因此 Swift 不能把 key-up 重新按当前布局从 KeyID 映射，必须按 key-down 时记录的 physical button/state 成对释放。
 
+### Modifier 翻译与 shadow key state
+
+- `translateKey` 只改写 Shift/Control/Alt/Meta/Super/AltGr key id；左右 side 保持，AltGr 固定视为 right。目标 modifier type 来自连接配置的 translation table，普通 key id 原样返回。
+- `translateModifierMask` 先保留所有非上述六类 modifier bits，再逐个按同一 translation table 重建 active modifier bits；key id 与 mask 因而使用同一重映射配置。
+- `KeyState::fakeKeyDown` 先 mask server button。该 server button 已记录为 down 时，把错误上报的第二次 down 当作 count=1 repeat；ignored key 直接丢弃。否则按当前输入 group、active modifiers、目标 mask 建立 keystroke 序列，并记录 server button → local button、引用计数和 client data 后注入。
+- macOS key map 没有普通映射的音量、播放、前后曲、亮度 key 走 `fakeMediaKey` 特例；其他 unmapped key 静默结束。
+- repeat 必须先存在 server→local down 映射，否则返回 false。repeat 重新按当前 group 映射；dead-key 场景导致 local button 改变时，原版把 release 改回旧 button、更新两边计数与映射，再按 wire count 重放序列。
+- key-up 只查 server button 对应的 local button；没有 down 映射时忽略。成功时按 key-down 保存的 client data 生成单次 release、递减 normal/synthetic 计数，清 server 映射，并移除与该 local button 对应的非 lock modifier；同 modifier 已无其他按键时才清 active mask。
+
 ## 尚待固化
 
 - TIS keyboard layout 建图、group 变化与 dead key/AltGr 行为。
