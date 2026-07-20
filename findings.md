@@ -50,6 +50,8 @@
 - InputLeap CMake 默认 `INPUTLEAP_BUILD_GUI=ON`、`INPUTLEAP_BUILD_TESTS=ON`，要求 CMake 3.21+、Qt 6.2+（GUI）与 OpenSSL 1.1.1+；macOS 链接 ScreenSaver、IOKit、ApplicationServices、Foundation、Carbon。
 - InputLeap macOS integration tests 包含 `OSXClipboardTests`、`OSXKeyStateTests`、`OSXScreenTests`；unit tests 也收集 `platform/OSX*.cpp`，可作为移植 oracle。
 - 当前本机没有 `cmake`/`ninja`，InputLeap 的 `ext/gtest` 与 `ext/gulrak-filesystem` 子模块未初始化，原版构建基线因此尚未开始。
+- 已按 InputLeap CMake 需求安装 Homebrew CMake 4.4.0 与 Qt 6.11.1；沿用已有 OpenSSL 3.6.3。没有安装非必要的 Ninja。
+- 已按 `.gitmodules` 锁定版本初始化 `ext/gtest@15460959` 和 `ext/gulrak-filesystem@614bbe87`；父 reference 的受控文件未变。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -92,7 +94,7 @@
 |---|---|
 | CodeGraph 初始未初始化 | 用户授权后已对主仓及三个 reference 完成初始化；后续提交后检查同步状态。 |
 | 根目录不是 Git 仓库 | 后续分别记录各子项目状态，避免假设统一版本边界。 |
-| 原版构建工具/子模块缺失 | 需安装 CMake 3.21+ 并初始化两个子模块，再跑 core tests；GUI 另需验证 Qt 6.2+。 |
+| 原版构建工具/子模块初始缺失 | 已安装 CMake/Qt 并初始化两个锁定子模块；下一步执行标准 Debug configure/build/test。 |
 
 ## 资源
 

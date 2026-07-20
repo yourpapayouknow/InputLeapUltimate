@@ -21,6 +21,7 @@
   - 追踪 CrossPaste push 与 macOS pasteboard：确认 lazy provider、远端 marker、prepare/chunk/complete、缺块补传、幂等块和流式落盘；确认具体网络仍是 Ktor/HTTP。
   - 审计本机 Swift/Xcode/SDK：确认 Network.framework 原生 QUIC 自 macOS 12 可用。
   - 审计三仓许可与 InputLeap CMake/test 配置；发现本机缺 CMake 且两个测试依赖子模块未初始化。
+  - 安装 CMake 4.4.0、Qt 6.11.1；初始化 InputLeap 锁定的 gtest/gulrak 子模块，未改 reference 受控源码。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -40,7 +41,7 @@
 | InputLeap 连接隔离审计 | 判断现有文件流是否独立 | `ClientProxy1_6` 在同一 `IStream` 处理输入、心跳和文件块 | 不满足新增要求，已定位切分点 |
 | CrossPaste 可移植边界 | 分离可借鉴状态机与禁用传输层 | 保留 lazy pasteboard 与 push 状态机；排除 Ktor HTTP/TCP | 通过 |
 | 本机 QUIC 可行性 | 无第三方库即可建立可靠非 TCP stream | SDK 存在 `NWProtocolQUIC`，macOS 12+ | 通过 |
-| 原版构建前置 | CMake 与测试依赖可用 | CMake 缺失，两个 submodule 未初始化 | 未通过，已定位 |
+| 原版构建前置 | CMake/Qt/OpenSSL 与测试依赖可用 | CMake 4.4、Qt 6.11、OpenSSL 3.6；两个 submodule 已锁定检出 | 通过 |
 
 ## 错误日志
 
