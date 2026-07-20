@@ -57,6 +57,7 @@
   - 确认 `RETRY_TIME=1.0s` 及 disconnected 分支：已连接断开不检查 retry flag，与首次 connection-failed 策略分离。
   - 展开重连 timer：确认 one-shot、触发时先移除/删除 timer 再启动 client 的顺序。
   - 展开 client keep-alive alarm：确认 rate×3、默认 9 秒死亡窗口与固定 disconnect 原因。
+  - 展开消息循环与 alarm reset：固化 drain-all 后冲刷鼠标、短/未知/bad message 处理，以及 one-shot timer 替换规则。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
