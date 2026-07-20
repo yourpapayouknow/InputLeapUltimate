@@ -87,6 +87,7 @@
 - server→client finish：unmarshall(time=0) 到临时 clipboard 后 `Client::setClipboard`；client→server finish：写 proxy clipboard/sequence 并发布 `CLIPBOARD_CHANGED`。后者无论 assemble 结果均返回 true。
 - `StreamChunker::sendClipboard` 的 `g_chunkSize` 是 32 KiB；它发 start(size)，再对每块先投递 `FILE_KEEPALIVE`、后投递 data，末尾投递 end；通过 event queue 串行写连接。size=0 仍会发一个空 data chunk。
 - server→client `ClientProxy1_6::setClipboard` 只处理 dirty slot：先清 dirty、复制并 marshall，再用 sequence=0 分块发送；clean slot 完全静默。client→server `ServerProxy::onClipboardChanged` 每次回调都 marshall，并沿用当前 `m_seqNum`，不做 dirty 去重。
+- `Server::onClipboardChanged` 的接受顺序是 old-sequence reject → owner assert → getClipboard → maximum-size reject → bytes unchanged reject；成功后保存 bytes、把除 sender 外所有 client 标脏，并仅触发 active screen `setClipboard`。`Client::grabClipboard` 则先让 platform screen grab，再清 own/sent 两个位。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。

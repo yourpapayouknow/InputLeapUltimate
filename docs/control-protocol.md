@@ -144,6 +144,8 @@ repeat formatCount times:
 - size=0 时原版仍投递一个 0-byte data chunk，然后 end；Swift golden test 必须覆盖该边界。
 - server → client 发送只在对应 `ClientProxy1_6` clipboard slot 为 dirty 时发生；发送前先把 dirty 清零、把源 clipboard 复制到该 slot 并 marshall，随后以 sequence=0 交给 `StreamChunker`。已经 clean 的 slot 不产生任何 wire 消息。
 - client → server 的 `ServerProxy::onClipboardChanged` 不做 dirty 抑制；每次回调都 marshall 当前 clipboard，并使用当时的 `m_seqNum` 发送 start/data/end 序列。
+- server 接受 client clipboard update 时，依次拒绝旧 sequence、核对 sender 是记录中的 owner、读取 clipboard、执行 maximum-size 限制与 marshall bytes 去重。通过后保存新 bytes，把除 sender 外的所有 client slot 标记为 dirty，再调用当前 active screen 的 `setClipboard`；因此只有 active 且 dirty 的目标会立刻产生下行 wire 流量。
+- client 收到 clipboard grab 时，先调用本机 screen 的 `grabClipboard(id)`，再把该 id 的 `own=false`、`sent=false`；后续本机 clipboard 事件决定何时重新上报内容。
 
 ### 错误
 
