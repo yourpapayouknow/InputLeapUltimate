@@ -117,6 +117,7 @@ server 对 incompatible client 应回 `EICV(1,6)`，对 bad hello 应回 `EBAD`�
 - connection-failed 只有同时满足 app 可重启和 `FailInfo.retry=true` 才安排重连；任一不满足则记录错误并发布 QUIT。
 - 已连接后的 disconnected 不检查 retry flag：不可重启则 QUIT，可重启且非 suspended 则安排 1 秒后的重启，最后总是刷新状态。
 - suspended 状态下不安排重连 timer；恢复路径另行处理 `connectOnResume`/restart。
+- 重连使用一次性 timer；触发 handler 先移除自身 handler 并删除 timer，再调用 `startClient()`。不得用常驻 repeating timer 或在旧 timer 未清理时再次启动 client。
 
 ## Golden fixtures
 
