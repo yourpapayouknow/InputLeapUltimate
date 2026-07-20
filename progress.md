@@ -82,6 +82,7 @@
   - 展开 modifier translation 与 `KeyState` shadow state：确认左右 side/AltGr、重复 down 修正、ignored/media key、dead-key repeat 重映射和 key-up 引用计数清理。
   - 展开 TIS 事件映射：固化 key-up/special/dead-key 分支、UCKeyTranslate 参数与 2-char 输出、Option/Command/AltGr 规则、repeat action 实际分支和 group 回退/切换。
   - 完成 TIS key-map 生成契约：固化 group/special/regular 枚举、dead/half-duplex、modifier sensitivity/required 计算和 Alt/Super hotkey 对换。
+  - 完成 macOS mouse 平台契约：固化 button 对换、屏内 absolute/离屏 warp-relative、bogus/fractional 处理、display clamp、drag/click/modifier/delta 注入与 wheel 缩放。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

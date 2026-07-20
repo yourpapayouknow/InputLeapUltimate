@@ -28,6 +28,18 @@
 - `Server` 的 key down/repeat/up handler 只解包 `KeyInfo` 并调用对应 `onKey*`；后者再按 active screen 或配置的广播 screen 集选择 client，wire 层保持 key id、modifier mask、repeat count 与 physical button 数值不变。
 - client 的 `ServerProxy` 以 4-byte code 分派到 key/mouse/lifecycle/clipboard handler；正常 handler 返回后总会追加 `CNOP` delayed-ACK workaround，close/bad/unknown 除外。具体 key handler 再进入 `Client → Screen → KeyState`，其参数与翻译顺序继续单独固化。
 
+## 鼠标捕获、warp 与注入
+
+- tap 的 mouse button number 先加 1；macOS button 2/3 与协议 middle/right 对换。button down/up 携带当时 shadow active modifier mask；左键 down 清旧 drag filename，左键 up 清 dragging state，其他扩展键还会控制原版 10 ms drag polling timer。
+- primary 屏内 move 发送 absolute cursor 坐标；左键已按下时同步置 dragging。离屏 move 先以当前 event 减上次坐标得到 delta，再把 cursor warp 回 screen center；接近“中心到边缘”距离的 movement 被视为 warp 伪事件并丢弃。
+- 离屏有效 delta 进入函数级 static 的 x/y fractional accumulator，发送截断后的整数部分并保留小数余量；该状态在原版中跨 `OSXScreen` 实例共享。零 delta 和原版的 center 比较命中时直接忽略。
+- `warpCursor` 用 `CGWarpMouseCursorPosition`，不生成应用级事件，并立即更新 shadow cursor。`fakeMouseRelativeMove` 没有原生 relative API：读取当前 CG cursor，发送 `old+delta` 的 absolute event，随后把 cursor-position-valid 置 false。
+- absolute/relative 最终由 `postMouseEvent` 注入。目标点不属于任何 display 时，以最后 cursor 所在 display 的 bounds 夹紧；无 button 时发 moved，有 button 时按第一个 pressed button 发 dragged。事件写入 clickState、当前 key modifier flags，以及同一组 integer/double deltaX/deltaY，再 `CGEventPost(kCGHIDEventTap)`。
+- fake button 使用 `NSEvent.doubleClickInterval` 和距离 `≤ sqrt(2)+0.0001` 累加无上限 clickState；事件位置取 shadow cursor、带当前 modifiers 并发到 HID tap。协议 button 超出本地 button 数量时直接忽略。
+- capture wheel 从 fixed-point axis2/axis1 除以 65536 取得 horizontal/vertical，再按用户 `com.apple.scrollwheel.scaling` 计算 `(1+speed)/10^speed*120` 并截断。注入使用 line-unit、2-axis scroll，参数顺序为转换后的 y 和取负后的 x；反向换算为 `int(3*delta/120)`，零/零不发事件。
+- macOS `fakeInputBegin/fakeInputEnd` 在原版是未实现 no-op。Swift 若为防回环加入 event-source tagging，必须证明不改变 primary/secondary 可观察事件截获语义。
+- 原版 fake 左键 release 还可能启动 drop-target 线程，属于文件拖放对鼠标路径的耦合；新 QUIC 文件复制不得挂接 button release、drag timer 或 cursor state。
+
 ## 客户端键盘接收与平台注入入口
 
 - key down/repeat/up handler 都先 `flushCompressedMouse()`，形成鼠标移动与键盘事件之间的顺序屏障；随后按协议读取 unsigned 16-bit id/mask/button，repeat 额外读取 count。
@@ -67,5 +79,4 @@
 
 ## 尚待固化
 
-- 鼠标捕获、warp 抑制、相对移动和 CoreGraphics 注入参数。
 - `NSPasteboard` 对文本、HTML、图片与 ownership/changeCount 的行为等价边界。

@@ -138,6 +138,8 @@
 - modifier translation 对 key id 与 mask 共用配置表，保持左右 side，AltGr 固定 right，并保留 mask 中非六类 modifier bits。`KeyState` 维护 server→local button、普通/合成计数和 client data：重复 down 转 count=1 repeat；无 down 的 repeat/up 忽略；dead-key repeat 可迁移 local button；up 按保存映射释放并清非 lock modifier。
 - macOS `mapKeyFromEvent` 的 key-up 不改 dead-key；special key 清 dead-key；普通键用当前 TIS Unicode layout + `UCKeyTranslate`（最多 2 chars）。Command/Control 与实际无条件移除的 Option 不参与 glyph，结果再判 AltGr；标准 autorepeat 因分支顺序仍用 Down action。group 缺失回退 0，layout 变化重建 key map/state，原版 property/group bounds 缺少安全检查。
 - TIS key map 按 group→special keys→Unicode layout 的每个 button/table 枚举，去重 KeyID，标记 dead/client 与 lock half-duplex，再通过 modifier-combination 差异求 sensitive/required masks；Command/Control 排除。hotkey 反向映射保留原版 Alt→Command、Super→Option 对换。
+- macOS mouse capture 屏内发 absolute，离屏 warp center 后发 relative；warp 伪事件过滤和函数级 static fractional accumulator 是原版边界。button 2/3 对换，wheel capture 使用用户 scaling，注入 line-scroll 采用 y/-x 与 `3/120` 换算。
+- mouse 注入会夹紧到最后有效 display，按 pressed button 选 moved/dragged，写 clickState、modifier、integer/double deltas后发 HID event。double-click 由系统 interval+约 1 px 距离累加；relative 通过 current+delta 的 absolute event 模拟。`fakeInputBegin/End` 是 no-op，左键 release 仍耦合旧文件线程。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
