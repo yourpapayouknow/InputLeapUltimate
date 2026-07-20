@@ -31,6 +31,8 @@
 - `ClientProxy1_6` 从同一个 `IClientConnection.get_stream()` 同时处理输入、剪贴板、心跳、`sendDragInfo`、`file_chunk_sending`、`fileChunkReceived` 与 `dragInfoReceived`。原版现有文件块和键鼠共享流，不能满足用户要求的故障/背压隔离。
 - InputLeap macOS 键位层 `OSXKeyState` 依赖 Carbon/TIS input source 做布局与 KeyID/修饰键映射；注释明确其注入路径会向 HID manager 发虚拟键事件，层级低于 window manager 的 Carbon `CGEventPost`。
 - InputLeap 的 `ClientApp` 自带重连退避与 connected/failed/disconnected 状态处理；Swift 迁移需要以其时序为契约，而不是仅做到“能连上”。
+- InputLeap 输入链关键符号已定位：发送入口为 `Server::onKeyDown` / `Server::onMouseMovePrimary`，远端屏幕抽象为 `ClientProxy1_6::keyDown/mouseMove`，线编码为 `ClientConnectionByStream::send_*_1_6`，客户端消息入口为 `ServerProxy::handle_data`，平台落点为 `Client/Screen/KeyState`。
+- CodeGraph 全路径 trace 在虚函数调用与消息 parser 函数指针处中断；下一步按提示展开 `Server::onKeyDown`、`Server::onMouseMovePrimary` 和 `ServerProxy::handle_data`，再桥接实际动态 hop。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。

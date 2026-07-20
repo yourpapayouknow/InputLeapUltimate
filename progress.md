@@ -30,6 +30,7 @@
   - 检查 macOS TCC：当前 event listen/post 均未授权，确认 HID integration 不具备运行前置。
   - 将 macOS clipboard integration 缩小为 11/13 通过，仅两项值比较待解析。
   - 定位两项 clipboard 失败：旧 Carbon Pasteboard 同步 error 2，写入后读取无 converter；确定现代 NSPasteboard 行为等价迁移策略。
+  - 定位 InputLeap 键盘/鼠标发送、协议编码、客户端消息入口和平台注入符号；静态 trace 在虚分派/解析函数指针边界中断，待定点展开。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
