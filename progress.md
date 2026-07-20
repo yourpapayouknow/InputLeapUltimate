@@ -39,6 +39,7 @@
   - 追踪控制 stream 装配：确认 `ProtocolUtil` payload 经 `PacketStreamFilter` 分帧后落到明文 TCP 或认证 TLS-over-TCP socket。
   - 展开 packet filter 写入与帧头解析：固化 4-byte 大端 payload 长度、分两次写入和超最大消息长度触发格式错误的契约。
   - 生成 `docs/reference-audit.md`，汇总三仓固定快照、许可/使用边界、原版构建测试基线、macOS 权限、基础功能矩阵、文件功能映射与明确未知项。
+  - 查询原版协议测试资产：CodeGraph 未返回协议专用测试符号，记录为需用字面文件搜索确认的 coverage 缺口。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

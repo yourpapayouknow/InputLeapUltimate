@@ -44,6 +44,7 @@
 - `PacketStreamFilter` 是 `StreamFilter/IStream` 子类，独立维护下一 packet 的 `m_size`、输入 `StreamBuffer`、input-shutdown 状态和互斥锁。`write` 先单独写 4-byte 大端 payload 长度，再写 payload；`readPacketSize` 缓存够 4 bytes 后按同样大端规则解析，超过 `PROTOCOL_MAX_MESSAGE_LENGTH` 会投递 `STREAM_INPUT_FORMAT_ERROR` 并拒绝该包。
 - 协议 1.6 的连接侧发送矩阵集中在 `ClientConnectionByStream`，enter/leave/key/mouse/wheel/options/keep-alive/clipboard/drag/file 全部写到同一 `stream_`；文件块格式为 `kMsgDFileTransfer(mark, data)`，拖放元数据为 `kMsgDDragInfo(fileCount, data)`。
 - 客户端握手解析器只在收到 `kMsgDSetOptions`、应用 options 后切换成普通 `parseMessage` 并触发 `handshakeComplete`；握手期的 keep-alive 仍会立即回显并重置 alarm。Swift 状态机不能把 TCP/TLS 建连等同于协议握手完成。
+- CodeGraph 针对 `ProtocolUtilTests` / `PacketStreamFilterTests` 的 context 与 explore 没有返回协议专用测试符号，只返回实现类；需用文件名与测试字面量确认是上游确实缺少 wire golden coverage，还是宏生成的测试未进入符号索引。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
@@ -117,6 +118,7 @@
 - Swift 新实现最低部署目标初步不能低于 macOS 12（受 `NWProtocolQUIC` 限制）；是否提高到当前支持范围需结合用户对旧 macOS 的要求。
 - InputLeap `send_drag_info_1_6` 与 `file_chunk_sending` 的精确线格式、分块上限、完成/失败语义和现有实现完整度。
 - `PROTOCOL_MAX_MESSAGE_LENGTH` 的精确常量值，以及 packet filter 对半包、多包、shutdown 与 format-error 后续状态的行为。
+- 原版是否已有未被 CodeGraph 识别的 `ProtocolUtil` / `PacketStreamFilter` 字节级测试；若没有，需用原版实现生成 fixtures。
 - CrossPaste 的实际文件内容协议、连接复用/隔离、分块、校验与加密调用链。
 - CrossPaste 的 chunk size、接收端落盘/清理和 push 与 pull 选择条件仍需补证据。
 - Yank 的延迟文件请求消息与临时落盘细节，仅作为 UX/状态机对照。
