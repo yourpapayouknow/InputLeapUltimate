@@ -38,6 +38,9 @@
 - `Server::onKeyDown` 的路由语义已取得函数体证据：默认情况只转发给 `m_active`；键盘广播启用或显式指定 screens 时，按配置的屏幕名称集合逐一转发，默认广播集合会归一为 `"*"`。
 - `ServerProxy::keyDown` 的接收顺序不可简化：先 `flushCompressedMouse()` 保证鼠标/键盘事件序，再从 `kMsgDKeyDown + 4` 读取 `id/mask/button` 三个 `uint16_t`，做 `translateKey` 与 `translateModifierMask` 后才调用 `Client::keyDown`。Swift 协议测试必须覆盖字节宽度、翻译和先冲刷后按键的时序。
 - 按键发送侧没有隐藏改写：`ClientProxy1_6::keyDown` 原样调用 `get_conn().send_key_down_1_6(key, mask, button)`，后者直接执行 `ProtocolUtil::writef(stream, kMsgDKeyDown, key, mask, button)`。协议常量与 `ProtocolUtil` 格式规则因此是 Swift wire compatibility 的唯一编码边界。
+- `ProtocolUtil` 格式语言已确认：普通字符原样进入消息；`%1i/%2i/%4i` 分别编码 1/2/4-byte 整数，其中 2/4-byte 使用 network byte order；数组格式同理；`%s` 与 `%S` 承载字节串。`writef` 先用 `getLength` 计算长度，再交给 `vwritef` 一次写出；长度前缀和字符串长度的精确字节布局仍需从 `vwritef/vreadf` 固化。
+- 协议 1.6 的连接侧发送矩阵集中在 `ClientConnectionByStream`，enter/leave/key/mouse/wheel/options/keep-alive/clipboard/drag/file 全部写到同一 `stream_`；文件块格式为 `kMsgDFileTransfer(mark, data)`，拖放元数据为 `kMsgDDragInfo(fileCount, data)`。
+- 客户端握手解析器只在收到 `kMsgDSetOptions`、应用 options 后切换成普通 `parseMessage` 并触发 `handshakeComplete`；握手期的 keep-alive 仍会立即回显并重置 alarm。Swift 状态机不能把 TCP/TLS 建连等同于协议握手完成。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
@@ -94,6 +97,7 @@
 | 不迁移 InputLeap 现有共享流文件块设计 | 它与键鼠、心跳共享 `IStream`，违反独立连接和独立背压要求。 |
 | 文件服务拥有独立连接和独立生命周期状态 | 仅增加第二条 socket 不够；原版两端顶层对象还共同持有文件缓存与线程，必须避免文件阻塞、失败或取消改变控制面状态。 |
 | 控制面先建立协议黄金向量再迁移 | 已确认接收端存在鼠标压缩冲刷与键位翻译等隐藏顺序语义，只有连接成功测试无法证明兼容。 |
+| 协议连接状态区分 transport connected 与 handshake complete | 原版以收到并应用 `DSetOptions` 为状态切换点，期间仍处理 keep-alive 与错误消息。 |
 | macOS 键盘迁移必须保留 TIS/Carbon 映射和 HID 注入语义 | 只换成高层 AppKit 事件会破坏布局、修饰键和底层行为一致性。 |
 | 文件剪贴板采用原生 lazy provider 语义 | CrossPaste 测试证明写入阶段不解析文件、真正粘贴读取时才提供数据，可避免复制大文件时阻塞。 |
 | QUIC 文件协议复用 prepare/chunk/complete 状态机 | 它覆盖容量协商、幂等块、缺块补传和有界失败，不需要移植 Ktor/HTTP。 |
