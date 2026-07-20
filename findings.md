@@ -35,6 +35,8 @@
 - CodeGraph 全路径 trace 在虚函数调用与消息 parser 函数指针处中断；定点展开确认 `ClientProxy1_6` 与 `ServerProxy` 都以成员函数指针 `MessageParser` 保存当前解析阶段，因此握手后消息分派是运行时 hop，不能仅依赖静态 call edge 还原。
 - `Server` 顶层对象除活动屏幕、客户端表和剪贴板缓存外，还直接持有 `m_expectedFileSize`、`m_receivedFileData`、拖放列表以及发送/落盘线程；`Client` 同样把 `m_stream`、`ServerProxy`、剪贴板状态和文件接收/发送线程放在一个生命周期内。新文件数据面不仅要换连接，还必须把状态、背压、取消和失败生命周期从控制面对象中拆开。
 - 客户端平台落点已进一步确认：`PlatformScreen::fakeKeyDown/fakeKeyRepeat/fakeKeyUp/fakeAllKeysUp` 只做薄委托，真实键态映射与注入语义由 `KeyState` 及 macOS 子类承担；Swift 迁移应保持该“协议事件 → 屏幕抽象 → 键态机 → OS 注入”分层。
+- `Server::onKeyDown` 的路由语义已取得函数体证据：默认情况只转发给 `m_active`；键盘广播启用或显式指定 screens 时，按配置的屏幕名称集合逐一转发，默认广播集合会归一为 `"*"`。
+- `ServerProxy::keyDown` 的接收顺序不可简化：先 `flushCompressedMouse()` 保证鼠标/键盘事件序，再从 `kMsgDKeyDown + 4` 读取 `id/mask/button` 三个 `uint16_t`，做 `translateKey` 与 `translateModifierMask` 后才调用 `Client::keyDown`。Swift 协议测试必须覆盖字节宽度、翻译和先冲刷后按键的时序。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
@@ -90,6 +92,7 @@
 | Yank/CrossPaste 只借鉴语义，不复用其 TCP 传输 | 两者当前证据均指向 TCP 服务；用户明确禁止新增文件通道使用 TCP。 |
 | 不迁移 InputLeap 现有共享流文件块设计 | 它与键鼠、心跳共享 `IStream`，违反独立连接和独立背压要求。 |
 | 文件服务拥有独立连接和独立生命周期状态 | 仅增加第二条 socket 不够；原版两端顶层对象还共同持有文件缓存与线程，必须避免文件阻塞、失败或取消改变控制面状态。 |
+| 控制面先建立协议黄金向量再迁移 | 已确认接收端存在鼠标压缩冲刷与键位翻译等隐藏顺序语义，只有连接成功测试无法证明兼容。 |
 | macOS 键盘迁移必须保留 TIS/Carbon 映射和 HID 注入语义 | 只换成高层 AppKit 事件会破坏布局、修饰键和底层行为一致性。 |
 | 文件剪贴板采用原生 lazy provider 语义 | CrossPaste 测试证明写入阶段不解析文件、真正粘贴读取时才提供数据，可避免复制大文件时阻塞。 |
 | QUIC 文件协议复用 prepare/chunk/complete 状态机 | 它覆盖容量协商、幂等块、缺块补传和有界失败，不需要移植 Ktor/HTTP。 |
