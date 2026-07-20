@@ -50,6 +50,7 @@
   - 扩展原版 oracle 为 16 个完整控制 packet，注册 CTest，并把真实输出保存到 `fixtures/control-wire.txt` 供后续 Swift tests 消费。
   - 开始连接状态机追踪；CodeGraph 确认 `Client::connect` 到 `handshakeComplete` 由异步 stream 回调桥接，静态 direct trace 在此断开。
   - 展开 client connect/connected/failed：固化 suspended/幂等、每次 resolve、安全级别、handler/timer 注册顺序、wait-for-hello 与 clipboard reset/失败清理语义。
+  - 展开 `setupConnection/handle_hello`：固化六类 handler、版本兼容条件、hello-back/self-version、screen/timeout 顺序以及缓存消息补发 input-ready 的边沿语义。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

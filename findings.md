@@ -59,6 +59,8 @@
 - `Client::connect → Client::handshakeComplete` 的 CodeGraph trace 没有静态直达路径，断点位于 stream/event queue 回调；控制连接状态机必须按 transport callbacks 与 parser 状态转换还原，不能改写成同步 connect 后立即 ready。
 - `Client::connect` 在已有 stream 时幂等返回；suspended 时仅设置 `m_connectOnResume`。每次实际尝试重新 resolve hostname，安全模式选择 `ENCRYPTED_AUTHENTICATED`，然后按 socket → `PacketStreamFilter` 装配，先 `setupConnecting/setupTimer` 再调用底层 connect。
 - transport connected callback 只清理 connecting handlers、调用 `setupConnection` 进入 wait-for-hello，并把每个 clipboard 的 own/sent/time 清零；同步异常与异步 connection-failed 都会清 timer/handlers/stream 后发失败事件。
+- `setupConnection` 注册 socket-disconnected、stream input-ready/output-error、input/output-shutdown 与 stop-retry 六类 handler；首次 input-ready 绑定 `handle_hello`。
+- `handle_hello` 只拒绝低于本机 1.6 的 server version，高版本被接受但 client 仍回自己的 1.6/name；随后 `setupScreen` 并清 connect timer。若 stream 仍 ready，会人工追加 input-ready event 处理缓存消息；格式失败和低版本都会先发失败事件再清 timer/connection。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。

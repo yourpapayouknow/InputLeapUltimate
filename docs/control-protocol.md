@@ -95,13 +95,15 @@ Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的�
 1. client 已有 stream 时 `connect` 幂等返回；suspended 时不建连接，只置 `connectOnResume`。
 2. 每次实际连接都重新解析 server hostname；安全模式使用 `ENCRYPTED_AUTHENTICATED`，明文模式使用 `PLAINTEXT`。
 3. client 创建 socket 和 `PacketStreamFilter`，注册 connected/failed handlers 与 connect timeout 后才调用 socket connect。
-4. transport/TLS connected callback 清理 connecting handlers，进入“等待 hello”，并重置所有 clipboard ownership/sent/time 状态；此时不等于协议 ready。
-5. server 发送 `Barrier(major, minor)`；client 拒绝低于自身要求的版本。
-6. client 回 `Barrier(major, minor, name)` 并建立本地 screen。
-7. client handshake parser 处理 query/info/options/reset/keep-alive/close/error。
-8. 只有收到并应用 `DSOP` 后，parser 才切到普通消息状态并触发 `handshakeComplete`。
+4. transport/TLS connected callback 清理 connecting handlers，注册 socket-disconnected、input-ready、output-error、input/output-shutdown、stop-retry 六类 handler，进入“等待 hello”，并重置所有 clipboard ownership/sent/time 状态；此时不等于协议 ready。
+5. server 发送 `Barrier(major, minor)`；client 拒绝低于自身 1.6 的版本，但接受更高版本。
+6. client 始终回自己的 `Barrier(1, 6, name)`，随后建立本地 screen 并取消 connect timeout。
+7. 若处理 hello 后 packet stream 已有剩余数据，client 人工投递一次 input-ready，避免边沿触发模型遗漏已缓存的下一条握手消息。
+8. client handshake parser 处理 query/info/options/reset/keep-alive/close/error。
+9. 只有收到并应用 `DSOP` 后，parser 才切到普通消息状态并触发 `handshakeComplete`。
 
 同步 connect 异常和异步 connection-failed callback 都清理 timeout、connecting handlers 与 stream，再发 client connection-failed event；不得保留半初始化 stream。
+hello 格式不匹配时错误文本为 `Protocol error from server, check encryption settings`，随后清 timeout 与整个 connection；版本过低则发送 incompatible-client 失败原因并执行同样清理。
 
 ## Golden fixtures
 
