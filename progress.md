@@ -45,6 +45,7 @@
   - 展开 packet/stream filter 构造函数：确认必须提供有效 event queue。
   - 核对 `IStream` 与 `TestEventQueue/EventQueue` 构造依赖：确定最小 capture 实现的完整虚接口及 `Arch` 初始化前置。
   - 核对上游 unit-test `Main.cpp`：oracle 最终采用完全相同的 `Arch.init → Log` 前置，再直接建立 `EventQueue`；无需 `MinimalApp` 或 `TestEventQueue`。
+  - 建立并运行 `tools/wire-oracle`：直接调用固定 reference 生成完整 `DKDN` packet，内置断言通过，首个 wire golden 已由原版可执行代码确认。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -71,6 +72,7 @@
 | 原版 unit brief | 定位所有失败项 | 126/128；仅 SSL fingerprint 固定向量 2 项 | 已定位 |
 | macOS input TCC | 具备 listen/post 权限 | listen=false，post=false | 阻止 HID 真机验收 |
 | macOS clipboard integration | 写后读与覆盖读返回原文本 | 11/13；两项因旧 Carbon pasteboard 返回空串 | 已定位系统 API 退化 |
+| 原版 `DKDN` wire oracle | 真实输出匹配协议推导 | `00 00 00 0a 44 4b 44 4e 00 41 00 03 00 1e` | 通过 |
 
 ## 错误日志
 
@@ -83,13 +85,14 @@
 | 2026-07-21 | `ld: library 'c++' not found` | 1 | link line 的空 `--sysroot` 吞掉后续参数；下一轮显式传 Xcode SDK path。 |
 | 2026-07-21 | `macdeployqt` cannot resolve rpath | 1 | 核心/测试已构建；隔离为当前 Qt 打包问题，不修改 reference。 |
 | 2026-07-21 | CTest unit/integration failed | 1 | integration 已列 5 个 clipboard/HID 用例；单独运行 unit brief 并核对 macOS 权限。 |
+| 2026-07-21 | wire oracle 首次编译缺平台宏 | 1 | 从原版 `flags.make` 提取最小 `SYSAPI_UNIX/WINAPI_CARBON/_THREAD_SAFE` 定义和 gulrak include；重建及内置断言通过。 |
 
 ## 5 问恢复检查
 
 | 问题 | 答案 |
 |---|---|
-| 当前在哪里？ | 阶段 1，仓库/构建/行为基线审计。 |
-| 下一步去哪里？ | 确认主源码与三仓精确版本、构建系统、架构和基线测试。 |
+| 当前在哪里？ | 阶段 2，原版端到端流与协议契约固化。 |
+| 下一步去哪里？ | 扩展原版 wire oracle，固化握手、输入、剪贴板和连接状态 fixtures。 |
 | 最终目标？ | Swift 原生重构且原版兼容，之后增加隔离的非 TCP QUIC 文件通道。 |
 | 已学到什么？ | 见 `findings.md`。 |
 | 已做什么？ | 见本日志。 |

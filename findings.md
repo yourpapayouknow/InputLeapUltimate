@@ -53,6 +53,7 @@
 - `PacketStreamFilter` 不能用空 event queue 构造：其 `StreamFilter` 基类构造器会立即移除底层 stream handlers 并注册 `EventType::UNKNOWN` 转发器。oracle 必须使用原版有效 event queue，确保执行的确为原版 filter 而不是本地重写 framing。
 - `CaptureStream` 必须实现 `IStream` 的 close/read/write/flush/shutdown/get_event_target/isReady/getSize 全接口；它可持有自己的 `EventTarget` 并只在 `write` 累积 bytes。
 - `TestEventQueue` 继承真实 `EventQueue`，其构造函数会通过全局 `ARCH` 注册 interrupt/terminate handlers，不能直接默认构造。上游 unit-test `Main.cpp` 的最小真实顺序是 `Arch arch; arch.init(); Log log;`；oracle 采用相同顺序后直接构造 `EventQueue`，无需 `MinimalApp`、`App` 或测试 queue。
+- `tools/wire-oracle` 已直接链接固定 reference 并通过原版 `ProtocolUtil → PacketStreamFilter` 生成 `DKDN(0x0041,0x0003,0x001e)`；真实完整帧为 `00 00 00 0a 44 4b 44 4e 00 41 00 03 00 1e`，与源码推导逐字节一致。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
@@ -126,7 +127,7 @@
 - Swift 新实现最低部署目标初步不能低于 macOS 12（受 `NWProtocolQUIC` 限制）；是否提高到当前支持范围需结合用户对旧 macOS 的要求。
 - InputLeap `send_drag_info_1_6` 与 `file_chunk_sending` 的精确线格式、分块上限、完成/失败语义和现有实现完整度。
 - `PROTOCOL_MAX_MESSAGE_LENGTH` 的精确常量值，以及 packet filter 对半包、多包、shutdown 与 format-error 后续状态的行为。
-- 构建最小原版 wire oracle，验证 `docs/control-protocol.md` 中当前由源码推导的 fixtures。
+- 扩展原版 wire oracle，覆盖 greeting、enter/leave、mouse、repeat、clipboard/options/error 和边界长度 fixtures。
 - CrossPaste 的实际文件内容协议、连接复用/隔离、分块、校验与加密调用链。
 - CrossPaste 的 chunk size、接收端落盘/清理和 push 与 pull 选择条件仍需补证据。
 - Yank 的延迟文件请求消息与临时落盘细节，仅作为 UX/状态机对照。

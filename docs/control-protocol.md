@@ -100,7 +100,7 @@ Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的�
 
 ## Golden fixtures
 
-### `DKDN` 示例（待原版可执行 oracle 验证）
+### `DKDN` 示例（原版可执行 oracle 已验证）
 
 输入：
 
@@ -108,19 +108,30 @@ Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的�
 - modifier mask `0x0003`
 - key button `0x001e`
 
-源码推导 payload：
+已验证 payload：
 
 ```text
 44 4b 44 4e 00 41 00 03 00 1e
 ```
 
-源码推导完整 packet：
+已验证完整 packet：
 
 ```text
 00 00 00 0a 44 4b 44 4e 00 41 00 03 00 1e
 ```
 
-在原版辅助程序或原版 stream mock 输出逐字节验证前，本 fixture 不标记为最终 golden。
+`tools/wire-oracle` 直接链接固定 reference 的 `ProtocolUtil`、`PacketStreamFilter` 及其依赖；2026-07-21 在本机运行输出与上述完整 packet 逐字节一致，且工具内置断言不一致时非零退出。
+
+复现：
+
+```sh
+cmake -S tools/wire-oracle \
+  -B /tmp/inputleap-wire-oracle-build \
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)"
+cmake --build /tmp/inputleap-wire-oracle-build --parallel 4
+/tmp/inputleap-wire-oracle-build/inputleap-wire-oracle
+```
 
 ## 上游测试缺口
 
