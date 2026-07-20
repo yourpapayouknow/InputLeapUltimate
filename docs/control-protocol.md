@@ -1,0 +1,127 @@
+# InputLeap 控制面协议契约
+
+基准：InputLeap `34a34fb20b93113a6b26052cb5a54f9be2327775`，协议 1.6。  
+状态：正在固化；本文件中的“已验证”只表示有原版函数体或原版可执行输出证据。
+
+## 传输层边界
+
+- 控制面保持原版 TCP 或 TLS-over-TCP，不受新增文件数据面“禁止 TCP”约束影响。
+- client 的有效 stream 装配为 `socket → PacketStreamFilter → ProtocolUtil/connection proxy`。
+- `PacketStreamFilter` 每包先写 4-byte unsigned big-endian payload length，再写完整 payload。
+- payload length 大于 4 MiB (`4 * 1024 * 1024`) 时接收端发 `STREAM_INPUT_FORMAT_ERROR` 并拒绝。
+- `ProtocolUtil` 字符串和列表长度分别不得超过 1 MiB；长度字段均为 4-byte unsigned big-endian。
+
+## `ProtocolUtil` 格式语言
+
+| 格式 | wire 表示 |
+|---|---|
+| 普通字符 | 原字节，协议 message code 通常为 4 ASCII bytes |
+| `%%` | 单个 `%` 字节 |
+| `%1i` | 1-byte integer |
+| `%2i` | 2-byte big-endian integer |
+| `%4i` | 4-byte big-endian integer |
+| `%1I/%2I/%4I` | 4-byte big-endian 元素数量，随后为对应宽度的整数序列 |
+| `%s` | 4-byte big-endian 字节数，随后为原始 bytes |
+| `%S` | 调用方给定长度的原始 bytes，仅用于写入 |
+
+接收必须循环直到取得请求的精确字节数；底层 read 返回 0 视为 end-of-stream。普通格式字节不匹配视为 `XIOReadMismatch`。2/4-byte 数值通过显式大端移位组合，不依赖主机字节序。
+
+## 1.6 消息格式
+
+### Greeting
+
+| 常量 | 格式 | 方向/用途 |
+|---|---|---|
+| `kMsgHello` | `Barrier%2i%2i` | server → client，协议 major/minor |
+| `kMsgHelloBack` | `Barrier%2i%2i%s` | client → server，major/minor/name |
+
+Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的规则；它仍作为 `PacketStreamFilter` payload 传输。
+
+### 控制与生命周期
+
+| code | 格式 | 用途 |
+|---|---|---|
+| `CNOP` | `CNOP` | no-op |
+| `CBYE` | `CBYE` | close |
+| `CINN` | `CINN%2i%2i%4i%2i` | enter: x, y, sequence, modifier mask |
+| `COUT` | `COUT` | leave |
+| `CCLP` | `CCLP%1i%4i` | clipboard grabbed: id, sequence |
+| `CSEC` | `CSEC%1i` | screensaver on/off |
+| `CROP` | `CROP` | reset options |
+| `CIAK` | `CIAK` | client info acknowledgement |
+| `CALV` | `CALV` | keep-alive |
+| `QINF` | `QINF` | query client info |
+
+默认 keep-alive 周期为 3.0 秒；连续漏过 3 个周期判定连接异常。握手阶段也接受并回显 `CALV`。
+
+### 输入
+
+| code | 格式 | 字段 |
+|---|---|---|
+| `DKDN` | `DKDN%2i%2i%2i` | key id, modifier mask, key button |
+| `DKRP` | `DKRP%2i%2i%2i%2i` | key id, modifier mask, repeat count, key button |
+| `DKUP` | `DKUP%2i%2i%2i` | key id, modifier mask, key button |
+| `DMDN` | `DMDN%1i` | mouse button |
+| `DMUP` | `DMUP%1i` | mouse button |
+| `DMMV` | `DMMV%2i%2i` | absolute x, y |
+| `DMRM` | `DMRM%2i%2i` | relative dx, dy |
+| `DMWM` | `DMWM%2i%2i` | horizontal, vertical wheel delta |
+
+接收 `DKDN` 前必须先冲刷压缩中的鼠标移动，再做 key/modifier translation，最后调用 client key-down。服务端默认只向 active client 转发，也支持按屏幕名集合或 `*` 广播。
+
+### 状态、剪贴板与原版文件消息
+
+| code | 格式 | 字段 |
+|---|---|---|
+| `DCLP` | `DCLP%1i%4i%1i%s` | clipboard id, sequence, chunk mark, bytes |
+| `DINF` | `DINF%2i%2i%2i%2i%2i%2i%2i` | shape/cursor info |
+| `DSOP` | `DSOP%4I` | options list |
+| `DFTR` | `DFTR%1i%s` | file chunk mark, bytes |
+| `DDRG` | `DDRG%2i%s` | file count, drag metadata bytes |
+
+原版 `DFTR/DDRG` 与键鼠共享同一 `PacketStreamFilter/IStream`，并且文件缓存/线程与 client/server 顶层对象同生命周期。Swift 基础兼容阶段保留识别能力；阶段 6 的新文件复制粘贴内容不得复用这些控制面消息，必须走独立 QUIC 连接。
+
+### 错误
+
+| code | 格式 | 用途 |
+|---|---|---|
+| `EICV` | `EICV%2i%2i` | incompatible protocol version |
+| `EBSY` | `EBSY` | duplicate/busy client |
+| `EUNK` | `EUNK` | unknown client |
+| `EBAD` | `EBAD` | protocol error |
+
+## 握手状态边界
+
+1. transport/TLS connected 不等于协议 ready。
+2. server 发送 `Barrier(major, minor)`；client 拒绝低于自身要求的版本。
+3. client 回 `Barrier(major, minor, name)` 并建立本地 screen。
+4. client handshake parser 处理 query/info/options/reset/keep-alive/close/error。
+5. 只有收到并应用 `DSOP` 后，parser 才切到普通消息状态并触发 `handshakeComplete`。
+
+## Golden fixtures
+
+### `DKDN` 示例（待原版可执行 oracle 验证）
+
+输入：
+
+- key id `0x0041`
+- modifier mask `0x0003`
+- key button `0x001e`
+
+源码推导 payload：
+
+```text
+44 4b 44 4e 00 41 00 03 00 1e
+```
+
+源码推导完整 packet：
+
+```text
+00 00 00 0a 44 4b 44 4e 00 41 00 03 00 1e
+```
+
+在原版辅助程序或原版 stream mock 输出逐字节验证前，本 fixture 不标记为最终 golden。
+
+## 上游测试缺口
+
+`src/test` 的文件名和字面搜索均未发现 `ProtocolUtil` 或 `PacketStreamFilter` 专用测试。现有 unit/integration suite 不能证明 wire bytes 未漂移，因此本项目必须从固定 reference 构建一个最小 oracle，并把 oracle 输出保存为 fixtures，再由 Swift tests 消费。

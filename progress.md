@@ -40,6 +40,7 @@
   - 展开 packet filter 写入与帧头解析：固化 4-byte 大端 payload 长度、分两次写入和超最大消息长度触发格式错误的契约。
   - 生成 `docs/reference-audit.md`，汇总三仓固定快照、许可/使用边界、原版构建测试基线、macOS 权限、基础功能矩阵、文件功能映射与明确未知项。
   - 查询原版协议测试资产：CodeGraph 未返回协议专用测试符号，记录为需用字面文件搜索确认的 coverage 缺口。
+  - 用文件名/字面搜索确认上游没有协议专用测试；提取完整 1.6 消息格式和 4 MiB/1 MiB 上限，建立 `docs/control-protocol.md` 与待 oracle 验证的首个 `DKDN` fixture。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
