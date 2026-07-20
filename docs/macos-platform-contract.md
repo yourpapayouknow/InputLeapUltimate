@@ -26,6 +26,7 @@
 - `KeyState::sendKeyEvent` 对 half-duplex key 忽略 auto-repeat，非 repeat 则连续发布 key-down、key-up；普通 key 的 repeat/down/up 分别发布对应事件，repeat 保留传入 count，down/up count 固定为 1。
 - `InputFilter` 订阅 primary client target 上的键鼠/hotkey 事件，把事件 data 原样 clone、target 改为 filter 自身并加 immediate flag。规则按配置顺序首个匹配即停止；没有规则匹配才把事件继续投递给 `Server`。
 - `Server` 的 key down/repeat/up handler 只解包 `KeyInfo` 并调用对应 `onKey*`；后者再按 active screen 或配置的广播 screen 集选择 client，wire 层保持 key id、modifier mask、repeat count 与 physical button 数值不变。
+- client 的 `ServerProxy` 以 4-byte code 分派到 key/mouse/lifecycle/clipboard handler；正常 handler 返回后总会追加 `CNOP` delayed-ACK workaround，close/bad/unknown 除外。具体 key handler 再进入 `Client → Screen → KeyState`，其参数与翻译顺序继续单独固化。
 
 ## 尚待固化
 

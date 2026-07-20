@@ -72,6 +72,8 @@ server 的 `setHeartbeatRate(rate, alarm)` 只保存发送周期和 flatline 窗
 
 client 每次 input-ready 持续读取 4-byte message code 直到当前 stream 返回 0，之后才统一冲刷压缩鼠标移动。code 短于 4 bytes 以 `incomplete message from server` 断开；unknown code 以 `invalid message from server` 断开；解析抛 `XBadClient` 时先回 `EBAD`，再以同一 invalid 原因断开。
 
+client `ServerProxy::parseMessage` 对每条成功处理的普通消息在末尾额外发送一次 `CNOP`，用于规避 Linux server 与 macOS/BSD client 的 delayed-ACK 延迟；收到 `CALV` 时顺序是先 echo `CALV`、reset alarm，随后同样发送 `CNOP`。收到 `CBYE` 或 `EBAD` 时直接断开并返回，不发送该尾随 `CNOP`；unknown code 也不发送。
+
 ### 输入
 
 | code | 格式 | 字段 |

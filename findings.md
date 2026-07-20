@@ -133,6 +133,7 @@
 - primary macOS capture 使用 HID/head-insert/default/all-events Quartz tap；timeout 会自动 re-enable。flags-changed 先更新 modifiers 并处理 modifiers-only hotkey；普通 hotkey 截断一般路径；普通键解析 down/up/repeat、丢弃 button=0 与未按下 dead-key release，并按映射出的 KeyID 顺序发送 count=1 事件。
 - AltGr 在 wire mask 中被移除，且有 AltGr 时一并移除 Super；本机 state mask 也移除 AltGr。离开 primary 后 tap 返回 null 截获键/button/wheel，mouse move/drag 为 cursor-centering 例外仍返回原 event。
 - `KeyState::sendKeyEvent` 对 half-duplex 非重复键合成 down+up、忽略其 repeat；普通键发布 repeat/down/up。`InputFilter` clone data、改 target、加 immediate flag并执行 first-match rule，未命中才传给 `Server`；server handler 解包后进入已固化的 active/broadcast wire 路由。
+- client `ServerProxy::parseMessage` 成功处理每条普通 server message 后都发 `CNOP` 规避 delayed ACK；`CALV` 是 echo/reset 后再发 `CNOP`。`CBYE`、`EBAD` 与 unknown 不走该尾随回复。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
