@@ -7,6 +7,7 @@
 #include "inputleap/protocol_types.h"
 #include "io/IStream.h"
 #include "mt/Thread.h"
+#include "server/ClientProxyUnknown.h"
 
 #include <algorithm>
 #include <array>
@@ -192,6 +193,83 @@ bool verify_packet_filter(inputleap::EventQueue& events)
     return valid;
 }
 
+bool verify_server_handshake(inputleap::EventQueue& events)
+{
+    auto* server = reinterpret_cast<inputleap::Server*>(static_cast<std::uintptr_t>(1));
+    bool valid = true;
+
+    {
+        auto capture = std::make_unique<CaptureStream>();
+        auto* captured = capture.get();
+        auto packets = std::make_unique<inputleap::PacketStreamFilter>(&events, std::move(capture));
+        inputleap::ClientProxyUnknown client(std::move(packets), 10.0, server, &events);
+        captured->clear();
+        captured->feed({0x00, 0x00, 0x00, 0x04, 'n', 'o', 'p', 'e'});
+        dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+        valid = check(hex(captured->bytes()) == "00 00 00 04 45 42 41 44",
+                      "bad hello replies EBAD") && valid;
+    }
+
+    {
+        auto capture = std::make_unique<CaptureStream>();
+        auto* captured = capture.get();
+        auto packets = std::make_unique<inputleap::PacketStreamFilter>(&events, std::move(capture));
+        inputleap::ClientProxyUnknown client(std::move(packets), 10.0, server, &events);
+        captured->clear();
+        captured->feed({0x00, 0x00, 0x00, 0x12,
+                        'B', 'a', 'r', 'r', 'i', 'e', 'r',
+                        0x00, 0x00, 0x00, 0x06,
+                        0x00, 0x00, 0x00, 0x03, 'm', 'a', 'c'});
+        dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+        valid = check(hex(captured->bytes()) ==
+                      "00 00 00 08 45 49 43 56 00 01 00 06",
+                      "invalid version replies EICV") && valid;
+    }
+
+    {
+        auto capture = std::make_unique<CaptureStream>();
+        auto* captured = capture.get();
+        auto packets = std::make_unique<inputleap::PacketStreamFilter>(&events, std::move(capture));
+        inputleap::ClientProxyUnknown client(std::move(packets), 10.0, server, &events);
+        int successes = 0;
+        std::mutex eventMutex;
+        std::condition_variable eventChanged;
+        events.add_handler(inputleap::EventType::CLIENT_PROXY_UNKNOWN_SUCCESS, &client,
+                           [&](const auto&) {
+                               std::lock_guard<std::mutex> lock(eventMutex);
+                               ++successes;
+                               eventChanged.notify_all();
+                           });
+
+        captured->clear();
+        captured->feed({0x00, 0x00, 0x00, 0x12,
+                        'B', 'a', 'r', 'r', 'i', 'e', 'r',
+                        0x00, 0x01, 0x00, 0x06,
+                        0x00, 0x00, 0x00, 0x03, 'm', 'a', 'c'});
+        dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+        valid = check(hex(captured->bytes()) == "00 00 00 04 51 49 4e 46",
+                      "version 1.6 requests client info") && valid;
+
+        captured->clear();
+        captured->feed({0x00, 0x00, 0x00, 0x12,
+                        'D', 'I', 'N', 'F',
+                        0x00, 0x00, 0x00, 0x00, 0x07, 0x80, 0x04, 0x38,
+                        0x00, 0x00, 0x00, 0x64, 0x00, 0x64});
+        dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+        valid = check(hex(captured->bytes()) == "00 00 00 04 43 49 41 4b",
+                      "valid client info is acknowledged") && valid;
+        {
+            std::unique_lock<std::mutex> lock(eventMutex);
+            valid = check(eventChanged.wait_for(lock, std::chrono::seconds(1),
+                                                [&] { return successes == 1; }),
+                          "unknown proxy succeeds only after client info") && valid;
+        }
+        events.remove_handler(inputleap::EventType::CLIENT_PROXY_UNKNOWN_SUCCESS, &client);
+    }
+
+    return valid;
+}
+
 } // namespace
 
 int main()
@@ -199,7 +277,7 @@ int main()
     inputleap::Arch arch;
     arch.init();
     inputleap::Log log;
-    log.setFilter("WARNING");
+    log.setFilter("ERROR");
     inputleap::EventQueue events;
 
     inputleap::Thread eventThread([&events] { events.loop(); });
@@ -341,6 +419,7 @@ int main()
         "00 00 00 04 43 41 4c 56") && valid;
 
     valid = verify_packet_filter(events) && valid;
+    valid = verify_server_handshake(events) && valid;
 
     events.add_event(inputleap::EventType::QUIT);
     valid = check(eventThread.wait(), "event queue thread exits") && valid;

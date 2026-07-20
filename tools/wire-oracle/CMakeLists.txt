@@ -31,7 +31,9 @@ target_include_directories(inputleap-wire-oracle PRIVATE
 )
 
 target_link_libraries(inputleap-wire-oracle PRIVATE
+    "${INPUTLEAP_BUILD_DIR}/src/lib/server/libserver.a"
     "${SYNLIB}"
+    "${INPUTLEAP_BUILD_DIR}/src/lib/net/libnet.a"
     "${INPUTLEAP_BUILD_DIR}/src/lib/io/libio.a"
     "${INPUTLEAP_BUILD_DIR}/src/lib/base/libbase.a"
     "${INPUTLEAP_BUILD_DIR}/src/lib/common/libcommon.a"
