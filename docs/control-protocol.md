@@ -92,11 +92,16 @@ Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的�
 
 ## 握手状态边界
 
-1. transport/TLS connected 不等于协议 ready。
-2. server 发送 `Barrier(major, minor)`；client 拒绝低于自身要求的版本。
-3. client 回 `Barrier(major, minor, name)` 并建立本地 screen。
-4. client handshake parser 处理 query/info/options/reset/keep-alive/close/error。
-5. 只有收到并应用 `DSOP` 后，parser 才切到普通消息状态并触发 `handshakeComplete`。
+1. client 已有 stream 时 `connect` 幂等返回；suspended 时不建连接，只置 `connectOnResume`。
+2. 每次实际连接都重新解析 server hostname；安全模式使用 `ENCRYPTED_AUTHENTICATED`，明文模式使用 `PLAINTEXT`。
+3. client 创建 socket 和 `PacketStreamFilter`，注册 connected/failed handlers 与 connect timeout 后才调用 socket connect。
+4. transport/TLS connected callback 清理 connecting handlers，进入“等待 hello”，并重置所有 clipboard ownership/sent/time 状态；此时不等于协议 ready。
+5. server 发送 `Barrier(major, minor)`；client 拒绝低于自身要求的版本。
+6. client 回 `Barrier(major, minor, name)` 并建立本地 screen。
+7. client handshake parser 处理 query/info/options/reset/keep-alive/close/error。
+8. 只有收到并应用 `DSOP` 后，parser 才切到普通消息状态并触发 `handshakeComplete`。
+
+同步 connect 异常和异步 connection-failed callback 都清理 timeout、connecting handlers 与 stream，再发 client connection-failed event；不得保留半初始化 stream。
 
 ## Golden fixtures
 

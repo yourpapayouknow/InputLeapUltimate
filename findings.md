@@ -57,6 +57,8 @@
 - oracle 已扩展为 16 个完整 packet，并将实际输出固定到 `fixtures/control-wire.txt`：覆盖 greeting/back、enter、key down/repeat/up、mouse down/move/relative/wheel、clipboard/options、原版 file/drag、incompatible 与 keep-alive。
 - 根 CodeGraph 从空仓状态增量同步时未自动纳入首个 C++ 文件；一次 `codegraph index --force` 后索引恢复为 1 file/29 nodes/44 edges。后续源码提交继续先 `sync`，若文件数不随新增源码变化则立即强制重建而不接受假阳性的 “up to date”。
 - `Client::connect → Client::handshakeComplete` 的 CodeGraph trace 没有静态直达路径，断点位于 stream/event queue 回调；控制连接状态机必须按 transport callbacks 与 parser 状态转换还原，不能改写成同步 connect 后立即 ready。
+- `Client::connect` 在已有 stream 时幂等返回；suspended 时仅设置 `m_connectOnResume`。每次实际尝试重新 resolve hostname，安全模式选择 `ENCRYPTED_AUTHENTICATED`，然后按 socket → `PacketStreamFilter` 装配，先 `setupConnecting/setupTimer` 再调用底层 connect。
+- transport connected callback 只清理 connecting handlers、调用 `setupConnection` 进入 wait-for-hello，并把每个 clipboard 的 own/sent/time 清零；同步异常与异步 connection-failed 都会清 timer/handlers/stream 后发失败事件。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
