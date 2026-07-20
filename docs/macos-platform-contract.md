@@ -21,6 +21,12 @@
 - media key 从 `NX_SYSDEFINED` 单独解码，使用当前 active modifiers、button=0 和同一 `sendKeyEvent` 入口。
 - 除 mouse-move/drag 为满足 cursor-centering 明确返回原 event 外，primary tap 最终在 `m_isOnScreen=true` 时放行事件，在 false 时返回 null；因此离开 primary 后键、button、wheel 等被截获，不应到达本机应用。
 
+## 捕获事件到服务端路由
+
+- `KeyState::sendKeyEvent` 对 half-duplex key 忽略 auto-repeat，非 repeat 则连续发布 key-down、key-up；普通 key 的 repeat/down/up 分别发布对应事件，repeat 保留传入 count，down/up count 固定为 1。
+- `InputFilter` 订阅 primary client target 上的键鼠/hotkey 事件，把事件 data 原样 clone、target 改为 filter 自身并加 immediate flag。规则按配置顺序首个匹配即停止；没有规则匹配才把事件继续投递给 `Server`。
+- `Server` 的 key down/repeat/up handler 只解包 `KeyInfo` 并调用对应 `onKey*`；后者再按 active screen 或配置的广播 screen 集选择 client，wire 层保持 key id、modifier mask、repeat count 与 physical button 数值不变。
+
 ## 尚待固化
 
 - TIS keyboard layout 建图、group 变化与 dead key/AltGr 行为。
