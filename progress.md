@@ -48,6 +48,7 @@
   - 建立并运行 `tools/wire-oracle`：直接调用固定 reference 生成完整 `DKDN` packet，内置断言通过，首个 wire golden 已由原版可执行代码确认。
   - oracle 提交后的根 CodeGraph 增量同步仍显示 0 files；执行 `codegraph index --force` 后恢复为 1 C++ file、29 nodes、44 edges，建立首个源码索引基线。
   - 扩展原版 oracle 为 16 个完整控制 packet，注册 CTest，并把真实输出保存到 `fixtures/control-wire.txt` 供后续 Swift tests 消费。
+  - 开始连接状态机追踪；CodeGraph 确认 `Client::connect` 到 `handshakeComplete` 由异步 stream 回调桥接，静态 direct trace 在此断开。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
