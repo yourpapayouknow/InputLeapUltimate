@@ -16,6 +16,8 @@
   - 初始化根 Git `main` 分支并提交初始快照 `de10cc1`。
   - 初始化主仓及三个 reference 的 CodeGraph；三个 reference 索引均健康，主仓因无源码当前为 0 节点。
   - 完成三仓首轮架构/README 审计：确认 InputLeap 1.6 输入消息面；确认 CrossPaste 与 Yank 当前传输语义均指向 TCP；确认两者仅可作为文件剪贴板和状态机参考。
+  - 追踪 InputLeap 核心符号：确认键鼠为 TCP/TLS，现有 drag/file chunk 与键鼠共用 `IStream`，确认 macOS 键位映射与 HID 注入底层要求。
+  - 追踪 Yank 文件路径：确认 1 MiB 分块、offset 续传、临时文件与原子落盘；排除 MD5 作为新实现安全校验。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -32,6 +34,7 @@
 | 本地回滚基线 | 根仓存在已提交快照 | `de10cc1`，工作树在提交后干净 | 通过 |
 | reference CodeGraph | 三仓均可结构化查询 | InputLeap/CrossPaste/Yank 均完成索引 | 通过 |
 | 新文件通道候选筛查 | 不复用 TCP 传输 | Yank 明确 TCP/9876；CrossPaste mDNS 服务为 `_tcp` | 通过，排除直接复用 |
+| InputLeap 连接隔离审计 | 判断现有文件流是否独立 | `ClientProxy1_6` 在同一 `IStream` 处理输入、心跳和文件块 | 不满足新增要求，已定位切分点 |
 
 ## 错误日志
 

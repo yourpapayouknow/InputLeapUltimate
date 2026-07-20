@@ -27,11 +27,17 @@
 - 三仓上游分别为 `input-leap/input-leap`、`CrossPaste/crosspaste-desktop`、`nasiridrishi/yank`；CodeGraph 只生成各仓未跟踪的 `.codegraph/`，没有改动受控源码。
 - InputLeap README 声明支持服务端/客户端键鼠共享、屏幕边缘切换、热键切换、Bonjour 自动配置和剪贴板共享；当前快照 README 标明 macOS 10.12+。
 - InputLeap 的 `IClientConnection` 暴露协议 1.6 消息，包括 query/enter/leave、键盘、鼠标、滚轮、screensaver、options、keep-alive、close、clipboard 以及 `send_drag_info_1_6`；是否有完整文件内容通道仍需沿调用链验证。
+- InputLeap 网络层符号明确包含 `TCPListenSocket`、`TCPSocket` 和 `SecureSocket`；原版键鼠控制面应按 TCP/TLS 契约保留，新增非 TCP 约束适用于独立文件数据面。
+- `ClientProxy1_6` 从同一个 `IClientConnection.get_stream()` 同时处理输入、剪贴板、心跳、`sendDragInfo`、`file_chunk_sending`、`fileChunkReceived` 与 `dragInfoReceived`。原版现有文件块和键鼠共享流，不能满足用户要求的故障/背压隔离。
+- InputLeap macOS 键位层 `OSXKeyState` 依赖 Carbon/TIS input source 做布局与 KeyID/修饰键映射；注释明确其注入路径会向 HID manager 发虚拟键事件，层级低于 window manager 的 Carbon `CGEventPost`。
+- InputLeap 的 `ClientApp` 自带重连退避与 connected/failed/disconnected 状态处理；Swift 迁移需要以其时序为契约，而不是仅做到“能连上”。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
 - Yank README 和架构图明确使用 `TCP` 端口 `9876`，因此其传输层不符合新增功能约束。
 - Yank 可借鉴的已证实产品语义包括：10 MB 以上只先发送元数据、粘贴时按需下载；传输状态包含 pending/in-progress/paused/completed/failed/cancelled；PIN 配对和 AES-256-GCM。
+- Yank 默认文件块为 1 MiB，块记录 offset/checksum/is-last；接收端在目标同目录写隐藏临时文件并在完成后原子移动，支持从 offset 继续。
+- Yank 使用 MD5 做分块和全文件 checksum；本项目只借鉴流程，不采用 MD5 作为安全完整性算法。QUIC 自带 AEAD，若还需端到端内容摘要，应使用本机 CryptoKit 的 SHA-256。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -49,6 +55,8 @@
 | 不自造可靠 UDP | QUIC 已提供可靠流、拥塞控制和加密；自造会扩大风险。 |
 | 根仓忽略 `refrences/` 与 `.codegraph/` | reference 保持各自提交历史；CodeGraph 是可再生索引。 |
 | Yank/CrossPaste 只借鉴语义，不复用其 TCP 传输 | 两者当前证据均指向 TCP 服务；用户明确禁止新增文件通道使用 TCP。 |
+| 不迁移 InputLeap 现有共享流文件块设计 | 它与键鼠、心跳共享 `IStream`，违反独立连接和独立背压要求。 |
+| macOS 键盘迁移必须保留 TIS/Carbon 映射和 HID 注入语义 | 只换成高层 AppKit 事件会破坏布局、修饰键和底层行为一致性。 |
 
 ## 待补证据
 
