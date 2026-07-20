@@ -140,8 +140,10 @@ repeat formatCount times:
 - 两端 chunk receiver 都使用函数级 static data cache，跨所有 proxy/connection 共享；assemble error 被忽略。Swift 将 cache/expected/id/sequence 限定到每条控制连接 decoder，消除并发串扰，但保持良构单连接的 start/data/end 完成时机。
 - server → client 完成时以 time=0 unmarshall 到临时 clipboard，然后调用 `Client::setClipboard(id, clipboard)`。
 - client → server 完成时 unmarshall 到该 proxy 的 clipboard slot，保存最后一块携带的 sequence，并发布 `CLIPBOARD_CHANGED(id, sequence)`；`recvClipboard` 无论 start/data/end/error 都返回 true。
-- sender 先向 event queue 投递 start(size)，再按固定 `g_chunkSize` 分块；每个 data chunk 前先投递 `FILE_KEEPALIVE`，最后一块缩短到剩余字节，全部 data 后投递 end。连接写入由 `CLIPBOARD_SENDING` handler 串行执行，worker 不直接写 stream。
+- sender 先向 event queue 投递 start(size)，再按固定 `g_chunkSize = 32 * 1024`（32 KiB）分块；每个 data chunk 前先投递 `FILE_KEEPALIVE`，最后一块缩短到剩余字节，全部 data 后投递 end。连接写入由 `CLIPBOARD_SENDING` handler 串行执行，worker 不直接写 stream。
 - size=0 时原版仍投递一个 0-byte data chunk，然后 end；Swift golden test 必须覆盖该边界。
+- server → client 发送只在对应 `ClientProxy1_6` clipboard slot 为 dirty 时发生；发送前先把 dirty 清零、把源 clipboard 复制到该 slot 并 marshall，随后以 sequence=0 交给 `StreamChunker`。已经 clean 的 slot 不产生任何 wire 消息。
+- client → server 的 `ServerProxy::onClipboardChanged` 不做 dirty 抑制；每次回调都 marshall 当前 clipboard，并使用当时的 `m_seqNum` 发送 start/data/end 序列。
 
 ### 错误
 

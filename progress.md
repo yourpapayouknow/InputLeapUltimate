@@ -68,6 +68,7 @@
   - 展开 clipboard marshall/unmarshall：固化多格式大端 layout、enum 顺序、open/clear/close、未知格式跳过，并标记原版缺少 buffer bounds check。
   - 展开两端 clipboard receiver：确认函数级 static cache、error 静默、client set 与 server slot/sequence/event 完成路径；决定 Swift 用连接级 decoder 隔离状态。
   - 展开 clipboard sender chunk loop：固化 start/keepalive/data/end event 顺序、末块截断和 0-byte 空 data chunk 边界。
+  - 定点核对两端 clipboard 发送入口：确认 32 KiB 分块、server→client dirty 抑制/sequence=0，以及 client→server 每次回调使用当前 enter sequence 的差异。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
