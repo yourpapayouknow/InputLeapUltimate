@@ -45,8 +45,19 @@
 - repeat 必须先存在 server→local down 映射，否则返回 false。repeat 重新按当前 group 映射；dead-key 场景导致 local button 改变时，原版把 release 改回旧 button、更新两边计数与映射，再按 wire count 重放序列。
 - key-up 只查 server button 对应的 local button；没有 down 映射时忽略。成功时按 key-down 保存的 client data 生成单次 release、递减 normal/synthetic 计数，清 server 映射，并移除与该 local button 对应的非 lock modifier；同 modifier 已无其他按键时才清 active mask。
 
+### TIS layout、dead key 与 AltGr
+
+- `mapKeyFromEvent` 输出 mask 取 shadow active modifiers 并先移除 AltGr。key-up 不再做字符翻译、也不读取或清理 dead-key state，只返回 `kKeyNone` 和该 virtual key 对应的 physical button。
+- special virtual key 直接查表，命中时清 dead-key state、返回对应 KeyID 和 physical button。普通键通过 `TISCopyCurrentKeyboardLayoutInputSource` 取得当前 layout；取不到 layout 时返回 none。
+- 原版把 CG flags 转为 Carbon modifiers，记录是否含 Command/Control，然后移除 Command、Control、right-Control；源码中原本只在 command 时移除 Option 的条件已被注释，实际行为是始终移除 Option 后再做 glyph translation。
+- `UCKeyTranslate` 使用 virtual key 低 8 bits、Carbon modifier 的 bits 8–15、`LMGetKbdType()`、原版 dead-key state 和最多两个 `UniChar`。标准 CG auto-repeat 仍是 `kCGEventKeyDown`，因此当前分支先选 `kUCKeyActionDown`；后面的 `kUCKeyActionAutoKey` 条件对标准 repeat 实际不可达。
+- 翻译成功且产生字符，或没有 pending dead key 时，原版先清 dead-key state，再按顺序把每个 `UniChar` 转成 KeyID。零字符且 dead-key state 非零表示组合仍待后键，返回 button=0 而不发事件。
+- 若事件不是 Command/Control 组合，且结果包含非 none、非普通 private-use（数字键盘范围例外）的 KeyID，原版把输出 mask 加上 AltGr；capture 上层随后从 wire mask 移除 AltGr，并同时移除 Super。
+- group 列表来自所有 `kTISCategoryKeyboardInputSource`；当前 source id 在 group map 找不到时回退 group 0。layout 列表变化触发 `updateKeyMap()` 和 `updateKeyState()`；group 切换直接调用 `TISSetInputMethodKeyboardLayoutOverride(m_groups[group])`。
+- 原版没有防护 Unicode layout property 为空及 group 越界。Swift 必须安全拒绝这些 malformed/system-race 状态，但良构 layout 的字符顺序、dead-key 时机、group 选择和 AltGr 输出必须做差分验证。
+
 ## 尚待固化
 
-- TIS keyboard layout 建图、group 变化与 dead key/AltGr 行为。
+- TIS 各 layout 的完整 key-map 枚举生成规则。
 - 鼠标捕获、warp 抑制、相对移动和 CoreGraphics 注入参数。
 - `NSPasteboard` 对文本、HTML、图片与 ownership/changeCount 的行为等价边界。

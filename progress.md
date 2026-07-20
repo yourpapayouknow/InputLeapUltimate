@@ -80,6 +80,7 @@
   - 开始 client receive 链：确认 4-byte code 分派与每条成功消息后的 `CNOP` delayed-ACK workaround，包括 `CALV → CALV echo → CNOP` 顺序及 close/bad/unknown 例外。
   - 贯通 client key receive 到平台入口：固化 mouse flush 屏障、id/mask 翻译、Ctrl+Alt+Delete 特例、secondary repeat 约束及 key-up 仅按 physical button 释放。
   - 展开 modifier translation 与 `KeyState` shadow state：确认左右 side/AltGr、重复 down 修正、ignored/media key、dead-key repeat 重映射和 key-up 引用计数清理。
+  - 展开 TIS 事件映射：固化 key-up/special/dead-key 分支、UCKeyTranslate 参数与 2-char 输出、Option/Command/AltGr 规则、repeat action 实际分支和 group 回退/切换。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
