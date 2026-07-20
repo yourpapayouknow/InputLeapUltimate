@@ -58,6 +58,7 @@
 - `PacketStreamFilter` 以 4096-byte 读循环缓存底层输入，只有非零声明长度且整包到齐才 ready；半 header/半 payload 都不上送，消费完当前包会从缓存继续解析下一 header，重复 input-ready 会被抑制。
 - 过 4 MiB header 已消费后发布 format-error；零长度因与 no-current-packet 共用 `m_size=0` 而永不 ready。input-shutdown 对已有 `m_size` 延迟到包排空，但残缺 payload 因不可读会卡住；主动 shutdown/close 则直接清 size 和 buffer。
 - filter 写路径把 4-byte length 和 payload 分成两次底层 write，零长度也保留 header 与 0-byte write 调用；Swift wire 输出和错误传播测试需覆盖这个边界。
+- receive oracle 已用原版 `PacketStreamFilter` 实测半 header/半 payload、分段读、多包、zero-length、shutdown 延迟和 4 MiB+1 超限，CTest 与 fixture diff 均通过。原版 `EventQueue::loop` 必须跑在 `inputleap::Thread`，普通 `std::thread` 会触发 Arch 未注册线程断言。
 - 根 CodeGraph 从空仓状态增量同步时未自动纳入首个 C++ 文件；一次 `codegraph index --force` 后索引恢复为 1 file/29 nodes/44 edges。后续源码提交继续先 `sync`，若文件数不随新增源码变化则立即强制重建而不接受假阳性的 “up to date”。
 - `Client::connect → Client::handshakeComplete` 的 CodeGraph trace 没有静态直达路径，断点位于 stream/event queue 回调；控制连接状态机必须按 transport callbacks 与 parser 状态转换还原，不能改写成同步 connect 后立即 ready。
 - `Client::connect` 在已有 stream 时幂等返回；suspended 时仅设置 `m_connectOnResume`。每次实际尝试重新 resolve hostname，安全模式选择 `ENCRYPTED_AUTHENTICATED`，然后按 socket → `PacketStreamFilter` 装配，先 `setupConnecting/setupTimer` 再调用底层 connect。

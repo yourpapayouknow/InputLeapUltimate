@@ -21,6 +21,7 @@
 - 底层 input-shutdown 到达时设置 pending 标志。若当前 `m_size != 0`，shutdown 事件被延迟，最后一个完整缓存包消费完才重新投递；只有残缺 payload 时原版会一直无法排空。若只有残缺 header（`m_size == 0`），shutdown 会立即上送。
 - 显式 `shutdownInput()` 与 `close()` 都先清空当前 size 和全部 buffer，再调用底层 stream；`close()` 不额外合成 packet 级事件。
 - 写入不是一次原子 write：先向底层写 4-byte length，再单独写 payload；count=0 仍写 header，并调用一次 0-byte payload write。write/shutdown/error 传播继续由底层 stream 与 `StreamFilter` 负责。
+- `tools/wire-oracle` 已直接驱动固定 reference 的真实 filter 验证 partial header、partial payload、分段 read、同批多 packet、zero-length、deferred shutdown 与 4 MiB+1 format-error；该测试与 16 条发送 fixture 同属 CTest，且不会改变 fixture 标准输出。
 
 ## `ProtocolUtil` 格式语言
 

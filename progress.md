@@ -72,6 +72,7 @@
   - 展开 server clipboard 去重/传播与 client grab：固化 sequence/owner/size/content 四层门禁、非来源端 dirty 标记、active-only 推送和 own/sent 清零顺序。
   - 完成 clipboard ownership 事件链：固化本地 grab 的 enable/size gate、`CCLP` 先行、active 延迟上传，以及 server 对 primary/stale sequence 的非对称规则和全屏 ownership 传播。
   - 展开 `PacketStreamFilter`：固化 4096-byte 缓冲、半包/多包 ready 规则、超限/零长度缺陷、shutdown 延迟与两段式 write 语义。
+  - 扩展原版 wire oracle 为双向 filter 测试：覆盖半包、分段消费、多包、零长度、deferred shutdown 与超限 format-error；CTest 和 16-frame fixture diff 全绿，根 CodeGraph 同步到 42 nodes/41 edges。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -112,6 +113,7 @@
 | 2026-07-21 | `ld: library 'c++' not found` | 1 | link line 的空 `--sysroot` 吞掉后续参数；下一轮显式传 Xcode SDK path。 |
 | 2026-07-21 | `macdeployqt` cannot resolve rpath | 1 | 核心/测试已构建；隔离为当前 Qt 打包问题，不修改 reference。 |
 | 2026-07-21 | CTest unit/integration failed | 1 | integration 已列 5 个 clipboard/HID 用例；单独运行 unit brief 并核对 macOS 权限。 |
+| 2026-07-21 | receive oracle 的 EventQueue 跑在 `std::thread` 时 Arch 断言未注册线程 | 1 | 改用原版 `inputleap::Thread`，随后 CTest 与 fixture diff 通过。 |
 | 2026-07-21 | wire oracle 首次编译缺平台宏 | 1 | 从原版 `flags.make` 提取最小 `SYSAPI_UNIX/WINAPI_CARBON/_THREAD_SAFE` 定义和 gulrak include；重建及内置断言通过。 |
 | 2026-07-21 | 空仓 CodeGraph `sync` 未发现首个源码文件 | 1 | 执行 `codegraph index --force` 全量重建；根索引恢复为 1 file/29 nodes/44 edges。 |
 
