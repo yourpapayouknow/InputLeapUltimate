@@ -105,7 +105,11 @@ Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的�
 同步 connect 异常和异步 connection-failed callback 都清理 timeout、connecting handlers 与 stream，再发 client connection-failed event；不得保留半初始化 stream。
 hello 格式不匹配时错误文本为 `Protocol error from server, check encryption settings`，随后清 timeout 与整个 connection；版本过低则发送 incompatible-client 失败原因并执行同样清理。
 
-server accept 后先建立带 handshake timeout 的 `ClientProxyUnknown`，不是直接建立 1.6 proxy。它限制 hello-back 最大长度，解析 `Barrier(major, minor,name)` 并拒绝 `major <= 0` 或 `minor < 0`；解析成功后先卸载 unknown stream handlers，再把 stream 所有权移交给 `ClientConnectionByStream` 并按版本创建正式 proxy。unknown proxy 只有收到新 proxy 的 ready callback 才发布 success；失败会删除半成品 proxy、移除 handlers/timer 并发布 failure。
+server accept 后先建立带 handshake timeout 的 `ClientProxyUnknown`，不是直接建立 1.6 proxy。它限制 hello-back 最大长度，解析 `Barrier(major, minor,name)` 并拒绝 `major <= 0` 或 `minor < 0`；解析成功后先卸载 unknown stream handlers，再把 stream 所有权移交给 `ClientConnectionByStream`。server 当前只为恰好 1.6 创建正式 proxy，这与 client 接受更高 server version 的规则不对称。unknown proxy 只有收到新 proxy 的 ready callback 才发布 success；失败会删除半成品 proxy、移除 handlers/timer 并发布 failure。
+
+server 对 incompatible client 应回 `EICV(1,6)`，对 bad hello 应回 `EBAD`，其他通信异常只记录后失败。成功 proxy 进入 listener waiting queue、触发 connected event，并在被 server 取走前监听 disconnect；失败时关闭仍存在的 stream。
+
+需黑盒确认的上游缺陷：`ClientProxyUnknown::handle_data` 在判断版本是否支持之前已经 move `stream_` 到局部 connection；unsupported 合法版本导致局部 connection 析构，随后 catch 又通过已移走的 `stream_` 尝试发送 `EICV`。Swift 实现暂以“发送 EICV 后关闭”为协议意图，不能把潜在 null dereference 当成已确认兼容行为。
 
 ## Golden fixtures
 
