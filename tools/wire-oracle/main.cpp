@@ -220,10 +220,35 @@ int main()
     valid = verify(*captured, "hello-back",
         "00 00 00 12 42 61 72 72 69 65 72 00 01 00 06 00 00 00 03 6d 61 63") && valid;
 
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCNoop);
+    valid = verify(*captured, "no-op", "00 00 00 04 43 4e 4f 50") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCClose);
+    valid = verify(*captured, "close", "00 00 00 04 43 42 59 45") && valid;
+
     inputleap::ProtocolUtil::writef(
         &packets, inputleap::kMsgCEnter, -1, 0x1234, 0x01020304, 0x0005);
     valid = verify(*captured, "enter",
         "00 00 00 0e 43 49 4e 4e ff ff 12 34 01 02 03 04 00 05") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCLeave);
+    valid = verify(*captured, "leave", "00 00 00 04 43 4f 55 54") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCClipboard, 2, 0x01020304);
+    valid = verify(*captured, "clipboard-grabbed",
+        "00 00 00 09 43 43 4c 50 02 01 02 03 04") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCScreenSaver, 1);
+    valid = verify(*captured, "screensaver", "00 00 00 05 43 53 45 43 01") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCResetOptions);
+    valid = verify(*captured, "reset-options", "00 00 00 04 43 52 4f 50") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCInfoAck);
+    valid = verify(*captured, "info-ack", "00 00 00 04 43 49 41 4b") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgQInfo);
+    valid = verify(*captured, "query-info", "00 00 00 04 51 49 4e 46") && valid;
 
     inputleap::ProtocolUtil::writef(
         &packets, inputleap::kMsgDKeyDown, 0x0041, 0x0003, 0x001e);
@@ -244,6 +269,9 @@ int main()
     valid = verify(*captured, "mouse-down",
         "00 00 00 05 44 4d 44 4e 01") && valid;
 
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgDMouseUp, 1);
+    valid = verify(*captured, "mouse-up", "00 00 00 05 44 4d 55 50 01") && valid;
+
     inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgDMouseMove, -2, 0x0102);
     valid = verify(*captured, "mouse-move",
         "00 00 00 08 44 4d 4d 56 ff fe 01 02") && valid;
@@ -263,10 +291,26 @@ int main()
     valid = verify(*captured, "clipboard",
         "00 00 00 10 44 43 4c 50 01 01 02 03 04 01 00 00 00 02 61 62") && valid;
 
+    const std::string empty;
+    inputleap::ProtocolUtil::writef(
+        &packets, inputleap::kMsgDClipboard, 0, 0, inputleap::kDataEnd, &empty);
+    valid = verify(*captured, "clipboard-empty",
+        "00 00 00 0e 44 43 4c 50 00 00 00 00 00 03 00 00 00 00") && valid;
+
+    inputleap::ProtocolUtil::writef(
+        &packets, inputleap::kMsgDInfo, -1, 2, 3, 4, 5, 6, 7);
+    valid = verify(*captured, "info",
+        "00 00 00 12 44 49 4e 46 ff ff 00 02 00 03 00 04 00 05 00 06 00 07") && valid;
+
     std::vector<std::uint32_t> options{0x01020304, 0xffffffff};
     inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgDSetOptions, &options);
     valid = verify(*captured, "set-options",
         "00 00 00 10 44 53 4f 50 00 00 00 02 01 02 03 04 ff ff ff ff") && valid;
+
+    const std::vector<std::uint32_t> emptyOptions;
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgDSetOptions, &emptyOptions);
+    valid = verify(*captured, "set-options-empty",
+        "00 00 00 08 44 53 4f 50 00 00 00 00") && valid;
 
     const std::string file = "xyz";
     inputleap::ProtocolUtil::writef(
@@ -282,6 +326,15 @@ int main()
     inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgEIncompatible, 1, 5);
     valid = verify(*captured, "incompatible",
         "00 00 00 08 45 49 43 56 00 01 00 05") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgEBusy);
+    valid = verify(*captured, "busy", "00 00 00 04 45 42 53 59") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgEUnknown);
+    valid = verify(*captured, "unknown", "00 00 00 04 45 55 4e 4b") && valid;
+
+    inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgEBad);
+    valid = verify(*captured, "bad", "00 00 00 04 45 42 41 44") && valid;
 
     inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCKeepAlive);
     valid = verify(*captured, "keep-alive",
