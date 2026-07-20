@@ -32,7 +32,9 @@
 - InputLeap macOS 键位层 `OSXKeyState` 依赖 Carbon/TIS input source 做布局与 KeyID/修饰键映射；注释明确其注入路径会向 HID manager 发虚拟键事件，层级低于 window manager 的 Carbon `CGEventPost`。
 - InputLeap 的 `ClientApp` 自带重连退避与 connected/failed/disconnected 状态处理；Swift 迁移需要以其时序为契约，而不是仅做到“能连上”。
 - InputLeap 输入链关键符号已定位：发送入口为 `Server::onKeyDown` / `Server::onMouseMovePrimary`，远端屏幕抽象为 `ClientProxy1_6::keyDown/mouseMove`，线编码为 `ClientConnectionByStream::send_*_1_6`，客户端消息入口为 `ServerProxy::handle_data`，平台落点为 `Client/Screen/KeyState`。
-- CodeGraph 全路径 trace 在虚函数调用与消息 parser 函数指针处中断；下一步按提示展开 `Server::onKeyDown`、`Server::onMouseMovePrimary` 和 `ServerProxy::handle_data`，再桥接实际动态 hop。
+- CodeGraph 全路径 trace 在虚函数调用与消息 parser 函数指针处中断；定点展开确认 `ClientProxy1_6` 与 `ServerProxy` 都以成员函数指针 `MessageParser` 保存当前解析阶段，因此握手后消息分派是运行时 hop，不能仅依赖静态 call edge 还原。
+- `Server` 顶层对象除活动屏幕、客户端表和剪贴板缓存外，还直接持有 `m_expectedFileSize`、`m_receivedFileData`、拖放列表以及发送/落盘线程；`Client` 同样把 `m_stream`、`ServerProxy`、剪贴板状态和文件接收/发送线程放在一个生命周期内。新文件数据面不仅要换连接，还必须把状态、背压、取消和失败生命周期从控制面对象中拆开。
+- 客户端平台落点已进一步确认：`PlatformScreen::fakeKeyDown/fakeKeyRepeat/fakeKeyUp/fakeAllKeysUp` 只做薄委托，真实键态映射与注入语义由 `KeyState` 及 macOS 子类承担；Swift 迁移应保持该“协议事件 → 屏幕抽象 → 键态机 → OS 注入”分层。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
@@ -87,6 +89,7 @@
 | 根仓忽略 `refrences/` 与 `.codegraph/` | reference 保持各自提交历史；CodeGraph 是可再生索引。 |
 | Yank/CrossPaste 只借鉴语义，不复用其 TCP 传输 | 两者当前证据均指向 TCP 服务；用户明确禁止新增文件通道使用 TCP。 |
 | 不迁移 InputLeap 现有共享流文件块设计 | 它与键鼠、心跳共享 `IStream`，违反独立连接和独立背压要求。 |
+| 文件服务拥有独立连接和独立生命周期状态 | 仅增加第二条 socket 不够；原版两端顶层对象还共同持有文件缓存与线程，必须避免文件阻塞、失败或取消改变控制面状态。 |
 | macOS 键盘迁移必须保留 TIS/Carbon 映射和 HID 注入语义 | 只换成高层 AppKit 事件会破坏布局、修饰键和底层行为一致性。 |
 | 文件剪贴板采用原生 lazy provider 语义 | CrossPaste 测试证明写入阶段不解析文件、真正粘贴读取时才提供数据，可避免复制大文件时阻塞。 |
 | QUIC 文件协议复用 prepare/chunk/complete 状态机 | 它覆盖容量协商、幂等块、缺块补传和有界失败，不需要移植 Ktor/HTTP。 |
@@ -101,7 +104,7 @@
 - 原版 macOS 输入捕获/注入、剪贴板与网络的真实调用链。
 - 本机 Xcode/Swift/macOS SDK/部署目标及 Network.framework QUIC 可用性。
 - Swift 新实现最低部署目标初步不能低于 macOS 12（受 `NWProtocolQUIC` 限制）；是否提高到当前支持范围需结合用户对旧 macOS 的要求。
-- InputLeap `send_drag_info_1_6` 是否仅传元数据、是否有独立内容流，以及现有实现完整度。
+- InputLeap `send_drag_info_1_6` 与 `file_chunk_sending` 的精确线格式、分块上限、完成/失败语义和现有实现完整度。
 - CrossPaste 的实际文件内容协议、连接复用/隔离、分块、校验与加密调用链。
 - CrossPaste 的 chunk size、接收端落盘/清理和 push 与 pull 选择条件仍需补证据。
 - Yank 的延迟文件请求消息与临时落盘细节，仅作为 UX/状态机对照。
