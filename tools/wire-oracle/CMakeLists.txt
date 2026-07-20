@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.21)
 
 project(inputleap_wire_oracle LANGUAGES CXX)
 
+enable_testing()
+
 set(INPUTLEAP_SOURCE_DIR
     "${CMAKE_CURRENT_LIST_DIR}/../../refrences/input-leap"
     CACHE PATH "Path to the fixed InputLeap reference checkout")
@@ -37,3 +39,5 @@ target_link_libraries(inputleap-wire-oracle PRIVATE
     "${INPUTLEAP_BUILD_DIR}/src/lib/arch/libarch.a"
     "-framework Foundation"
 )
+
+add_test(NAME inputleap-wire-oracle COMMAND inputleap-wire-oracle)

@@ -122,6 +122,8 @@ Greeting 使用 `Barrier` 前缀，不遵循普通消息固定 4-byte code 的�
 
 `tools/wire-oracle` 直接链接固定 reference 的 `ProtocolUtil`、`PacketStreamFilter` 及其依赖；2026-07-21 在本机运行输出与上述完整 packet 逐字节一致，且工具内置断言不一致时非零退出。
 
+机器可读输出保存在 `fixtures/control-wire.txt`。同一 oracle 还验证 greeting/back、enter、key repeat/up、mouse down/move/relative/wheel、clipboard、options、原版 file/drag、incompatible error 与 keep-alive，共 16 个完整 packet。
+
 复现：
 
 ```sh
@@ -131,6 +133,7 @@ cmake -S tools/wire-oracle \
   -DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)"
 cmake --build /tmp/inputleap-wire-oracle-build --parallel 4
 /tmp/inputleap-wire-oracle-build/inputleap-wire-oracle
+ctest --test-dir /tmp/inputleap-wire-oracle-build --output-on-failure
 ```
 
 ## 上游测试缺口

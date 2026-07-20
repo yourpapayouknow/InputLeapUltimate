@@ -47,6 +47,7 @@
   - 核对上游 unit-test `Main.cpp`：oracle 最终采用完全相同的 `Arch.init → Log` 前置，再直接建立 `EventQueue`；无需 `MinimalApp` 或 `TestEventQueue`。
   - 建立并运行 `tools/wire-oracle`：直接调用固定 reference 生成完整 `DKDN` packet，内置断言通过，首个 wire golden 已由原版可执行代码确认。
   - oracle 提交后的根 CodeGraph 增量同步仍显示 0 files；执行 `codegraph index --force` 后恢复为 1 C++ file、29 nodes、44 edges，建立首个源码索引基线。
+  - 扩展原版 oracle 为 16 个完整控制 packet，注册 CTest，并把真实输出保存到 `fixtures/control-wire.txt` 供后续 Swift tests 消费。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -74,6 +75,7 @@
 | macOS input TCC | 具备 listen/post 权限 | listen=false，post=false | 阻止 HID 真机验收 |
 | macOS clipboard integration | 写后读与覆盖读返回原文本 | 11/13；两项因旧 Carbon pasteboard 返回空串 | 已定位系统 API 退化 |
 | 原版 `DKDN` wire oracle | 真实输出匹配协议推导 | `00 00 00 0a 44 4b 44 4e 00 41 00 03 00 1e` | 通过 |
+| 原版控制 wire fixture 集 | 覆盖代表性消息且全部内置断言通过 | 16 个 packet；fixture 文件与 stdout 完全一致 | 通过 |
 
 ## 错误日志
 
