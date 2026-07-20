@@ -20,7 +20,10 @@
 - 三个参考仓库为 `refrences/input-leap`、`refrences/crosspaste-desktop`、`refrences/yank`。
 - 工作区根目录本身不是 Git 仓库。
 - 三个 reference 目录是独立 Git 仓库，当前分支分别显示为：crosspaste `main`、input-leap `master`、yank `master`，初查均未显示工作树改动。
-- 项目根目录没有 CodeGraph 索引；按 `AGENTS.md` 需要先征得用户同意再执行 `codegraph init -i`。
+- 用户已授权持续更新 CodeGraph；根目录与三个 reference 均已运行 `codegraph init -i`。
+- 初始 CodeGraph 状态：主仓 0 个源码文件；InputLeap 563 文件/7,753 节点/12,148 边；CrossPaste 1,116 文件/18,969 节点/44,518 边；Yank 48 文件/1,067 节点/2,054 边。
+- 本地主仓已在 `main` 建立，初始可回滚提交为 `de10cc1 chore: establish refactor baseline`。
+- reference 精确提交：CrossPaste `7744cac764d0dc986a263ee42b1ab290d4a3fee9`；InputLeap `34a34fb20b93113a6b26052cb5a54f9be2327775`；Yank `56a5a73093d50dd6b81fd0735f1c8e7abd79b0ee`。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -49,7 +52,7 @@
 
 | 问题 | 处理 |
 |---|---|
-| CodeGraph 未初始化 | 已询问用户；先做不依赖结构索引的边界与构建审计。 |
+| CodeGraph 初始未初始化 | 用户授权后已对主仓及三个 reference 完成初始化；后续提交后检查同步状态。 |
 | 根目录不是 Git 仓库 | 后续分别记录各子项目状态，避免假设统一版本边界。 |
 
 ## 资源

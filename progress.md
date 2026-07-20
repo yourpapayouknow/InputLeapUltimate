@@ -13,6 +13,8 @@
   - 建立详细阶段计划、一致性门禁、初始发现与错误日志。
   - 用户新增 Git/提交纪律与 CodeGraph 持续同步约束；已写入计划。
   - 确认 `inputleapultimate` 当前为空目录，尚无业务源码可提交。
+  - 初始化根 Git `main` 分支并提交初始快照 `de10cc1`。
+  - 初始化主仓及三个 reference 的 CodeGraph；三个 reference 索引均健康，主仓因无源码当前为 0 节点。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -26,6 +28,8 @@
 | 当前 goal | 目标处于 active | 已存在且 active | 通过 |
 | CodeGraph 状态 | 可查询或明确未初始化 | 返回未初始化 | 已记录，等待授权 |
 | 根 Git 边界 | 明确仓库边界 | 根非 Git；三个 reference 为独立 Git 仓库 | 通过 |
+| 本地回滚基线 | 根仓存在已提交快照 | `de10cc1`，工作树在提交后干净 | 通过 |
+| reference CodeGraph | 三仓均可结构化查询 | InputLeap/CrossPaste/Yank 均完成索引 | 通过 |
 
 ## 错误日志
 
