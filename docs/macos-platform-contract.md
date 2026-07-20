@@ -56,8 +56,16 @@
 - group 列表来自所有 `kTISCategoryKeyboardInputSource`；当前 source id 在 group map 找不到时回退 group 0。layout 列表变化触发 `updateKeyMap()` 和 `updateKeyState()`；group 切换直接调用 `TISSetInputMethodKeyboardLayoutOverride(m_groups[group])`。
 - 原版没有防护 Unicode layout property 为空及 group 越界。Swift 必须安全拒绝这些 malformed/system-race 状态，但良构 layout 的字符顺序、dead-key 时机、group 选择和 AltGr 输出必须做差分验证。
 
+### TIS key-map 枚举
+
+- 重建 key map 时先刷新全部 TIS keyboard-input-source groups，并以每个 source id 建立 group index；随后每个 group 先加入固定 special/control keys，再尝试读取 Unicode layout resource。resource 缺失或无效时，该 group 只保留 special keys。
+- special keys 对 modifiers 全不敏感、不是 dead key、client data=0；经 `KeyMap::initModifierKey` 识别出的 locking key 全部加入 half-duplex 集。数字键盘不另建 special case，依赖通用 keypad→non-keypad fallback。
+- regular mapping 枚举 layout 的每个 physical button 与字符表，把同一 button 上重复的 KeyID 去重；dead key entry 标 `dead=true/client=1`，其余为 0。
+- 对每个 KeyID 先收集能产生它的所有 table，再反查所有 modifier combinations。若翻转某 modifier bit 会改变是否命中这些 table，该 bit 被判为 sensitive；Command、Control、right-Control 明确从 sensitive 计算排除，控制字符不直接建图。
+- 每个满足映射的 required modifier mask 都生成独立 key entry；sensitive/required 从 layout 的 modifier combination 左移 16 后通过 `mapModifiersFromOSX` 转为协议 mask。因此 Swift key map 必须从真实当前 layout 枚举，不能硬编码美式键盘表。
+- hotkey 反向映射先在 active group 取 button，再转 virtual key；协议 Shift→Carbon Shift、Control→Control、Alt→Command、Super→Option、CapsLock→AlphaLock、NumLock→原版自定义 num-lock mask。这个 Alt/Super 对换是兼容行为，不得按名称直觉修正。
+
 ## 尚待固化
 
-- TIS 各 layout 的完整 key-map 枚举生成规则。
 - 鼠标捕获、warp 抑制、相对移动和 CoreGraphics 注入参数。
 - `NSPasteboard` 对文本、HTML、图片与 ownership/changeCount 的行为等价边界。
