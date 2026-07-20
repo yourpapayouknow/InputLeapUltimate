@@ -37,6 +37,7 @@
   - 审计 `ProtocolUtil` 与握手解析状态：记录格式语言/network byte order、长度预计算、`DSetOptions` 完成握手以及同一控制流承载全部 1.6 消息的事实。
   - 展开 `vwritef/vreadf`：确认 `ProtocolUtil` 只写完整 payload，不负责外层长度帧；记录大端数值、4-byte 数组/字符串长度、超限保护、精确短读循环与格式不匹配行为。
   - 追踪控制 stream 装配：确认 `ProtocolUtil` payload 经 `PacketStreamFilter` 分帧后落到明文 TCP 或认证 TLS-over-TCP socket。
+  - 展开 packet filter 写入与帧头解析：固化 4-byte 大端 payload 长度、分两次写入和超最大消息长度触发格式错误的契约。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

@@ -41,7 +41,7 @@
 - `ProtocolUtil` 格式语言已确认：普通字符原样进入消息；`%1i/%2i/%4i` 分别编码 1/2/4-byte 整数，其中 2/4-byte 使用 network byte order；数组格式同理；`%s` 与 `%S` 承载字节串。`writef` 先用 `getLength` 计算 payload 长度，分配同尺寸 buffer，经 `writef_void` 填充后只调用一次 `IStream::write(buffer, size)`；这里不写外层帧长度，分帧必定位于 stream filter 装配链。
 - `vreadf` 对 2/4-byte 整数按明确的大端移位组合；数组先读 4-byte 大端元素数，字符串先读 4-byte 大端字节数，并分别用 `PROTOCOL_MAX_LIST_LENGTH` / `PROTOCOL_MAX_STRING_LENGTH` 拒绝超限。底层 `read` 会循环到精确字节数，返回 0 即抛 end-of-stream；固定格式字节不匹配抛 `XIOReadMismatch`。
 - 客户端 stream 装配顺序已确认：按安全选项由 socket factory 创建明文 socket 或 `ENCRYPTED_AUTHENTICATED` 的 `SecureSocket`，随后把 socket 移交给 `PacketStreamFilter`，最后才发起 connect。控制面完整层次因此是 `ProtocolUtil payload → PacketStreamFilter framing → TCP 或 TLS-over-TCP`。
-- `PacketStreamFilter` 是 `StreamFilter/IStream` 子类，独立维护下一 packet 的 `m_size`、输入 `StreamBuffer`、input-shutdown 状态和互斥锁；其 `readPacketSize/readMore` 是外层 framing 的真实边界，精确算法待下一轮函数体证据。
+- `PacketStreamFilter` 是 `StreamFilter/IStream` 子类，独立维护下一 packet 的 `m_size`、输入 `StreamBuffer`、input-shutdown 状态和互斥锁。`write` 先单独写 4-byte 大端 payload 长度，再写 payload；`readPacketSize` 缓存够 4 bytes 后按同样大端规则解析，超过 `PROTOCOL_MAX_MESSAGE_LENGTH` 会投递 `STREAM_INPUT_FORMAT_ERROR` 并拒绝该包。
 - 协议 1.6 的连接侧发送矩阵集中在 `ClientConnectionByStream`，enter/leave/key/mouse/wheel/options/keep-alive/clipboard/drag/file 全部写到同一 `stream_`；文件块格式为 `kMsgDFileTransfer(mark, data)`，拖放元数据为 `kMsgDDragInfo(fileCount, data)`。
 - 客户端握手解析器只在收到 `kMsgDSetOptions`、应用 options 后切换成普通 `parseMessage` 并触发 `handshakeComplete`；握手期的 keep-alive 仍会立即回显并重置 alarm。Swift 状态机不能把 TCP/TLS 建连等同于协议握手完成。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
@@ -116,7 +116,7 @@
 - 本机 Xcode/Swift/macOS SDK/部署目标及 Network.framework QUIC 可用性。
 - Swift 新实现最低部署目标初步不能低于 macOS 12（受 `NWProtocolQUIC` 限制）；是否提高到当前支持范围需结合用户对旧 macOS 的要求。
 - InputLeap `send_drag_info_1_6` 与 `file_chunk_sending` 的精确线格式、分块上限、完成/失败语义和现有实现完整度。
-- 控制连接外层 packet framing 所在的 stream filter、长度前缀与最大 packet 限制。
+- `PROTOCOL_MAX_MESSAGE_LENGTH` 的精确常量值，以及 packet filter 对半包、多包、shutdown 与 format-error 后续状态的行为。
 - CrossPaste 的实际文件内容协议、连接复用/隔离、分块、校验与加密调用链。
 - CrossPaste 的 chunk size、接收端落盘/清理和 push 与 pull 选择条件仍需补证据。
 - Yank 的延迟文件请求消息与临时落盘细节，仅作为 UX/状态机对照。
