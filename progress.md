@@ -18,6 +18,7 @@
   - 完成三仓首轮架构/README 审计：确认 InputLeap 1.6 输入消息面；确认 CrossPaste 与 Yank 当前传输语义均指向 TCP；确认两者仅可作为文件剪贴板和状态机参考。
   - 追踪 InputLeap 核心符号：确认键鼠为 TCP/TLS，现有 drag/file chunk 与键鼠共用 `IStream`，确认 macOS 键位映射与 HID 注入底层要求。
   - 追踪 Yank 文件路径：确认 1 MiB 分块、offset 续传、临时文件与原子落盘；排除 MD5 作为新实现安全校验。
+  - 追踪 CrossPaste push 与 macOS pasteboard：确认 lazy provider、远端 marker、prepare/chunk/complete、缺块补传、幂等块和流式落盘；确认具体网络仍是 Ktor/HTTP。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -35,6 +36,7 @@
 | reference CodeGraph | 三仓均可结构化查询 | InputLeap/CrossPaste/Yank 均完成索引 | 通过 |
 | 新文件通道候选筛查 | 不复用 TCP 传输 | Yank 明确 TCP/9876；CrossPaste mDNS 服务为 `_tcp` | 通过，排除直接复用 |
 | InputLeap 连接隔离审计 | 判断现有文件流是否独立 | `ClientProxy1_6` 在同一 `IStream` 处理输入、心跳和文件块 | 不满足新增要求，已定位切分点 |
+| CrossPaste 可移植边界 | 分离可借鉴状态机与禁用传输层 | 保留 lazy pasteboard 与 push 状态机；排除 Ktor HTTP/TCP | 通过 |
 
 ## 错误日志
 
