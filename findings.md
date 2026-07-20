@@ -78,6 +78,7 @@
 - secondary 锁屏 relative 模式直接转发 dx/dy且不维护绝对坐标；普通模式累积坐标、按 x 方向优先于 y 方向判边，未切屏则 clamp 并发 absolute move。
 - `switchScreen` 先 stop wait/保存位置/清 delta，跨屏依次 leave → primary clipboard refresh → active 赋值 → seq++ → enter(toggle mask) → 有上限的 clipboard 同步 → switched event；同屏只 mouseMove。
 - secondary 跨屏会中断原版 `m_sendFileThread`，是又一处文件/键鼠耦合；新 QUIC 文件任务明确不接受该取消源。
+- `ClipboardChunk` 提供 start/data/end 与静态 `assemble`；wire 字段是 clipboard id、32-bit sequence、mark 和 bytes，类内 `CLIPBOARD_CHUNK_META_SIZE=7`。它用静态 `s_expectedSize` 跟踪当前装配期望总量，意味着原版装配状态不是 per-connection 成员。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。

@@ -63,6 +63,7 @@
   - 完成鼠标接收/压缩契约：固化 absolute last-value、relative accumulation、absolute-before-relative flush，以及 key/button/wheel/批次末尾的顺序屏障。
   - 展开 primary 边缘切换：固化 stale event、两次 delta、jump-zone clamp、角落方向优先级，并定位原版 drag-info thread 对切屏热路径的耦合。
   - 完成 secondary move 与 `switchScreen` 契约：固化 relative lock、方向优先、leave/enter/seq/clipboard/event 顺序，并定位跨屏中断旧文件线程的耦合。
+  - 开始 clipboard chunk 审计：确认 start/data/end API、id/sequence/mark/data wire 字段与静态 expected-size 装配状态。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
