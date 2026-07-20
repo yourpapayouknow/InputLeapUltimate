@@ -11,6 +11,17 @@
 - payload length 大于 4 MiB (`4 * 1024 * 1024`) 时接收端发 `STREAM_INPUT_FORMAT_ERROR` 并拒绝。
 - `ProtocolUtil` 字符串和列表长度分别不得超过 1 MiB；长度字段均为 4-byte unsigned big-endian。
 
+### `PacketStreamFilter` 接收状态机
+
+- filter 先把底层 stream 当前可读内容按 4096 bytes 循环搬入内部 buffer。少于 4 bytes 的 header 只缓存、不 ready；读出 header 后，少于声明长度的 payload 也只缓存、不 ready。
+- `isReady/getSize` 只有在 `m_size != 0` 且 buffer 已含完整当前 payload 时才报告 ready/size；因此上层不会看到半包。`read(n)` 只在整包已到齐后工作，但允许分多次消费当前包，单次最多返回剩余 payload 字节。
+- 当前 payload 消费完会立即从已缓存字节解析下一包 header，所以一次底层读取携带的多个完整 packet 可由上层 `while (isReady)` 连续排空；已有 ready 包时收到重复 input-ready 不再向上重复转发事件。
+- 长度大于 4 MiB 时 header 已被消费，filter 发布 `STREAM_INPUT_FORMAT_ERROR` 并停止本轮读取；该层本身不 close stream。
+- 长度 0 与“尚未读到 packet header”共用 `m_size == 0` 哨兵，因此零长度 frame 不会被报告 ready。协议 1.6 的良构消息都至少含 4-byte code；Swift differential test 仍需固定这个畸形输入行为，不能误把它当成普通空消息。
+- 底层 input-shutdown 到达时设置 pending 标志。若当前 `m_size != 0`，shutdown 事件被延迟，最后一个完整缓存包消费完才重新投递；只有残缺 payload 时原版会一直无法排空。若只有残缺 header（`m_size == 0`），shutdown 会立即上送。
+- 显式 `shutdownInput()` 与 `close()` 都先清空当前 size 和全部 buffer，再调用底层 stream；`close()` 不额外合成 packet 级事件。
+- 写入不是一次原子 write：先向底层写 4-byte length，再单独写 payload；count=0 仍写 header，并调用一次 0-byte payload write。write/shutdown/error 传播继续由底层 stream 与 `StreamFilter` 负责。
+
 ## `ProtocolUtil` 格式语言
 
 | 格式 | wire 表示 |

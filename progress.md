@@ -71,6 +71,7 @@
   - 定点核对两端 clipboard 发送入口：确认 32 KiB 分块、server→client dirty 抑制/sequence=0，以及 client→server 每次回调使用当前 enter sequence 的差异。
   - 展开 server clipboard 去重/传播与 client grab：固化 sequence/owner/size/content 四层门禁、非来源端 dirty 标记、active-only 推送和 own/sent 清零顺序。
   - 完成 clipboard ownership 事件链：固化本地 grab 的 enable/size gate、`CCLP` 先行、active 延迟上传，以及 server 对 primary/stale sequence 的非对称规则和全屏 ownership 传播。
+  - 展开 `PacketStreamFilter`：固化 4096-byte 缓冲、半包/多包 ready 规则、超限/零长度缺陷、shutdown 延迟与两段式 write 语义。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
