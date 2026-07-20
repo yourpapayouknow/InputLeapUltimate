@@ -83,6 +83,8 @@
 - `Clipboard::marshall` 本身只是委托 `IClipboard::marshall`；实际多格式 wire layout 位于 `IClipboard`。
 - clipboard payload 是大端 `formatCount:u32`，随后按 enum 升序重复 `format:u32 + byteCount:u32 + bytes`。marshall 用 `open(0)`，失败返回空串；unmarshall 用传入 time、先 clear，已知格式 add，未知格式按 size 跳过。
 - 原版 `IClipboard::unmarshall` 没有剩余 buffer bounds check；Swift 对 malformed payload 做安全拒绝，但保留所有良构输入和 unknown-format skip 行为。
+- server/client 两个 clipboard receiver 都用函数级 static `dataCached`，不是 per-proxy；assemble error 不向 parser 传播。Swift 改为 per-control-connection decoder state，但保持良构单连接语义。
+- server→client finish：unmarshall(time=0) 到临时 clipboard 后 `Client::setClipboard`；client→server finish：写 proxy clipboard/sequence 并发布 `CLIPBOARD_CHANGED`。后者无论 assemble 结果均返回 true。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。

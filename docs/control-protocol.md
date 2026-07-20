@@ -137,6 +137,9 @@ repeat formatCount times:
 - marshall 以 `open(0)` 读取 clipboard；open 失败返回空 bytes。格式按 enum 从 0 到 `kNumFormats-1` 升序输出，只包含 `has(format)` 的项，读取完必须 close。
 - unmarshall 以调用方 time 打开目标 clipboard，成功后先 clear。已知 format 被 add；`format >= kNumFormats` 时不 add，但仍按 byteCount 跳过，以支持双方格式集合不同。
 - 原版 unmarshall 没有在每次 read/skip 前校验剩余 buffer 长度。Swift decoder 对 malformed bytes 做显式 bounds check，避免越界；对所有良构 payload 保持相同布局、顺序和未知格式跳过行为。
+- 两端 chunk receiver 都使用函数级 static data cache，跨所有 proxy/connection 共享；assemble error 被忽略。Swift 将 cache/expected/id/sequence 限定到每条控制连接 decoder，消除并发串扰，但保持良构单连接的 start/data/end 完成时机。
+- server → client 完成时以 time=0 unmarshall 到临时 clipboard，然后调用 `Client::setClipboard(id, clipboard)`。
+- client → server 完成时 unmarshall 到该 proxy 的 clipboard slot，保存最后一块携带的 sequence，并发布 `CLIPBOARD_CHANGED(id, sequence)`；`recvClipboard` 无论 start/data/end/error 都返回 true。
 
 ### 错误
 
