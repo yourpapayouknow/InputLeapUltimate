@@ -113,6 +113,15 @@ client 每次 input-ready 持续读取 4-byte message code 直到当前 stream �
 
 原版 `DFTR/DDRG` 与键鼠共享同一 `PacketStreamFilter/IStream`，并且文件缓存/线程与 client/server 顶层对象同生命周期。Swift 基础兼容阶段保留识别能力；阶段 6 的新文件复制粘贴内容不得复用这些控制面消息，必须走独立 QUIC 连接。
 
+### Clipboard chunk 装配
+
+- start chunk 的 data 是总字节数的十进制字符串；接收端解析为静态 expected size，清空当前缓存并返回 start。
+- data chunk 直接 append bytes 并返回 not-finished。
+- end chunk 才校验 clipboard id `< kClipboardEnd`，并要求 expected size 与缓存字节数完全相等；成功返回 finished。
+- read 失败、未知 mark、非法 id 或尺寸不一致返回 error。
+- 每块解析都会覆盖输出 id/sequence，原版不检查它们在同一 start/data/end 序列内是否一致；Swift 控制面兼容层不得无提示收紧 wire 接受范围，额外安全策略需在上层显式决定。
+- `s_expectedSize` 是 `ClipboardChunk` 静态状态而非 per-connection 成员；迁移测试必须覆盖并发/交错风险，Swift 实现应在保持单连接可观察行为的前提下把状态限定到具体 decoder。
+
 ### 错误
 
 | code | 格式 | 用途 |
