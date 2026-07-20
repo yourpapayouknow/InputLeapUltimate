@@ -129,6 +129,7 @@
 - 两个 clipboard 失败的实际值均为空串；运行日志先报告 `PasteboardSynchronize ... error 2`，写入 12 bytes 后读取报告 `Unable to find converter for data`。
 - `OSXClipboard` 使用旧 Carbon Pasteboard Services；converter 依次覆盖 HTML、BMP、`public.utf16-plain-text` 和 locale text。当前 macOS 上旧 API 写后读失败，Swift 实现应以相同格式/编码/换行语义为契约，使用当前 `NSPasteboard`/UTType 原生 API，而不是照搬已退化的 Carbon 调用。
 - 原版 macOS 底层还使用在新 SDK 中已弃用的 `IOHIDPostEvent`、`IOMasterPort`、`NSDragPboard`、`NSFilenamesPboardType` 与 promised-files API；“底层一致”需要逐项选择行为等价的现代 API并以差分测试证明，字面 API 一致在当前系统不可行。
+- `OSXKeyState::fakeKey` 把 `KeyButton` 映射为 virtual key；group keystroke 走输入源切换。`postHIDVirtualKey` 对左右 Shift/Command/Option/Control 与 Caps Lock 维护 NX mask 和本地 pressed 状态，用 `NX_FLAGSCHANGED` 注入 modifier；普通键用 `NX_KEYDOWN/NX_KEYUP`、repeat=false、ASCII char=0。两路都调用并断言 `IOHIDPostEvent` 成功。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
