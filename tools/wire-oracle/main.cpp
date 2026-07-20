@@ -6,11 +6,18 @@
 #include "inputleap/ProtocolUtil.h"
 #include "inputleap/protocol_types.h"
 #include "io/IStream.h"
+#include "mt/Thread.h"
 
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -20,7 +27,16 @@ namespace {
 class CaptureStream final : public inputleap::IStream {
 public:
     void close() override { }
-    std::uint32_t read(void*, std::uint32_t) override { return 0; }
+
+    std::uint32_t read(void* buffer, std::uint32_t size) override
+    {
+        const auto count = std::min<std::size_t>(size, incoming_.size());
+        if (count != 0 && buffer != nullptr) {
+            std::memcpy(buffer, incoming_.data(), count);
+        }
+        incoming_.erase(incoming_.begin(), incoming_.begin() + count);
+        return static_cast<std::uint32_t>(count);
+    }
 
     void write(const void* buffer, std::uint32_t size) override
     {
@@ -32,14 +48,19 @@ public:
     void shutdownInput() override { }
     void shutdownOutput() override { }
     const inputleap::EventTarget* get_event_target() const override { return &target_; }
-    bool isReady() const override { return false; }
-    std::uint32_t getSize() const override { return 0; }
+    bool isReady() const override { return !incoming_.empty(); }
+    std::uint32_t getSize() const override { return static_cast<std::uint32_t>(incoming_.size()); }
 
     const std::vector<std::uint8_t>& bytes() const { return bytes_; }
     void clear() { bytes_.clear(); }
+    void feed(std::initializer_list<std::uint8_t> bytes)
+    {
+        incoming_.insert(incoming_.end(), bytes);
+    }
 
 private:
     inputleap::EventTarget target_;
+    std::vector<std::uint8_t> incoming_;
     std::vector<std::uint8_t> bytes_;
 };
 
@@ -68,6 +89,109 @@ bool verify(CaptureStream& stream, const char* name, const char* expected)
     return false;
 }
 
+bool check(bool condition, const char* name)
+{
+    if (!condition) {
+        std::cerr << "packet-filter check failed: " << name << '\n';
+    }
+    return condition;
+}
+
+void dispatch_upstream(inputleap::EventQueue& events, CaptureStream& stream,
+                       inputleap::EventType type)
+{
+    const inputleap::Event event(type, stream.get_event_target());
+    events.dispatchEvent(event);
+}
+
+bool verify_packet_filter(inputleap::EventQueue& events)
+{
+    auto capture = std::make_unique<CaptureStream>();
+    auto* captured = capture.get();
+    inputleap::PacketStreamFilter packets(&events, std::move(capture));
+
+    int ready = 0;
+    int formatErrors = 0;
+    int shutdowns = 0;
+    std::mutex eventMutex;
+    std::condition_variable eventChanged;
+    events.add_handler(inputleap::EventType::STREAM_INPUT_READY, packets.get_event_target(),
+                       [&](const auto&) { ++ready; });
+    events.add_handler(inputleap::EventType::STREAM_INPUT_FORMAT_ERROR, packets.get_event_target(),
+                       [&](const auto&) {
+                           std::lock_guard<std::mutex> lock(eventMutex);
+                           ++formatErrors;
+                           eventChanged.notify_all();
+                       });
+    events.add_handler(inputleap::EventType::STREAM_INPUT_SHUTDOWN, packets.get_event_target(),
+                       [&](const auto&) {
+                           std::lock_guard<std::mutex> lock(eventMutex);
+                           ++shutdowns;
+                           eventChanged.notify_all();
+                       });
+
+    bool valid = true;
+    std::array<char, 4> payload{};
+
+    captured->feed({0x00, 0x00});
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+    valid = check(!packets.isReady() && ready == 0, "partial header is not ready") && valid;
+
+    captured->feed({0x00, 0x04, 'C', 'A'});
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+    valid = check(!packets.isReady() && ready == 0, "partial payload is not ready") && valid;
+
+    captured->feed({'L', 'V'});
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+    valid = check(packets.isReady() && packets.getSize() == 4 && ready == 1,
+                  "complete payload becomes ready once") && valid;
+    valid = check(packets.read(payload.data(), 2) == 2 && packets.getSize() == 2,
+                  "ready payload supports partial reads") && valid;
+    valid = check(packets.read(payload.data() + 2, 2) == 2 &&
+                  std::string(payload.data(), payload.size()) == "CALV",
+                  "partial reads preserve payload") && valid;
+
+    captured->feed({0x00, 0x00, 0x00, 0x04, 'C', 'A', 'L', 'V',
+                    0x00, 0x00, 0x00, 0x04, 'C', 'N', 'O', 'P'});
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+    valid = check(ready == 2 && packets.read(payload.data(), 4) == 4 && packets.isReady(),
+                  "multiple packets need one ready event") && valid;
+    valid = check(packets.read(payload.data(), 4) == 4 &&
+                  std::string(payload.data(), payload.size()) == "CNOP" && !packets.isReady(),
+                  "next buffered header is parsed after drain") && valid;
+
+    captured->feed({0x00, 0x00, 0x00, 0x00});
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+    valid = check(!packets.isReady() && ready == 2, "zero-length frame is not ready") && valid;
+
+    captured->feed({0x00, 0x00, 0x00, 0x04, 'C', 'A'});
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_SHUTDOWN);
+    valid = check(!packets.isReady() && shutdowns == 0,
+                  "shutdown waits behind partial payload") && valid;
+    captured->feed({'L', 'V'});
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+    valid = check(packets.read(payload.data(), 4) == 4, "shutdown payload remains readable") && valid;
+    {
+        std::unique_lock<std::mutex> lock(eventMutex);
+        valid = check(eventChanged.wait_for(lock, std::chrono::seconds(1),
+                                            [&] { return shutdowns == 1; }),
+                      "shutdown is delivered after drain") && valid;
+    }
+
+    captured->feed({0x00, 0x40, 0x00, 0x01});
+    dispatch_upstream(events, *captured, inputleap::EventType::STREAM_INPUT_READY);
+    {
+        std::unique_lock<std::mutex> lock(eventMutex);
+        valid = check(eventChanged.wait_for(lock, std::chrono::seconds(1),
+                                            [&] { return formatErrors == 1; }),
+                      "oversized frame reports format error") && valid;
+    }
+
+    events.remove_handlers(packets.get_event_target());
+    return valid;
+}
+
 } // namespace
 
 int main()
@@ -75,7 +199,11 @@ int main()
     inputleap::Arch arch;
     arch.init();
     inputleap::Log log;
+    log.setFilter("WARNING");
     inputleap::EventQueue events;
+
+    inputleap::Thread eventThread([&events] { events.loop(); });
+    events.waitForReady();
 
     auto capture = std::make_unique<CaptureStream>();
     auto* captured = capture.get();
@@ -158,6 +286,11 @@ int main()
     inputleap::ProtocolUtil::writef(&packets, inputleap::kMsgCKeepAlive);
     valid = verify(*captured, "keep-alive",
         "00 00 00 04 43 41 4c 56") && valid;
+
+    valid = verify_packet_filter(events) && valid;
+
+    events.add_event(inputleap::EventType::QUIT);
+    valid = check(eventThread.wait(), "event queue thread exits") && valid;
 
     return valid ? 0 : 1;
 }
