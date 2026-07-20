@@ -67,6 +67,7 @@
   - 展开 chunk assemble：固化十进制 size start、append、end 校验及 error 条件，并记录跨块 id/sequence 不校验与静态状态风险。
   - 展开 clipboard marshall/unmarshall：固化多格式大端 layout、enum 顺序、open/clear/close、未知格式跳过，并标记原版缺少 buffer bounds check。
   - 展开两端 clipboard receiver：确认函数级 static cache、error 静默、client set 与 server slot/sequence/event 完成路径；决定 Swift 用连接级 decoder 隔离状态。
+  - 展开 clipboard sender chunk loop：固化 start/keepalive/data/end event 顺序、末块截断和 0-byte 空 data chunk 边界。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
