@@ -40,6 +40,8 @@
 - 按键发送侧没有隐藏改写：`ClientProxy1_6::keyDown` 原样调用 `get_conn().send_key_down_1_6(key, mask, button)`，后者直接执行 `ProtocolUtil::writef(stream, kMsgDKeyDown, key, mask, button)`。协议常量与 `ProtocolUtil` 格式规则因此是 Swift wire compatibility 的唯一编码边界。
 - `ProtocolUtil` 格式语言已确认：普通字符原样进入消息；`%1i/%2i/%4i` 分别编码 1/2/4-byte 整数，其中 2/4-byte 使用 network byte order；数组格式同理；`%s` 与 `%S` 承载字节串。`writef` 先用 `getLength` 计算 payload 长度，分配同尺寸 buffer，经 `writef_void` 填充后只调用一次 `IStream::write(buffer, size)`；这里不写外层帧长度，分帧必定位于 stream filter 装配链。
 - `vreadf` 对 2/4-byte 整数按明确的大端移位组合；数组先读 4-byte 大端元素数，字符串先读 4-byte 大端字节数，并分别用 `PROTOCOL_MAX_LIST_LENGTH` / `PROTOCOL_MAX_STRING_LENGTH` 拒绝超限。底层 `read` 会循环到精确字节数，返回 0 即抛 end-of-stream；固定格式字节不匹配抛 `XIOReadMismatch`。
+- 客户端 stream 装配顺序已确认：按安全选项由 socket factory 创建明文 socket 或 `ENCRYPTED_AUTHENTICATED` 的 `SecureSocket`，随后把 socket 移交给 `PacketStreamFilter`，最后才发起 connect。控制面完整层次因此是 `ProtocolUtil payload → PacketStreamFilter framing → TCP 或 TLS-over-TCP`。
+- `PacketStreamFilter` 是 `StreamFilter/IStream` 子类，独立维护下一 packet 的 `m_size`、输入 `StreamBuffer`、input-shutdown 状态和互斥锁；其 `readPacketSize/readMore` 是外层 framing 的真实边界，精确算法待下一轮函数体证据。
 - 协议 1.6 的连接侧发送矩阵集中在 `ClientConnectionByStream`，enter/leave/key/mouse/wheel/options/keep-alive/clipboard/drag/file 全部写到同一 `stream_`；文件块格式为 `kMsgDFileTransfer(mark, data)`，拖放元数据为 `kMsgDDragInfo(fileCount, data)`。
 - 客户端握手解析器只在收到 `kMsgDSetOptions`、应用 options 后切换成普通 `parseMessage` 并触发 `handshakeComplete`；握手期的 keep-alive 仍会立即回显并重置 alarm。Swift 状态机不能把 TCP/TLS 建连等同于协议握手完成。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
