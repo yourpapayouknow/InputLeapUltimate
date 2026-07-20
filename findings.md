@@ -68,7 +68,8 @@
 - server accepted socket 先进入带 timeout 的 `ClientProxyUnknown`；hello-back 受独立最大长度限制，解析 major/minor/name 并拒绝 major <= 0 或 minor < 0。解析后先移除 unknown stream handlers，再把 stream 移交 `ClientConnectionByStream` 并创建版本 proxy。
 - unknown proxy 不在 hello-back 解析完成时立即成功；它等待正式 proxy 的 ready callback 才置 ready、删 timer并发 success。失败路径删除半成品 proxy、移除 handlers/timer 后发 failure。
 - server 只支持恰好 protocol 1.6；incompatible 应回 `EICV(1,6)`，bad hello 回 `EBAD`，其他 `XBase` 只记录。成功 proxy 进入 listener waiting queue并在队列期监听 disconnect，失败关闭仍存在的 stream。
-- 上游 `ClientProxyUnknown::handle_data` 在确认版本受支持前已 move `stream_`；unsupported 合法版本随后在 catch 中又用 `stream_` 写 `EICV`，存在 null stream/assert 风险。需用原版黑盒测试确定实际结果；Swift 暂实现协议意图而不复制未证实崩溃。
+- 上游 `ClientProxyUnknown::handle_data` 在确认版本受支持前已 move `stream_`；unsupported 合法版本随后在 catch 中用 null `stream_` 写 `EICV`，而 `ProtocolUtil::writef` 明确 assert 非空。源码已确认 crash 路径，仍需隔离子进程黑盒记录实际退出；Swift 实现 EICV+close，不复制崩溃。
+- exact 1.6 proxy 构造立即发 `QINF`；握手只收 CNOP/DINF。DINF 要求正 w/h，越界 cursor 回中心，随后发 CIAK、ready、heartbeat；unknown 直到 ready 才发布 success。
 - 当前 `ClientApp` 重连不是指数退避：`RETRY_TIME=1.0` 秒，旧 1/3/5 秒逻辑已注释。connection-failed 仅在 app restartable 且 `FailInfo.retry` 时重试；disconnected 只检查 restartable；两者在 suspended 时都不排 timer，不可重启则发 QUIT。
 - `scheduleClientRestart` 建一次性 timer；timer handler 先移除 handler、删除 timer，再 `startClient`。Swift 需避免 repeating timer 或重叠重连任务。
 - client `ServerProxy::setKeepAliveRate` 使用 `rate * kKeepAlivesUntilDeath`，其中 missed count 为 3，并立即 reset alarm；默认 3 秒 rate 对应 9 秒死亡窗口。alarm 到期以 `server is not responding` 原因断开。

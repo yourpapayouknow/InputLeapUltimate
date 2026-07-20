@@ -86,6 +86,7 @@
   - 开始 macOS clipboard 平台契约：先固化 converter 顺序、HTML/plain/UTF16 UTI 与编码，以及 BMP file-header/DIB 双向布局和原版 bounds 缺口。
   - 展开 pasteboard access：固化 open/time/close、clear/synchronize、first-item/first-converter、text 双 flavor 与逐 byte LF/CR 规则，并确定 `NSPasteboard.changeCount` 等价边界。
   - 完成 macOS clipboard ownership：固化 1 秒 poll、leave 强制检查、clipboard/selection 双事件顺序与 sequence、null grab no-op 和单系统 pasteboard 投影。
+  - 为握手黑盒展开真实类：确认 unsupported 合法版本的 moved-stream→null assert 源码路径，以及 exact 1.6 的 QINF→DINF validation/center clamp→CIAK→ready→success 两阶段序列。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

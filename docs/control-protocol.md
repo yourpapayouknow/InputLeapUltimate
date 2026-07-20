@@ -191,7 +191,9 @@ server accept 后先建立带 handshake timeout 的 `ClientProxyUnknown`，不�
 
 server 对 incompatible client 应回 `EICV(1,6)`，对 bad hello 应回 `EBAD`，其他通信异常只记录后失败。成功 proxy 进入 listener waiting queue、触发 connected event，并在被 server 取走前监听 disconnect；失败时关闭仍存在的 stream。
 
-需黑盒确认的上游缺陷：`ClientProxyUnknown::handle_data` 在判断版本是否支持之前已经 move `stream_` 到局部 connection；unsupported 合法版本导致局部 connection 析构，随后 catch 又通过已移走的 `stream_` 尝试发送 `EICV`。Swift 实现暂以“发送 EICV 后关闭”为协议意图，不能把潜在 null dereference 当成已确认兼容行为。
+源码已确认的上游缺陷：`ClientProxyUnknown::handle_data` 在判断版本是否支持之前已经 move `stream_` 到局部 connection；unsupported 合法版本导致局部 connection 析构，随后 catch 又通过已移走的 `stream_` 尝试发送 `EICV`。由于 `ProtocolUtil::writef` 首先断言 stream 非空，该路径预期中止进程；仍以隔离子进程黑盒固定实际退出结果。Swift 实现采用协议意图“发送 EICV 后关闭”，不复制崩溃。
+
+exact 1.6 hello-back 创建正式 proxy 后会立即发送 `QINF`，但 unknown proxy 仍未成功。正式 proxy 只接受 handshake `CNOP` 或 `DINF`；`DINF` 解码 x/y/w/h/dummy/mx/my，w/h 非正则失败，cursor 越界则夹到 screen center。成功保存 shape/cursor、回 `CIAK`、发布 ready 并启动 heartbeat；unknown 收到 ready 后才删 handshake timer、发布 success。
 
 ## 重连规则
 
