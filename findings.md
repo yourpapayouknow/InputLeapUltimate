@@ -24,6 +24,14 @@
 - 初始 CodeGraph 状态：主仓 0 个源码文件；InputLeap 563 文件/7,753 节点/12,148 边；CrossPaste 1,116 文件/18,969 节点/44,518 边；Yank 48 文件/1,067 节点/2,054 边。
 - 本地主仓已在 `main` 建立，初始可回滚提交为 `de10cc1 chore: establish refactor baseline`。
 - reference 精确提交：CrossPaste `7744cac764d0dc986a263ee42b1ab290d4a3fee9`；InputLeap `34a34fb20b93113a6b26052cb5a54f9be2327775`；Yank `56a5a73093d50dd6b81fd0735f1c8e7abd79b0ee`。
+- 三仓上游分别为 `input-leap/input-leap`、`CrossPaste/crosspaste-desktop`、`nasiridrishi/yank`；CodeGraph 只生成各仓未跟踪的 `.codegraph/`，没有改动受控源码。
+- InputLeap README 声明支持服务端/客户端键鼠共享、屏幕边缘切换、热键切换、Bonjour 自动配置和剪贴板共享；当前快照 README 标明 macOS 10.12+。
+- InputLeap 的 `IClientConnection` 暴露协议 1.6 消息，包括 query/enter/leave、键盘、鼠标、滚轮、screensaver、options、keep-alive、close、clipboard 以及 `send_drag_info_1_6`；是否有完整文件内容通道仍需沿调用链验证。
+- CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
+- CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
+- CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
+- Yank README 和架构图明确使用 `TCP` 端口 `9876`，因此其传输层不符合新增功能约束。
+- Yank 可借鉴的已证实产品语义包括：10 MB 以上只先发送元数据、粘贴时按需下载；传输状态包含 pending/in-progress/paused/completed/failed/cancelled；PIN 配对和 AES-256-GCM。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -40,6 +48,7 @@
 | 先查本地 SDK 与部署目标，再确认 QUIC API | 避免基于版本记忆设计不可编译方案。 |
 | 不自造可靠 UDP | QUIC 已提供可靠流、拥塞控制和加密；自造会扩大风险。 |
 | 根仓忽略 `refrences/` 与 `.codegraph/` | reference 保持各自提交历史；CodeGraph 是可再生索引。 |
+| Yank/CrossPaste 只借鉴语义，不复用其 TCP 传输 | 两者当前证据均指向 TCP 服务；用户明确禁止新增文件通道使用 TCP。 |
 
 ## 待补证据
 
@@ -47,6 +56,9 @@
 - 三个 reference 的 commit、license、核心架构、文件/剪贴板实现和协议细节。
 - 原版 macOS 输入捕获/注入、剪贴板与网络的真实调用链。
 - 本机 Xcode/Swift/macOS SDK/部署目标及 Network.framework QUIC 可用性。
+- InputLeap `send_drag_info_1_6` 是否仅传元数据、是否有独立内容流，以及现有实现完整度。
+- CrossPaste 的实际文件内容协议、连接复用/隔离、分块、校验与加密调用链。
+- Yank 的延迟文件请求消息与临时落盘细节，仅作为 UX/状态机对照。
 
 ## 问题与处理
 
