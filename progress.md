@@ -44,7 +44,7 @@
   - 检查原版构建产物与 `MockStream`：确认可链接静态库齐全，决定用最小本地 `CaptureStream` 构建真实原版 wire oracle，避免引入 gMock。
   - 展开 packet/stream filter 构造函数：确认必须提供有效 event queue。
   - 核对 `IStream` 与 `TestEventQueue/EventQueue` 构造依赖：确定最小 capture 实现的完整虚接口及 `Arch` 初始化前置。
-  - 找到更小的原版初始化入口 `MinimalApp`，其自带正确顺序的 `Arch/Log/EventQueue` 初始化；oracle 不再需要额外编译 `TestEventQueue`。
+  - 核对上游 unit-test `Main.cpp`：oracle 最终采用完全相同的 `Arch.init → Log` 前置，再直接建立 `EventQueue`；无需 `MinimalApp` 或 `TestEventQueue`。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

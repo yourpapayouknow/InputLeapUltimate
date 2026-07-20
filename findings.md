@@ -52,7 +52,7 @@
 - 上游 `MockStream` 依赖 gMock，oracle 不需要这层测试框架；最小实现是一个只捕获 `IStream::write` bytes、其余接口做无副作用实现的本地 `CaptureStream`，直接调用原版 `ProtocolUtil` / `PacketStreamFilter`。
 - `PacketStreamFilter` 不能用空 event queue 构造：其 `StreamFilter` 基类构造器会立即移除底层 stream handlers 并注册 `EventType::UNKNOWN` 转发器。oracle 必须使用原版有效 event queue，确保执行的确为原版 filter 而不是本地重写 framing。
 - `CaptureStream` 必须实现 `IStream` 的 close/read/write/flush/shutdown/get_event_target/isReady/getSize 全接口；它可持有自己的 `EventTarget` 并只在 `write` 累积 bytes。
-- `TestEventQueue` 继承真实 `EventQueue`，其构造函数会通过全局 `ARCH` 注册 interrupt/terminate handlers，不能直接默认构造。更小的原版入口是 `MinimalApp`：它按 `Arch/Log/EventQueue` 成员顺序初始化，构造时调用 `m_arch.init()` 并注册自身 event queue；oracle 采用它而不额外编译测试 queue。
+- `TestEventQueue` 继承真实 `EventQueue`，其构造函数会通过全局 `ARCH` 注册 interrupt/terminate handlers，不能直接默认构造。上游 unit-test `Main.cpp` 的最小真实顺序是 `Arch arch; arch.init(); Log log;`；oracle 采用相同顺序后直接构造 `EventQueue`，无需 `MinimalApp`、`App` 或测试 queue。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
