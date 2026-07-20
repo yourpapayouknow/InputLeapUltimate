@@ -61,6 +61,7 @@
   - 确认 server keep-alive tick 的 wire 边界：只发送 `CALV`，timer/state 由独立 heartbeat 方法负责。
   - 展开 server heartbeat rate/flatline：确认数值赋值与 timer reset 分离，flatline 直接断开 client proxy。
   - 完成鼠标接收/压缩契约：固化 absolute last-value、relative accumulation、absolute-before-relative flush，以及 key/button/wheel/批次末尾的顺序屏障。
+  - 展开 primary 边缘切换：固化 stale event、两次 delta、jump-zone clamp、角落方向优先级，并定位原版 drag-info thread 对切屏热路径的耦合。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

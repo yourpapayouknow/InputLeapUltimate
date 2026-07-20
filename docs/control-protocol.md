@@ -84,6 +84,14 @@ client 每次 input-ready 持续读取 4-byte message code 直到当前 stream �
 - `ignoreMouse` 生效时移动被丢弃且不启动新的压缩；button/wheel 不走这条忽略分支。
 - mouse button 是 signed 1-byte 字段；absolute/relative/wheel 均为两组 signed 16-bit 字段。
 
+### 主屏边缘切换
+
+- primary move 只有在当前 active 仍是 primary client 时处理；否则视为 stale event 并返回 false。
+- server 依次保存上一次与当前 x/y delta，再更新当前位置。
+- 根据 active screen shape 与 jump-zone，把判定用坐标夹到屏幕真实边缘；不在边缘时调用 `noSwitch` 并返回 false。
+- 位于角落时同时生成水平与垂直候选，按水平后垂直顺序执行 `mapToNeighbor` 与 `isSwitchOkay`；首个通过者调用 `switchScreen` 并返回 true。
+- 原版 drag-drop 可在切换前启动 drag-info thread并暂时返回 false；这是现有文件逻辑进入鼠标热路径的耦合点。阶段 6 的文件复制粘贴不得复用或扩展该路径。
+
 ### 状态、剪贴板与原版文件消息
 
 | code | 格式 | 字段 |

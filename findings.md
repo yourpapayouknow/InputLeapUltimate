@@ -73,6 +73,8 @@
 - server `setHeartbeatRate` 仅赋 `m_keepAliveRate/m_heartbeatAlarm`，不自动重建 timer；`handle_flatline` 记录 client name 后直接 proxy disconnect。
 - client mouse compression：absolute 连续事件保留最后坐标并取消/清零 relative 累积；relative 连续事件累加 delta；flush 先 absolute 后 relative。key/button/wheel 解析前及 input-ready 批次末尾 flush，`ignoreMouse` 时 move 丢弃且不进入压缩。
 - mouse down/up 从 signed 1-byte 解码；absolute/relative/wheel 从 signed 16-bit pairs 解码，直接转发到 client screen（除上述压缩/忽略规则）。
+- primary edge move 仅在 active==primary 时有效；server 维护两次 delta、按 jump-zone clamp，并在角落按水平后垂直尝试 `mapToNeighbor/isSwitchOkay`，首个成功者切屏。
+- 原版 drag-drop 在 `onMouseMovePrimary` 热路径可启动 drag-info thread 并暂缓切屏，证明旧文件逻辑会影响键鼠流转；新文件剪贴板必须完全绕开此分支。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
