@@ -65,7 +65,7 @@
 - unknown proxy 不在 hello-back 解析完成时立即成功；它等待正式 proxy 的 ready callback 才置 ready、删 timer并发 success。失败路径删除半成品 proxy、移除 handlers/timer 后发 failure。
 - server 只支持恰好 protocol 1.6；incompatible 应回 `EICV(1,6)`，bad hello 回 `EBAD`，其他 `XBase` 只记录。成功 proxy 进入 listener waiting queue并在队列期监听 disconnect，失败关闭仍存在的 stream。
 - 上游 `ClientProxyUnknown::handle_data` 在确认版本受支持前已 move `stream_`；unsupported 合法版本随后在 catch 中又用 `stream_` 写 `EICV`，存在 null stream/assert 风险。需用原版黑盒测试确定实际结果；Swift 暂实现协议意图而不复制未证实崩溃。
-- 当前 `ClientApp` 重连不是指数退避：`nextRestartTimeout` 固定返回 `RETRY_TIME`，旧 1/3/5 秒逻辑已注释。连接失败仅在 app restartable 且 `FailInfo.retry` 时重试；否则发 QUIT；suspended 时不排重连 timer。
+- 当前 `ClientApp` 重连不是指数退避：`RETRY_TIME=1.0` 秒，旧 1/3/5 秒逻辑已注释。connection-failed 仅在 app restartable 且 `FailInfo.retry` 时重试；disconnected 只检查 restartable；两者在 suspended 时都不排 timer，不可重启则发 QUIT。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。

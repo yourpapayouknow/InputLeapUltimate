@@ -113,8 +113,9 @@ server 对 incompatible client 应回 `EICV(1,6)`，对 bad hello 应回 `EBAD`�
 
 ## 重连规则
 
-- 当前 `ClientApp::nextRestartTimeout()` 使用固定 `RETRY_TIME`；旧的 1 → 3 → 5 秒退避逻辑已经注释，不属于当前行为。
+- 当前 `ClientApp::nextRestartTimeout()` 使用固定 `RETRY_TIME = 1.0` 秒；旧的 1 → 3 → 5 秒退避逻辑已经注释，不属于当前行为。
 - connection-failed 只有同时满足 app 可重启和 `FailInfo.retry=true` 才安排重连；任一不满足则记录错误并发布 QUIT。
+- 已连接后的 disconnected 不检查 retry flag：不可重启则 QUIT，可重启且非 suspended 则安排 1 秒后的重启，最后总是刷新状态。
 - suspended 状态下不安排重连 timer；恢复路径另行处理 `connectOnResume`/restart。
 
 ## Golden fixtures
