@@ -53,6 +53,7 @@
   - 展开 `setupConnection/handle_hello`：固化六类 handler、版本兼容条件、hello-back/self-version、screen/timeout 顺序以及缓存消息补发 input-ready 的边沿语义。
   - 追踪 server accept/unknown proxy：固化 hello-back 长度/版本校验、stream 所有权移交、正式 1.6 proxy 升级，以及 ready 前不发布成功的两阶段语义。
   - 展开 unknown handler/listener：确认 server 仅支持恰好 1.6、EICV/EBAD 分支、waiting queue/disconnect 处理，并记录 unsupported version 的 moved-stream 潜在缺陷待黑盒验证。
+  - 展开 client restart timeout/failed：纠正为固定间隔重试，并固化 restartable、retry flag、suspended 与 QUIT 分支。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

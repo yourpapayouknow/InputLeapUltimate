@@ -111,6 +111,12 @@ server 对 incompatible client 应回 `EICV(1,6)`，对 bad hello 应回 `EBAD`�
 
 需黑盒确认的上游缺陷：`ClientProxyUnknown::handle_data` 在判断版本是否支持之前已经 move `stream_` 到局部 connection；unsupported 合法版本导致局部 connection 析构，随后 catch 又通过已移走的 `stream_` 尝试发送 `EICV`。Swift 实现暂以“发送 EICV 后关闭”为协议意图，不能把潜在 null dereference 当成已确认兼容行为。
 
+## 重连规则
+
+- 当前 `ClientApp::nextRestartTimeout()` 使用固定 `RETRY_TIME`；旧的 1 → 3 → 5 秒退避逻辑已经注释，不属于当前行为。
+- connection-failed 只有同时满足 app 可重启和 `FailInfo.retry=true` 才安排重连；任一不满足则记录错误并发布 QUIT。
+- suspended 状态下不安排重连 timer；恢复路径另行处理 `connectOnResume`/restart。
+
 ## Golden fixtures
 
 ### `DKDN` 示例（原版可执行 oracle 已验证）
