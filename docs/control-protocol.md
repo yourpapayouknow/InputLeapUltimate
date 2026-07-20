@@ -146,6 +146,8 @@ repeat formatCount times:
 - client → server 的 `ServerProxy::onClipboardChanged` 不做 dirty 抑制；每次回调都 marshall 当前 clipboard，并使用当时的 `m_seqNum` 发送 start/data/end 序列。
 - server 接受 client clipboard update 时，依次拒绝旧 sequence、核对 sender 是记录中的 owner、读取 clipboard、执行 maximum-size 限制与 marshall bytes 去重。通过后保存新 bytes，把除 sender 外的所有 client slot 标记为 dirty，再调用当前 active screen 的 `setClipboard`；因此只有 active 且 dirty 的目标会立刻产生下行 wire 流量。
 - client 收到 clipboard grab 时，先调用本机 screen 的 `grabClipboard(id)`，再把该 id 的 `own=false`、`sent=false`；后续本机 clipboard 事件决定何时重新上报内容。
+- client 本机产生 clipboard-grabbed 事件时，clipboard disabled 或 maximum-size=0 会直接忽略；否则先向 server 发 `CCLP`，再设 `own=true`、`sent=false`、`time=0`。非 active client 立即调用 `sendClipboard`，active client 延迟到 leave 时发送。
+- server 收到 grab 后也先检查 enable/maximum-size，并忽略已经移出 client set 的来源。非 primary 来源的 sequence 小于当前记录时拒绝；primary 永远允许覆盖。接受后更新 owner/sequence、清空未知内容缓存，把 grabber slot 设为 clean，并向所有其他 screen 发送 grab 指令，使它们放弃 ownership。
 
 ### 错误
 
