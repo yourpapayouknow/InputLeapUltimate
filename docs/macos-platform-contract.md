@@ -80,3 +80,11 @@
 ## 尚待固化
 
 - `NSPasteboard` 对文本、HTML、图片与 ownership/changeCount 的行为等价边界。
+
+## 剪贴板格式转换
+
+- 原版 converter 注册顺序固定为 HTML → BMP → UTF-16 text → locale plain text。现代 `NSPasteboard` 实现应保持协议格式的优先级与同格式候选顺序，避免同一 clipboard 同时存在多种 UTI 时选中不同内容。
+- HTML 对应 `public.html`，协议格式是 `kHTML`；plain text 对应 `public.plain-text`；两者都用 `CFString` 在 UTF-8 与 `CFStringGetSystemEncoding()` 之间转换。创建/编码失败返回空 bytes。
+- UTF-16 text 对应 `public.utf16-plain-text`，协议侧仍是 UTF-8；写 pasteboard 用原版 `Unicode::UTF8ToUTF16` 的 host-endian UTF-16 bytes，读回用 `UTF16ToUTF8`。
+- bitmap 对应 `com.microsoft.bmp`，协议 `kBitmap` 保存无 14-byte file header 的 DIB。写 pasteboard 时补 `BM` header、总 size、reserved=0、pixel offset=14+40；读回要求总长大于 54 且 magic 为 `BM`，标准 offset=54 时去掉前 14 bytes，否则拼接 40-byte DIB header 与 offset 后的 pixel bytes。
+- BMP decoder 没有在读取 header offset 后验证 offset 不超过 data size；Swift 必须安全拒绝越界 BMP，同时对所有良构标准/非标准 offset 输入保持上述重组结果。

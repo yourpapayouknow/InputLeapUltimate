@@ -140,6 +140,7 @@
 - TIS key map 按 group→special keys→Unicode layout 的每个 button/table 枚举，去重 KeyID，标记 dead/client 与 lock half-duplex，再通过 modifier-combination 差异求 sensitive/required masks；Command/Control 排除。hotkey 反向映射保留原版 Alt→Command、Super→Option 对换。
 - macOS mouse capture 屏内发 absolute，离屏 warp center 后发 relative；warp 伪事件过滤和函数级 static fractional accumulator 是原版边界。button 2/3 对换，wheel capture 使用用户 scaling，注入 line-scroll 采用 y/-x 与 `3/120` 换算。
 - mouse 注入会夹紧到最后有效 display，按 pressed button 选 moved/dragged，写 clickState、modifier、integer/double deltas后发 HID event。double-click 由系统 interval+约 1 px 距离累加；relative 通过 current+delta 的 absolute event 模拟。`fakeInputBegin/End` 是 no-op，左键 release 仍耦合旧文件线程。
+- macOS clipboard converters 顺序为 HTML/BMP/UTF16/locale text；UTI 是 `public.html`、`com.microsoft.bmp`、`public.utf16-plain-text`、`public.plain-text`。HTML/plain 在 UTF-8 与 system encoding 间转换，UTF16 用原版 Unicode helper；BMP 协议为无 14-byte file header 的 DIB，pasteboard 补/去 `BM` header，原版 offset 缺 bounds check。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
