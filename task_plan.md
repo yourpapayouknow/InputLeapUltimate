@@ -124,6 +124,8 @@
 | 项目根目录不是 Git 仓库 | 1 | 分别检查子目录；reference 仓库均为独立 Git 仓库，主源码边界待确认。 |
 | 本机缺少 CMake，InputLeap 子模块未初始化 | 1 | 已安装 CMake 4.4/Qt 6.11 并检出仓库锁定子模块；进入原版构建测试。 |
 | 原版 build 链接时报 `library 'c++' not found` | 1 | 已证明空 `CMAKE_OSX_SYSROOT` 破坏 link line；重新 configure 时显式传 Xcode SDK path。 |
+| `InputLeap_MacOS` bundle 的 Qt rpath 解析失败 | 1 | 核心和测试二进制已完成；将打包兼容作为独立问题，基线阶段先运行测试。 |
+| CTest 中 unit/integration 未全过 | 1 | GUI tests 已过；下一步用 brief/filter 单独定位 unit，检查 clipboard/HID 失败所需权限与系统行为。 |
 
 ## 备注
 

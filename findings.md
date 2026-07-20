@@ -56,6 +56,11 @@
 - 第一轮完整 build 在 71% 链接 GUI/GUI tests 时失败：`ld: library 'c++' not found`。根因是上游 CMake 拼出空值 `--sysroot ${CMAKE_OSX_SYSROOT}`，实际 link line 为 `/usr/bin/c++ --sysroot -Wformat ...`；SDK 内 `usr/lib/libc++.tbd` 存在。
 - 下一轮只需显式传 `CMAKE_OSX_SYSROOT=$(xcrun --show-sdk-path)` 重新 configure；不需要修改 InputLeap 源码。
 - 第一轮 build 未改变 reference 受控文件；生成的翻译 `.qm` 为上游已忽略产物。
+- 显式传入 Xcode SDK 后，InputLeap 的 GUI、`input-leapc`、`input-leaps`、unit/integration/gui test 二进制全部成功编译链接；`unittests` target 达到 100%。
+- 完整 `all` target 最终只在 `InputLeap_MacOS` 打包步骤失败：`macdeployqt` 无法解析 Homebrew Qt 6.11 的 QtPdf/QtSvg/QtVirtualKeyboard 与若干 webp/brotli rpath。核心二进制与测试不依赖这个 bundle 成功状态。
+- 当前 Homebrew OpenSSL 3.6 静态库按 macOS 26 构建，而 Xcode 16.3 SDK 标称 15.4，链接产生大量“newer macOS version”警告；本机运行成功，但不能据此声称低版本部署兼容。
+- 初次 CTest：`guiunittests` 通过；`integrationtests` 失败 5 项，分别为 `OSXClipboardTests` 两项 add/get 和 `OSXKeyStateTests` 三项 fake-and-poll；`unittests` 也失败，具体用例待单独 brief 运行定位。
+- macOS HID fake-and-poll 测试在当前执行环境未观察到注入按键；这可能涉及 IOHIDPostEvent 已弃用、辅助功能/Input Monitoring 授权或当前 macOS 行为，必须通过原版 GUI 权限状态和真机事件验证后才能定性。
 - `MEMORY.md` 未检索到本项目或三个 reference 的历史记录，本次不依赖旧记忆。
 
 ## 当前解释（待证据修正）
@@ -100,6 +105,8 @@
 | 根目录不是 Git 仓库 | 后续分别记录各子项目状态，避免假设统一版本边界。 |
 | 原版构建工具/子模块初始缺失 | 已安装 CMake/Qt 并初始化两个锁定子模块；下一步执行标准 Debug configure/build/test。 |
 | 原版第一次链接找不到 libc++ | CMake 的 `CMAKE_OSX_SYSROOT` 为空但上游仍写出 `--sysroot`；下一次显式传本地 SDK path。 |
+| 原版 bundle 打包失败 | `macdeployqt` 与当前 Homebrew Qt 6.11 rpath 不匹配；与已构建核心/测试分开跟踪，不改源码掩盖。 |
+| 原版 CTest 非全绿 | GUI tests 通过；integration 的 clipboard/HID 和 unit suite 有失败，继续单独定位及检查 macOS 权限。 |
 
 ## 资源
 

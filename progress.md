@@ -24,6 +24,8 @@
   - 安装 CMake 4.4.0、Qt 6.11.1；初始化 InputLeap 锁定的 gtest/gulrak 子模块，未改 reference 受控源码。
   - 原版标准 Debug configure 通过；build 至 71% 因空 `--sysroot` 导致 GUI 链接找不到 libc++。
   - 检查真实 link line、CMake cache、SDK libc++ 和 reference 状态，确认是构建参数问题且受控源码未变。
+  - 显式传 SDK 后完成所有核心和测试 target；最终仅 macOS bundle 的 Qt rpath 打包失败。
+  - 运行 CTest：GUI suite 通过；integration 失败 5 个 macOS clipboard/HID 用例；unit suite 也失败，待单独定位。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
@@ -45,6 +47,8 @@
 | 本机 QUIC 可行性 | 无第三方库即可建立可靠非 TCP stream | SDK 存在 `NWProtocolQUIC`，macOS 12+ | 通过 |
 | 原版构建前置 | CMake/Qt/OpenSSL 与测试依赖可用 | CMake 4.4、Qt 6.11、OpenSSL 3.6；两个 submodule 已锁定检出 | 通过 |
 | 原版第一轮完整 build | 未改源码完成编译链接 | configure 通过；71% 链接因空 sysroot 失败 | 未通过，根因已定位 |
+| 原版第二轮代码 build | 核心、GUI、client/server、测试二进制生成 | 全部生成；仅最终 bundle packaging 失败 | 核心通过，打包未通过 |
+| 原版 CTest | 三个 suite 全通过或列出真实基线 | GUI 通过；unit/integration 失败 | 未通过，继续定位 |
 
 ## 错误日志
 
@@ -55,6 +59,8 @@
 | 2026-07-21 | 根目录执行 `git status` 失败 | 1 | 改为分别检查子目录。 |
 | 2026-07-21 | `cmake` / `ninja` command not found | 1 | 记录最小工具链要求；下一步安装 CMake（可用默认 Makefiles，不强制 Ninja）。 |
 | 2026-07-21 | `ld: library 'c++' not found` | 1 | link line 的空 `--sysroot` 吞掉后续参数；下一轮显式传 Xcode SDK path。 |
+| 2026-07-21 | `macdeployqt` cannot resolve rpath | 1 | 核心/测试已构建；隔离为当前 Qt 打包问题，不修改 reference。 |
+| 2026-07-21 | CTest unit/integration failed | 1 | integration 已列 5 个 clipboard/HID 用例；单独运行 unit brief 并核对 macOS 权限。 |
 
 ## 5 问恢复检查
 
