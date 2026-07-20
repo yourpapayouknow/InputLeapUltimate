@@ -77,10 +77,6 @@
 - 每个满足映射的 required modifier mask 都生成独立 key entry；sensitive/required 从 layout 的 modifier combination 左移 16 后通过 `mapModifiersFromOSX` 转为协议 mask。因此 Swift key map 必须从真实当前 layout 枚举，不能硬编码美式键盘表。
 - hotkey 反向映射先在 active group 取 button，再转 virtual key；协议 Shift→Carbon Shift、Control→Control、Alt→Command、Super→Option、CapsLock→AlphaLock、NumLock→原版自定义 num-lock mask。这个 Alt/Super 对换是兼容行为，不得按名称直觉修正。
 
-## 尚待固化
-
-- `NSPasteboard` 对文本、HTML、图片与 ownership/changeCount 的行为等价边界。
-
 ## 剪贴板格式转换
 
 - 原版 converter 注册顺序固定为 HTML → BMP → UTF-16 text → locale plain text。现代 `NSPasteboard` 实现应保持协议格式的优先级与同格式候选顺序，避免同一 clipboard 同时存在多种 UTI 时选中不同内容。
@@ -97,3 +93,12 @@
 - `has/get` 只查看 pasteboard 的第 1 个 item。`has` 只要任一 matching converter flavor 存在即 true；`get` 按固定 converter 顺序选择第一个存在的 flavor，复制完整 bytes 后转换，找不到或 copy 失败返回空字符串。
 - 所有 text-like converter 在编码前把每个 LF byte (`0x0a`) 单独换成 CR (`0x0d`)，解码后把每个 CR 单独换回 LF；它不识别 CRLF 对，所以输入 CRLF 写出时成为 CRCR，读回成为 LFLF。HTML 也走同一换行规则。
 - `NSPasteboard` 迁移以 `changeCount` 对应 `kPasteboardModified`，但必须保留 first-item only、converter priority、text 双 flavor、逻辑 time 与逐 byte 换行语义；不能直接采用 AppKit 默认字符串标准化后宣称兼容。
+
+### Ownership、sequence 与轮询
+
+- `OSXScreen::enable` 为 primary/secondary 都建立 1.0 秒 recurring clipboard timer；disable 移除 handler 并删除 timer。timer 每次只调用 `checkClipboards()`。
+- `checkClipboards` 在 pasteboard synchronize 报 modified 时，按固定顺序为 `kClipboardClipboard`、`kClipboardSelection` 各发布一次 `CLIPBOARD_GRABBED`；两个事件都携带 platform screen 当前 `m_sequenceNumber`。macOS 单一系统 pasteboard 因而投影为两个协议 clipboard ID。
+- `Screen::leave` 在 platform leave 之后、把 `m_entered` 清 false 之前强制调用一次 `checkClipboards`，不等待下一次 1 秒 timer；这与 active client 延迟到 leave 才上传 clipboard 的控制面规则配套。
+- `Screen::setClipboard` 直接委托 platform；macOS 有非空 source 时用 `Clipboard::copy` 写系统 pasteboard。`Screen::grabClipboard` 则调用 platform `setClipboard(id,nullptr)`；macOS 实现对 null 什么都不做但返回 true，实际放弃 ownership 只体现在上层 own/sent 状态，不会清空本机 pasteboard。
+- `getClipboard` 忽略逻辑 id，始终把同一系统 pasteboard copy 到目标并返回 true。platform sequence 由 `Screen::setSequenceNumber` 直接下发，后续本地 change event 使用该值。
+- Swift 用 `NSPasteboard.general.changeCount` 轮询时必须保持 1 秒周期、leave 强制检查、双 ID 事件顺序、null grab no-op 和单 pasteboard 投影；文件 lazy provider 将在阶段 6 使用独立 marker/状态，不能改变这里的基础文本/图片 ownership 流。
