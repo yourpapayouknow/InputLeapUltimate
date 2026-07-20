@@ -33,6 +33,7 @@
   - 定位 InputLeap 键盘/鼠标发送、协议编码、客户端消息入口和平台注入符号；静态 trace 在虚分派/解析函数指针边界中断，待定点展开。
   - 定点展开控制面对象与解析边界：确认两端文件状态/线程与键鼠生命周期耦合，确认 `MessageParser` 运行时分派，并确认平台键盘注入由 `PlatformScreen` 薄委托到 `KeyState`。
   - 展开 `Server::onKeyDown` 与 `ServerProxy::keyDown`：固化活动屏幕/广播路由、按键前冲刷压缩鼠标、三个 16-bit 字段解码及键位/修饰键翻译顺序。
+  - 展开 `ClientProxy1_6::keyDown` 与 `ClientConnectionByStream::send_key_down_1_6`：确认发送代理不改写参数，wire 编码直接落在 `ProtocolUtil::writef(kMsgDKeyDown, ...)`。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

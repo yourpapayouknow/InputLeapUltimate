@@ -37,6 +37,7 @@
 - 客户端平台落点已进一步确认：`PlatformScreen::fakeKeyDown/fakeKeyRepeat/fakeKeyUp/fakeAllKeysUp` 只做薄委托，真实键态映射与注入语义由 `KeyState` 及 macOS 子类承担；Swift 迁移应保持该“协议事件 → 屏幕抽象 → 键态机 → OS 注入”分层。
 - `Server::onKeyDown` 的路由语义已取得函数体证据：默认情况只转发给 `m_active`；键盘广播启用或显式指定 screens 时，按配置的屏幕名称集合逐一转发，默认广播集合会归一为 `"*"`。
 - `ServerProxy::keyDown` 的接收顺序不可简化：先 `flushCompressedMouse()` 保证鼠标/键盘事件序，再从 `kMsgDKeyDown + 4` 读取 `id/mask/button` 三个 `uint16_t`，做 `translateKey` 与 `translateModifierMask` 后才调用 `Client::keyDown`。Swift 协议测试必须覆盖字节宽度、翻译和先冲刷后按键的时序。
+- 按键发送侧没有隐藏改写：`ClientProxy1_6::keyDown` 原样调用 `get_conn().send_key_down_1_6(key, mask, button)`，后者直接执行 `ProtocolUtil::writef(stream, kMsgDKeyDown, key, mask, button)`。协议常量与 `ProtocolUtil` 格式规则因此是 Swift wire compatibility 的唯一编码边界。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。
