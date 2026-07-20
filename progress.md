@@ -65,6 +65,7 @@
   - 完成 secondary move 与 `switchScreen` 契约：固化 relative lock、方向优先、leave/enter/seq/clipboard/event 顺序，并定位跨屏中断旧文件线程的耦合。
   - 开始 clipboard chunk 审计：确认 start/data/end API、id/sequence/mark/data wire 字段与静态 expected-size 装配状态。
   - 展开 chunk assemble：固化十进制 size start、append、end 校验及 error 条件，并记录跨块 id/sequence 不校验与静态状态风险。
+  - 展开 clipboard marshall/unmarshall：固化多格式大端 layout、enum 顺序、open/clear/close、未知格式跳过，并标记原版缺少 buffer bounds check。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）

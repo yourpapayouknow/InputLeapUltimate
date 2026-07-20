@@ -81,6 +81,8 @@
 - `ClipboardChunk` 提供 start/data/end 与静态 `assemble`；wire 字段是 clipboard id、32-bit sequence、mark 和 bytes，类内 `CLIPBOARD_CHUNK_META_SIZE=7`。它用静态 `s_expectedSize` 跟踪当前装配期望总量，意味着原版装配状态不是 per-connection 成员。
 - clipboard start chunk 的 data 是十进制 expected-size 字符串并清缓存；data 只 append；end 才校验 id 范围与累计尺寸。read/未知 mark/非法 id/size mismatch 返回 error，但原版不校验同一序列各块的 id/sequence 一致性。
 - `Clipboard::marshall` 本身只是委托 `IClipboard::marshall`；实际多格式 wire layout 位于 `IClipboard`。
+- clipboard payload 是大端 `formatCount:u32`，随后按 enum 升序重复 `format:u32 + byteCount:u32 + bytes`。marshall 用 `open(0)`，失败返回空串；unmarshall 用传入 time、先 clear，已知格式 add，未知格式按 size 跳过。
+- 原版 `IClipboard::unmarshall` 没有剩余 buffer bounds check；Swift 对 malformed payload 做安全拒绝，但保留所有良构输入和 unknown-format skip 行为。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
 - CrossPaste 的 E2E `DiscoveryDriver` 使用 mDNS 服务类型 `_crosspasteService._tcp.local.`；这说明其现有发现/服务语义面向 TCP，不能直接作为本项目非 TCP 文件数据面。
 - CrossPaste macOS 边界通过 `MacosApi.writeFilesToPasteboard(count, resolver)` 暴露文件延迟解析回调，值得作为 Swift/AppKit 文件剪贴板语义参考。

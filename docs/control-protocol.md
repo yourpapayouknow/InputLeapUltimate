@@ -122,6 +122,22 @@ client 每次 input-ready 持续读取 4-byte message code 直到当前 stream �
 - 每块解析都会覆盖输出 id/sequence，原版不检查它们在同一 start/data/end 序列内是否一致；Swift 控制面兼容层不得无提示收紧 wire 接受范围，额外安全策略需在上层显式决定。
 - `s_expectedSize` 是 `ClipboardChunk` 静态状态而非 per-connection 成员；迁移测试必须覆盖并发/交错风险，Swift 实现应在保持单连接可观察行为的前提下把状态限定到具体 decoder。
 
+### Clipboard payload
+
+marshall layout：
+
+```text
+formatCount: u32 big-endian
+repeat formatCount times:
+  format: u32 big-endian
+  byteCount: u32 big-endian
+  bytes: byteCount bytes
+```
+
+- marshall 以 `open(0)` 读取 clipboard；open 失败返回空 bytes。格式按 enum 从 0 到 `kNumFormats-1` 升序输出，只包含 `has(format)` 的项，读取完必须 close。
+- unmarshall 以调用方 time 打开目标 clipboard，成功后先 clear。已知 format 被 add；`format >= kNumFormats` 时不 add，但仍按 byteCount 跳过，以支持双方格式集合不同。
+- 原版 unmarshall 没有在每次 read/skip 前校验剩余 buffer 长度。Swift decoder 对 malformed bytes 做显式 bounds check，避免越界；对所有良构 payload 保持相同布局、顺序和未知格式跳过行为。
+
 ### 错误
 
 | code | 格式 | 用途 |
