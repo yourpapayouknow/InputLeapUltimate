@@ -38,7 +38,8 @@
 - `Server::onKeyDown` 的路由语义已取得函数体证据：默认情况只转发给 `m_active`；键盘广播启用或显式指定 screens 时，按配置的屏幕名称集合逐一转发，默认广播集合会归一为 `"*"`。
 - `ServerProxy::keyDown` 的接收顺序不可简化：先 `flushCompressedMouse()` 保证鼠标/键盘事件序，再从 `kMsgDKeyDown + 4` 读取 `id/mask/button` 三个 `uint16_t`，做 `translateKey` 与 `translateModifierMask` 后才调用 `Client::keyDown`。Swift 协议测试必须覆盖字节宽度、翻译和先冲刷后按键的时序。
 - 按键发送侧没有隐藏改写：`ClientProxy1_6::keyDown` 原样调用 `get_conn().send_key_down_1_6(key, mask, button)`，后者直接执行 `ProtocolUtil::writef(stream, kMsgDKeyDown, key, mask, button)`。协议常量与 `ProtocolUtil` 格式规则因此是 Swift wire compatibility 的唯一编码边界。
-- `ProtocolUtil` 格式语言已确认：普通字符原样进入消息；`%1i/%2i/%4i` 分别编码 1/2/4-byte 整数，其中 2/4-byte 使用 network byte order；数组格式同理；`%s` 与 `%S` 承载字节串。`writef` 先用 `getLength` 计算长度，再交给 `vwritef` 一次写出；长度前缀和字符串长度的精确字节布局仍需从 `vwritef/vreadf` 固化。
+- `ProtocolUtil` 格式语言已确认：普通字符原样进入消息；`%1i/%2i/%4i` 分别编码 1/2/4-byte 整数，其中 2/4-byte 使用 network byte order；数组格式同理；`%s` 与 `%S` 承载字节串。`writef` 先用 `getLength` 计算 payload 长度，分配同尺寸 buffer，经 `writef_void` 填充后只调用一次 `IStream::write(buffer, size)`；这里不写外层帧长度，分帧必定位于 stream filter 装配链。
+- `vreadf` 对 2/4-byte 整数按明确的大端移位组合；数组先读 4-byte 大端元素数，字符串先读 4-byte 大端字节数，并分别用 `PROTOCOL_MAX_LIST_LENGTH` / `PROTOCOL_MAX_STRING_LENGTH` 拒绝超限。底层 `read` 会循环到精确字节数，返回 0 即抛 end-of-stream；固定格式字节不匹配抛 `XIOReadMismatch`。
 - 协议 1.6 的连接侧发送矩阵集中在 `ClientConnectionByStream`，enter/leave/key/mouse/wheel/options/keep-alive/clipboard/drag/file 全部写到同一 `stream_`；文件块格式为 `kMsgDFileTransfer(mark, data)`，拖放元数据为 `kMsgDDragInfo(fileCount, data)`。
 - 客户端握手解析器只在收到 `kMsgDSetOptions`、应用 options 后切换成普通 `parseMessage` 并触发 `handshakeComplete`；握手期的 keep-alive 仍会立即回显并重置 alarm。Swift 状态机不能把 TCP/TLS 建连等同于协议握手完成。
 - CrossPaste 是 Kotlin/Compose 多模块工程；README 声明文本、颜色、URL、HTML、图片、文件、端到端加密、仅局域网和本地存储。
@@ -113,6 +114,7 @@
 - 本机 Xcode/Swift/macOS SDK/部署目标及 Network.framework QUIC 可用性。
 - Swift 新实现最低部署目标初步不能低于 macOS 12（受 `NWProtocolQUIC` 限制）；是否提高到当前支持范围需结合用户对旧 macOS 的要求。
 - InputLeap `send_drag_info_1_6` 与 `file_chunk_sending` 的精确线格式、分块上限、完成/失败语义和现有实现完整度。
+- 控制连接外层 packet framing 所在的 stream filter、长度前缀与最大 packet 限制。
 - CrossPaste 的实际文件内容协议、连接复用/隔离、分块、校验与加密调用链。
 - CrossPaste 的 chunk size、接收端落盘/清理和 push 与 pull 选择条件仍需补证据。
 - Yank 的延迟文件请求消息与临时落盘细节，仅作为 UX/状态机对照。

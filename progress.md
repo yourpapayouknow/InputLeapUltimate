@@ -35,6 +35,7 @@
   - 展开 `Server::onKeyDown` 与 `ServerProxy::keyDown`：固化活动屏幕/广播路由、按键前冲刷压缩鼠标、三个 16-bit 字段解码及键位/修饰键翻译顺序。
   - 展开 `ClientProxy1_6::keyDown` 与 `ClientConnectionByStream::send_key_down_1_6`：确认发送代理不改写参数，wire 编码直接落在 `ProtocolUtil::writef(kMsgDKeyDown, ...)`。
   - 审计 `ProtocolUtil` 与握手解析状态：记录格式语言/network byte order、长度预计算、`DSetOptions` 完成握手以及同一控制流承载全部 1.6 消息的事实。
+  - 展开 `vwritef/vreadf`：确认 `ProtocolUtil` 只写完整 payload，不负责外层长度帧；记录大端数值、4-byte 数组/字符串长度、超限保护、精确短读循环与格式不匹配行为。
 - **创建/修改：**
   - `task_plan.md`（新建）
   - `findings.md`（新建）
