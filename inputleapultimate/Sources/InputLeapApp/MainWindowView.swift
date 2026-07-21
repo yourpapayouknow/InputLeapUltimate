@@ -1,301 +1,226 @@
+import AppKit
 import SwiftUI
-import InputLeapCore
 
-enum ServerConfigType {
-    case internalConfig
-    case externalConfig
-}
+private struct NativeRadioButton<Value: Hashable>: NSViewRepresentable {
+    let title: String
+    @Binding var selection: Value
+    let value: Value
 
-struct RadioButton: View {
-    let isSelected: Bool
-    let action: () -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .stroke(Color.gray, lineWidth: 1.5)
-                    .frame(width: 14, height: 14)
-                if isSelected {
-                    Circle()
-                        .fill(Color.accentColor)
-                        .frame(width: 7, height: 7)
-                }
-            }
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(radioButtonWithTitle: title, target: context.coordinator, action: #selector(Coordinator.select))
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        context.coordinator.parent = self
+        button.title = title
+        button.state = selection == value ? .on : .off
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var parent: NativeRadioButton
+
+        init(_ parent: NativeRadioButton) {
+            self.parent = parent
         }
-        .buttonStyle(PlainButtonStyle())
+
+        @objc func select() {
+            parent.selection = parent.value
+        }
     }
 }
 
 struct MainWindowView: View {
-    // Mode Selection (Server or Client checked)
-    @State private var isServerSelected: Bool = true
-    @State private var isClientSelected: Bool = false
+    @ObservedObject var model: AppModel
 
-    // Server Group state
-    @State private var ipAddresses: String = "127.0.0.1, 10.1.1.1"
-    @State private var serverConfigType: ServerConfigType = .internalConfig
-    @State private var configFile: String = ""
+    private var serverSelected: Binding<Bool> {
+        Binding(
+            get: { model.role == .server },
+            set: {
+                model.role = $0 ? .server : .client
+                model.persistMainSettings()
+            }
+        )
+    }
 
-    // Client Group state
-    @State private var screenName: String = Host.current().localizedName ?? "bogon"
-    @State private var serverIP: String = ""
-    @State private var isAutoConfig: Bool = false
-    @State private var selectedDiscoveredServer: String = "Select Server..."
+    private var clientSelected: Binding<Bool> {
+        Binding(
+            get: { model.role == .client },
+            set: {
+                model.role = $0 ? .client : .server
+                model.persistMainSettings()
+            }
+        )
+    }
 
-    // SSL Fingerprint state
-    @State private var sslFingerprint: String = "4A:91:BC:02:88:FF:19:3C:A1:00:88:21"
-    @State private var showFingerprintDetails: Bool = false
-
-    // Engine & Status state
-    @State private var isRunning: Bool = false
-    @State private var statusText: String = "Ready"
-    @State private var showServerConfigDialog: Bool = false
-    @State private var showSettingsDialog: Bool = false
-    @State private var showAboutDialog: Bool = false
-    @State private var showLogWindow: Bool = false
-    @State private var logText: String = "[System] InputLeap 1.6.0 initialized.\n"
-
-    private let serverEngine = ServerSession()
-    private let clientEngine = ClientSession()
+    private var configType: Binding<ServerConfigType> {
+        Binding(
+            get: { model.serverConfigType },
+            set: {
+                model.serverConfigType = $0
+                model.persistMainSettings()
+            }
+        )
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // GroupBox 1: Server
-            GroupBox(label:
-                Toggle(isOn: Binding(
-                    get: { isServerSelected },
-                    set: { newValue in
-                        isServerSelected = newValue
-                        if newValue { isClientSelected = false }
-                    }
-                )) {
-                    Text("Server (share this computer's mouse and keyboard):")
-                        .font(.system(size: 13, weight: .bold))
+        VStack(alignment: .leading, spacing: 10) {
+            serverGroup
+            clientGroup
+            fingerprintSection
+            bottomBar
+        }
+        .padding(12)
+        .frame(width: 720)
+        .sheet(isPresented: $model.showServerConfig) {
+            ServerConfigDialogView(model: model, isPresented: $model.showServerConfig)
+        }
+        .sheet(isPresented: $model.showSettings) {
+            SettingsDialogView(model: model, isPresented: $model.showSettings)
+        }
+        .sheet(isPresented: $model.showAbout) {
+            AboutDialogView(isPresented: $model.showAbout)
+        }
+        .alert(
+            "InputLeap",
+            isPresented: Binding(
+                get: { model.alertMessage != nil },
+                set: { if !$0 { model.alertMessage = nil } }
+            )
+        ) {
+            Button("OK") { model.alertMessage = nil }
+        } message: {
+            Text(model.alertMessage ?? "")
+        }
+    }
+
+    private var serverGroup: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("IP addresses:")
+                        .frame(width: 112, alignment: .trailing)
+                    Text(model.ipAddresses)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            ) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text("IP addresses:")
-                            .foregroundColor(.secondary)
-                            .frame(width: 90, alignment: .leading)
-                        Text(ipAddresses)
-                            .font(.system(size: 12, design: .monospaced))
-                    }
-                    
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            RadioButton(isSelected: serverConfigType == .internalConfig) {
-                                serverConfigType = .internalConfig
-                            }
-                            Text("Configure interactively:")
-                        }
-                        
-                        HStack {
-                            Spacer().frame(width: 20)
-                            Button("Configure Server...") {
-                                showServerConfigDialog = true
-                            }
-                            .disabled(serverConfigType != .internalConfig || !isServerSelected)
-                        }
-                        
-                        HStack {
-                            RadioButton(isSelected: serverConfigType == .externalConfig) {
-                                serverConfigType = .externalConfig
-                            }
-                            Text("Use existing configuration:")
-                        }
-                        
-                        HStack(spacing: 8) {
-                            Spacer().frame(width: 12)
-                            Text("Configuration file:")
-                                .foregroundColor(.secondary)
-                            TextField("", text: $configFile)
-                                .textFieldStyle(RoundedBorderTextFieldStyle())
-                                .disabled(serverConfigType != .externalConfig || !isServerSelected)
-                            Button("Browse...") {
-                                // Browse dialog
-                            }
-                            .disabled(serverConfigType != .externalConfig || !isServerSelected)
-                        }
-                    }
-                    .padding(.leading, 8)
+
+                NativeRadioButton(title: "Configure interactively:", selection: configType, value: .internalConfig)
+                Button("Configure Server...") {
+                    model.showServerConfig = true
                 }
-                .padding(6)
-                .disabled(!isServerSelected)
+                .disabled(model.serverConfigType != .internalConfig)
+                .padding(.leading, 22)
+
+                NativeRadioButton(title: "Use existing configuration:", selection: configType, value: .externalConfig)
+                HStack(spacing: 8) {
+                    Text("Configuration file:")
+                    TextField("", text: $model.configFile)
+                        .disabled(model.serverConfigType != .externalConfig)
+                    Button("Browse...") {
+                        model.chooseConfigFile()
+                    }
+                    .disabled(model.serverConfigType != .externalConfig)
+                }
+                .padding(.leading, 22)
             }
+            .padding(4)
+            .disabled(model.role != .server)
+        } label: {
+            Toggle("Server (share this computer's mouse and keyboard):", isOn: serverSelected)
+                .toggleStyle(.checkbox)
+        }
+    }
 
-            // GroupBox 2: Client
-            GroupBox(label:
-                Toggle(isOn: Binding(
-                    get: { isClientSelected },
-                    set: { newValue in
-                        isClientSelected = newValue
-                        if newValue { isServerSelected = false }
-                    }
-                )) {
-                    Text("Client (use another computer's mouse and keyboard):")
-                        .font(.system(size: 13, weight: .bold))
+    private var clientGroup: some View {
+        GroupBox {
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 7) {
+                GridRow {
+                    Text("Screen name:")
+                        .gridColumnAlignment(.trailing)
+                    Text(model.settings.screenName)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            ) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Text("Screen name:")
-                            .foregroundColor(.secondary)
-                            .frame(width: 90, alignment: .leading)
-                        Text(screenName)
-                            .bold()
-                    }
-
-                    HStack(spacing: 8) {
-                        Text("Server IP:")
-                            .foregroundColor(.secondary)
-                            .frame(width: 90, alignment: .leading)
-                        TextField("", text: $serverIP)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .disabled(isAutoConfig || !isClientSelected)
-                    }
-
-                    HStack(spacing: 8) {
-                        Toggle("Auto config", isOn: $isAutoConfig)
-                            .disabled(!isClientSelected)
-                        
-                        Spacer()
-                        
-                        Picker("", selection: $selectedDiscoveredServer) {
-                            Text("Select Server...").tag("Select Server...")
-                            Text("bogon (10.1.1.1)").tag("bogon (10.1.1.1)")
+                GridRow {
+                    Text("Server IP:")
+                    TextField("", text: $model.serverIP)
+                        .disabled(model.autoConfig)
+                        .onSubmit { model.persistMainSettings() }
+                }
+                GridRow {
+                    Toggle("Auto config", isOn: $model.autoConfig)
+                        .toggleStyle(.checkbox)
+                        .onChange(of: model.autoConfig) { _ in model.persistMainSettings() }
+                    if model.autoConfig {
+                        Picker("", selection: $model.serverIP) {
+                            if model.discoveredServers.isEmpty {
+                                Text("No servers found").tag("")
+                            } else {
+                                ForEach(model.discoveredServers, id: \.self) { Text($0).tag($0) }
+                            }
                         }
-                        .pickerStyle(MenuPickerStyle())
-                        .disabled(!isAutoConfig || !isClientSelected)
-                        .frame(width: 160)
+                        .labelsHidden()
+                        .frame(minWidth: 120, alignment: .leading)
+                    } else {
+                        Color.clear.frame(height: 1)
                     }
-                }
-                .padding(6)
-                .disabled(!isClientSelected)
-            }
-
-            // SSL Fingerprint Section
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("SSL Fingerprint:")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                    Text(sslFingerprint)
-                        .font(.system(size: 11, design: .monospaced))
-                    
-                    Button(action: {
-                        withAnimation {
-                            showFingerprintDetails.toggle()
-                        }
-                    }) {
-                        Image(systemName: showFingerprintDetails ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 10))
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-
-                if showFingerprintDetails {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("SHA256:")
-                            .font(.system(size: 10, weight: .bold))
-                        Text(sslFingerprint + ":89:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88")
-                            .font(.system(size: 10, design: .monospaced))
-                            .textSelection(.enabled)
-                        
-                        Text("SHA1 (deprecated, compare to old clients and servers only):")
-                            .font(.system(size: 10, weight: .bold))
-                            .padding(.top, 2)
-                        Text("11:22:33:44:55:66:77:88:99:00:AA:BB:CC:DD:EE:FF")
-                            .font(.system(size: 10, design: .monospaced))
-                            .textSelection(.enabled)
-                    }
-                    .padding(8)
-                    .background(Color(NSColor.textBackgroundColor))
-                    .cornerRadius(4)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray.opacity(0.3)))
                 }
             }
+            .padding(4)
+            .disabled(model.role != .client)
+        } label: {
+            Toggle("Client (use another computer's mouse and keyboard):", isOn: clientSelected)
+                .toggleStyle(.checkbox)
+        }
+    }
 
-            // Bottom Bar
-            HStack {
+    private var fingerprintSection: some View {
+        DisclosureGroup {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                GridRow {
+                    Text("SHA256:")
+                    Text(model.sslFingerprint)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+                GridRow {
+                    Text("SHA1 (deprecated, compare to old clients and servers only):")
+                        .gridCellColumns(2)
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.background)
+            .overlay(Rectangle().stroke(.separator))
+        } label: {
+            HStack(spacing: 6) {
+                Text("SSL Fingerprint:")
+                Text(model.sslFingerprint)
+                    .font(.system(.body, design: .monospaced))
+                    .lineLimit(1)
+            }
+        }
+        .disabled(model.sslFingerprint.isEmpty)
+    }
+
+    private var bottomBar: some View {
+        HStack {
+            if model.runState == .running && model.settings.enableTLS {
                 Image(systemName: "lock.fill")
-                    .foregroundColor(.gray)
-                    .font(.system(size: 12))
-                
-                Text(statusText)
-                    .font(.system(size: 12))
-                
-                Spacer()
-                
-                Button("Reload") {
-                    appendLog("Reloading configuration...")
-                }
-                .disabled(!isRunning)
-                
-                Button(isRunning ? "Stop" : "Start") {
-                    toggleStartStop()
-                }
-                .keyboardShortcut(.defaultAction)
+                    .accessibilityLabel("Secure connection")
             }
-            .padding(.top, 4)
-        }
-        .padding(14)
-        .frame(width: 480)
-        .sheet(isPresented: $showServerConfigDialog) {
-            ServerConfigDialogView(isPresented: $showServerConfigDialog)
-        }
-        .sheet(isPresented: $showSettingsDialog) {
-            SettingsDialogView(isPresented: $showSettingsDialog)
-        }
-        .sheet(isPresented: $showAboutDialog) {
-            AboutDialogView(isPresented: $showAboutDialog)
-        }
-        .sheet(isPresented: $showLogWindow) {
-            LogWindowView(isPresented: $showLogWindow, logText: $logText)
-        }
-        .toolbar {
-            ToolbarItem(placement: .automatic) {
-                Menu {
-                    Button("Change Settings...") { showSettingsDialog = true }
-                    Button("Show Log") { showLogWindow = true }
-                    Divider()
-                    Button("About InputLeap...") { showAboutDialog = true }
-                } label: {
-                    Image(systemName: "gear")
-                }
+            Text(model.statusText)
+            Spacer()
+            Button("Reload") {
+                model.reload()
+            }
+            .disabled(!model.isActive)
+            Button(model.isActive ? "Stop" : "Start") {
+                model.toggleStartStop()
             }
         }
-    }
-
-    private func toggleStartStop() {
-        if isRunning {
-            isRunning = false
-            statusText = "Ready"
-            if isServerSelected {
-                serverEngine.stop()
-            } else {
-                clientEngine.disconnect()
-            }
-            appendLog("InputLeap stopped.")
-        } else {
-            isRunning = true
-            statusText = "InputLeap is running"
-            if isServerSelected {
-                do {
-                    try serverEngine.start(port: 24800)
-                    appendLog("InputLeap server started on port 24800.")
-                } catch {
-                    appendLog("Failed to start server: \(error)")
-                }
-            } else {
-                clientEngine.connect(host: serverIP.isEmpty ? "127.0.0.1" : serverIP, port: 24800)
-                appendLog("InputLeap client connecting to \(serverIP)...")
-            }
-        }
-    }
-
-    private func appendLog(_ msg: String) {
-        logText += "[\(DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium))] \(msg)\n"
     }
 }

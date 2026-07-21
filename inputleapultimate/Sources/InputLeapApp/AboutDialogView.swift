@@ -4,31 +4,46 @@ struct AboutDialogView: View {
     @Binding var isPresented: Bool
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "circle.grid.cross")
-                .font(.system(size: 48))
-                .foregroundColor(.accentColor)
-            
-            Text("InputLeap")
-                .font(.title)
-                .bold()
-            
-            Text("Version 1.6.0-git (Swift Native)")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-            
-            Text("Copyright © 2026 InputLeap Contributors\nCopyright © 2012-2016 Symless Ltd.\nCopyright © 2008-2014 Nick Bolton")
-                .font(.caption)
-                .multilineTextAlignment(.center)
-                .foregroundColor(.secondary)
-            
-            Button("OK") {
-                isPresented = false
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Spacer()
+                Image("about", bundle: .module)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 90)
+                Spacer()
             }
-            .keyboardShortcut(.defaultAction)
-            .padding(.top, 8)
+
+            Text("""
+            Keyboard and mouse sharing application. Cross platform and open source.
+
+            Copyright © 2022-2024 InputLeap Developers
+            Copyright © 2018 Debauchee Open Source Group
+            Copyright © 2012-2016 Symless Ltd.
+            Copyright © 2002-2012 Chris Schoeneman, Nick Bolton, Volker Lanz.
+
+            InputLeap is released under the GNU General Public License (GPLv2).
+
+            InputLeap is based on CosmoSynergy by Richard Lee and Adam Feder.
+            The InputLeap GUI is based on QSynergy by Volker Lanz.
+            """)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 20)
+
+            HStack {
+                Text("Version:")
+                Text("3.0.2-release")
+                Spacer()
+            }
+
+            HStack {
+                Spacer()
+                Button("Ok") { isPresented = false }
+                    .keyboardShortcut(.defaultAction)
+            }
         }
-        .padding(16)
-        .frame(width: 360, height: 230)
+        .padding(14)
+        .frame(width: 430)
     }
 }

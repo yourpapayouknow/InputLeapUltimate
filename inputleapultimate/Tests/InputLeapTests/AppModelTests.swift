@@ -1,0 +1,51 @@
+import Foundation
+import Testing
+@testable import InputLeapApp
+
+struct AppModelTests {
+    @Test @MainActor func testMainWindowSettingsPersist() {
+        let suite = "InputLeapAppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let model = AppModel(defaults: defaults)
+        #expect(model.role == .client)
+
+        model.role = .server
+        model.serverConfigType = .externalConfig
+        model.serverIP = "10.1.1.2"
+        model.autoConfig = true
+        model.persistMainSettings()
+
+        let restored = AppModel(defaults: defaults)
+        #expect(restored.role == .server)
+        #expect(restored.serverConfigType == .externalConfig)
+        #expect(restored.serverIP == "10.1.1.2")
+        #expect(restored.autoConfig)
+    }
+
+    @Test @MainActor func testClientWithoutServerIPStaysStopped() {
+        let suite = "InputLeapAppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let model = AppModel(defaults: defaults)
+        model.role = .client
+        model.serverIP = ""
+        model.start()
+
+        #expect(model.runState == .stopped)
+        #expect(model.statusText == "InputLeap is not running.")
+        #expect(model.alertMessage == "Enter the server IP before starting InputLeap.")
+    }
+
+    @Test func testMovingScreenOntoOccupiedCellSwapsScreens() {
+        var configuration = ServerConfiguration.initial(screenName: "server")
+        configuration.gridScreens[1][3] = "client"
+
+        configuration.moveScreen(named: "server", toRow: 1, column: 3)
+
+        #expect(configuration.gridScreens[1][2] == "client")
+        #expect(configuration.gridScreens[1][3] == "server")
+    }
+}

@@ -3,7 +3,7 @@ import Network
 import InputLeapProtocol
 import InputLeapPlatform
 
-public enum SessionState {
+public enum SessionState: Sendable {
     case disconnected
     case connecting
     case handshaking

@@ -47,7 +47,11 @@ let package = Package(
         .executableTarget(
             name: "InputLeapApp",
             dependencies: [
-                "InputLeapCore"
+                "InputLeapCore",
+                "InputLeapPlatform"
+            ],
+            resources: [
+                .process("Resources")
             ]
         ),
         .testTarget(
@@ -55,7 +59,8 @@ let package = Package(
             dependencies: [
                 "InputLeapProtocol",
                 "InputLeapPlatform",
-                "InputLeapCore"
+                "InputLeapCore",
+                "InputLeapApp"
             ]
         )
     ]
