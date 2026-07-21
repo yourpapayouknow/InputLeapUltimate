@@ -214,3 +214,5 @@
 - BUG-02 已改为强制双向 PKI：sender/receiver 都必须提供本机证书身份及固定的对端叶证书 SHA-256 指纹，且不存在关闭 peer authentication 或无条件信任路径；定向 6/6 QUIC tests 与全量 20/20 tests 通过，待提交。
 - BUG-02 已提交为 `2d5e274`。
 - EXTRA-02 先新增回归复现：原实现会在 TLS 设置开启时继续启动明文 listener，测试按预期失败。修复后该配置会明确阻止启动，锁图标改为读取实际安全状态而非设置偏好；AppModel 定向 5/5 与全量 21/21 tests 通过，待提交。
+- EXTRA-02 已提交为 `807e33a`。
+- 最终门禁通过：Release 构建无警告完成；全量 Swift Testing 21/21 通过；CodeGraph 已同步至 30 files / 399 nodes / 695 edges；源码提交后的工作树清洁，十个本轮提交顺序已复核。
