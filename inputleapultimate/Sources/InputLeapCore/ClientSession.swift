@@ -76,9 +76,12 @@ public final class ClientSession: @unchecked Sendable {
     private let pasteboard = MacOSPasteboardManager()
     private let clientName: String
     private let reconnectDelay: TimeInterval
+    private let accessibilityCheckInterval: TimeInterval
+    private let accessibilityTrusted: @Sendable () -> Bool
     private var endpoint: (host: String, port: UInt16)?
     private var reconnectWorkItem: DispatchWorkItem?
     private var keepAliveTimeout: TimeInterval?
+    private var accessibilityTimer: DispatchSourceTimer?
     private var shouldReconnect = false
     private lazy var keepAliveMonitor = KeepAliveMonitor(queue: queue) { [weak self] in
         self?.handleKeepAliveTimeout()
@@ -88,9 +91,16 @@ public final class ClientSession: @unchecked Sendable {
     public private(set) var options = ClientOptions()
     public var onStateChanged: ((SessionState) -> Void)?
 
-    public init(clientName: String = "mac", reconnectDelay: TimeInterval = 1.0) {
+    public init(
+        clientName: String = "mac",
+        reconnectDelay: TimeInterval = 1.0,
+        accessibilityCheckInterval: TimeInterval = 1.0,
+        accessibilityTrusted: @escaping @Sendable () -> Bool = PlatformUtils.checkAccessibilityPermissions
+    ) {
         self.clientName = clientName
         self.reconnectDelay = reconnectDelay
+        self.accessibilityCheckInterval = accessibilityCheckInterval
+        self.accessibilityTrusted = accessibilityTrusted
     }
 
     public func connect(host: String, port: UInt16 = 24800) {
@@ -138,6 +148,8 @@ public final class ClientSession: @unchecked Sendable {
         reconnectWorkItem?.cancel()
         reconnectWorkItem = nil
         keepAliveMonitor.cancel()
+        accessibilityTimer?.cancel()
+        accessibilityTimer = nil
         let conn = connection
         connection = nil
         conn?.cancel()
@@ -213,6 +225,32 @@ public final class ClientSession: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + reconnectDelay, execute: workItem)
     }
 
+    private func startAccessibilityMonitor() {
+        accessibilityTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + accessibilityCheckInterval, repeating: accessibilityCheckInterval)
+        timer.setEventHandler { [weak self] in
+            guard let self, !self.accessibilityTrusted() else { return }
+            self.failSession("Accessibility permission was revoked.")
+        }
+        accessibilityTimer = timer
+        timer.resume()
+    }
+
+    private func failSession(_ message: String) {
+        shouldReconnect = false
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+        keepAliveMonitor.cancel()
+        accessibilityTimer?.cancel()
+        accessibilityTimer = nil
+        let conn = connection
+        connection = nil
+        conn?.cancel()
+        filter.reset()
+        updateState(.failed(message))
+    }
+
     private func processPackets() {
         while true {
             do {
@@ -241,14 +279,14 @@ public final class ClientSession: @unchecked Sendable {
             keepAliveMonitor.cancel()
         case .setOptions(let wireValues):
             guard let parsed = ClientOptions(wireValues: wireValues) else {
-                updateState(.failed("Invalid DSOP option list"))
-                connection?.cancel()
+                failSession("Invalid DSOP option list")
                 return
             }
             options = parsed
             keepAliveTimeout = parsed.heartbeatRate.map { $0 * 3 }
             resetKeepAliveDeadline()
             updateState(.ready)
+            startAccessibilityMonitor()
         case .keepAlive:
             send(message: .keepAlive)
             send(message: .noOp)

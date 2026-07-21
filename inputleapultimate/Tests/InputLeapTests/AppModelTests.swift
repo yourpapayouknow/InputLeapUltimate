@@ -39,6 +39,19 @@ struct AppModelTests {
         #expect(model.alertMessage == "Enter the server IP before starting InputLeap.")
     }
 
+    @Test @MainActor func testStartRequiresAccessibilityPermission() {
+        let suite = "InputLeapAppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let model = AppModel(defaults: defaults, accessibilityTrusted: { false })
+        model.serverIP = "127.0.0.1"
+        model.start()
+
+        #expect(model.runState == .stopped)
+        #expect(model.alertMessage?.contains("Accessibility") == true)
+    }
+
     @Test func testMovingScreenOntoOccupiedCellSwapsScreens() {
         var configuration = ServerConfiguration.initial(screenName: "server")
         configuration.gridScreens[1][3] = "client"

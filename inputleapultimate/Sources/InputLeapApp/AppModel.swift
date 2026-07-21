@@ -115,12 +115,17 @@ final class AppModel: ObservableObject {
     let ipAddresses: String
 
     private let defaults: UserDefaults
+    private let accessibilityTrusted: () -> Bool
     private let serverEngine = ServerSession()
     private var clientEngine: ClientSession
     private var activeRole: AppRole?
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        accessibilityTrusted: @escaping () -> Bool = PlatformUtils.requestAccessibilityPermissions
+    ) {
         self.defaults = defaults
+        self.accessibilityTrusted = accessibilityTrusted
 
         let decoder = JSONDecoder()
         let savedSettings = defaults.data(forKey: "appSettings").flatMap { try? decoder.decode(AppSettings.self, from: $0) }
@@ -196,6 +201,16 @@ final class AppModel: ObservableObject {
 
     func start() {
         guard !isActive else { return }
+        if role == .client && serverIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            statusText = "InputLeap is not running."
+            alertMessage = "Enter the server IP before starting InputLeap."
+            return
+        }
+        guard accessibilityTrusted() else {
+            statusText = "InputLeap is not running."
+            alertMessage = "Allow InputLeap in System Settings → Privacy & Security → Accessibility."
+            return
+        }
         persistMainSettings()
         activeRole = role
         runState = .starting
@@ -215,13 +230,6 @@ final class AppModel: ObservableObject {
             }
         case .client:
             let host = serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !host.isEmpty else {
-                activeRole = nil
-                runState = .stopped
-                statusText = "InputLeap is not running."
-                alertMessage = "Enter the server IP before starting InputLeap."
-                return
-            }
             clientEngine = ClientSession(clientName: settings.screenName)
             configureClientEngineCallback()
             clientEngine.connect(host: host, port: UInt16(clamping: settings.port))

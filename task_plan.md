@@ -120,7 +120,7 @@
 - [x] BUG-08：解析并应用 DSOP 选项。
 - [x] BUG-03：实现 keep-alive 死亡窗口与客户端重连。
 - [x] BUG-04：隔离服务端连接与 packet filter 状态。
-- [ ] BUG-06：把 Accessibility 权限门禁接入 App 状态。
+- [x] BUG-06：把 Accessibility 权限门禁接入 App 状态。
 - [ ] BUG-01：文件发送与校验全程流式处理。
 - [ ] QUIC 边界：限制消息/offset/大小并保证临时文件清理。
 - [ ] BUG-02：为 QUIC 数据面加入不可绕过的对端认证。
@@ -172,6 +172,7 @@
 | `swift package describe` 在仓库根目录找不到 manifest | 1 | Swift 包位于 `inputleapultimate/`；改到该子目录执行，不重复根目录调用。 |
 | `jq` 对 package describe 依赖结构假设错误 | 1 | 当前 schema 的 `target_dependencies` 含字符串而非统一对象；该辅助检查非必要，改用 Swift build/test 与 manifest diff 作为证据。 |
 | planning `check-complete.sh` 报 0/0 phases | 1 | 现有计划使用中文阶段标题，不符合脚本的英文模板解析格式；阶段 9 的勾选与状态已人工核对，不重复运行。 |
+| Swift 6 拒绝直接读取 `kAXTrustedCheckOptionPrompt` | 1 | 该旧 C 全局缺少并发标注；改为 `@preconcurrency import ApplicationServices` 后重新构建，不使用不安全并发逃逸。 |
 
 ## 备注
 

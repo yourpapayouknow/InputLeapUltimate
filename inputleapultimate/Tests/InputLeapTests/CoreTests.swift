@@ -98,4 +98,32 @@ struct CoreTests {
         second.disconnect()
         server.stop()
     }
+
+    @Test func testClientStopsWhenAccessibilityIsRevoked() async throws {
+        let server = ServerSession()
+        let client = ClientSession(
+            clientName: "permission-test",
+            accessibilityCheckInterval: 0.01,
+            accessibilityTrusted: { false }
+        )
+        var permissionFailure = false
+        client.onStateChanged = {
+            if case .failed(let message) = $0, message.contains("Accessibility") {
+                permissionFailure = true
+            }
+        }
+
+        let port: UInt16 = 24901
+        try server.start(port: port)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        client.connect(host: "127.0.0.1", port: port)
+
+        for _ in 0..<30 where !permissionFailure {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+
+        #expect(permissionFailure)
+        client.disconnect()
+        server.stop()
+    }
 }
