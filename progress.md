@@ -221,3 +221,5 @@
 - 新增原版指纹文件解析、TLS Client/Server 回环握手和 AppModel 加密状态测试；Core 7/7、AppModel 6/6、全量 24/24 tests 通过，Release 构建零警告，待独立提交。
 - 控制通道真实 TLS 已提交为 `838a55b`。
 - 补齐未知对端证书的首次信任流程：主线程显示 SHA-256 指纹与 Trust/Cancel，接受后写入原版数据库格式并继续 TLS verify；重复接受不会重复记录。Core 8/8、AppModel 7/7、全量 26/26 tests 通过，Release 构建零警告，待独立提交。
+- TLS 首次信任流程已提交为 `1e39d6d`。
+- 最终提交后门禁通过：全量 Swift Testing 26/26、Release 构建零警告；CodeGraph 已同步至 31 files / 430 nodes / 725 edges；工作树清洁且本轮 13 个审计、修复与记录提交顺序已复核。运行中的原版仍为 `--disable-crypto --disable-client-cert-checking`，未被重启或改写。
