@@ -18,7 +18,7 @@
 | EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 已修复，26/26 tests | `fix: enable pinned TLS on the control channel` + `fix: restore TLS fingerprint trust prompt` |
 | BUG-09 | 成立；原版把非法帧视为连接级格式错误并立即断开 | 已修复，28/28 tests | `fix: disconnect malformed packet streams` |
 | BUG-10 | 成立；原版把维护的 modifier state 附加到鼠标/滚轮事件 | 已修复，29/29 tests | `fix: preserve modifiers on injected mouse events` |
-| BUG-11 | 成立；当前缺少 F1-F12 与 ANSI 标点物理键映射 | 已确认，待修复 | N/A |
+| BUG-11 | 成立；当前缺少 F1-F12 与 ANSI 标点物理键映射 | 已修复，30/30 tests | `fix: complete macOS function and punctuation keys` |
 | BUG-12 | 部分描述修正：断线会回调且临时文件已有 defer；默认 idle timeout 约 49.7 天且 task 退出未关连接 | 已确认，待修复 | N/A |
 | BUG-13 | 成立；不仅未注入网格，服务端输入捕获与活动屏幕切换状态也尚未实现 | 已确认，待实现 | N/A |
 
@@ -102,6 +102,7 @@
 - **风险**: 用户在远端键盘按下功能键或标点符号时，映射返回 `nil`，按键事件被丢弃。
 - **建议修复方向**: 在 `keyIDToCGKeyCode` switch 中补全 macOS 对应的虚拟键码 (CGKeyCode)，例如 F1 -> `0x7A`、Comma -> `0x2B` 等。
 - **核验记录**: 本机 Carbon keycode 与原版 `OSXKeyState` 均确认 F1-F12 映射存在；当前 Swift switch 对这些 KeyID 和 ANSI 标点返回 `nil`。
+- **修复记录**: 补齐 F1-F12 KeyID 到 Carbon virtual keycode 的映射，并让 ANSI 标点的普通字符与 Shift 字符落到同一物理键；新增表驱动回归覆盖 12 个功能键与 22 个标点 KeyID。
 
 ### [BUG-13] Server 端的 5x3 屏幕网格配置未与鼠标边缘切屏逻辑完全联动
 - **文件与行号**: `Sources/InputLeapCore/ServerSession.swift` / `Sources/InputLeapApp/ServerConfigDialogView.swift`

@@ -235,3 +235,5 @@
 - BUG-09 的 server 畸形长度回归在修复前稳定超时失败；修复后 Client/Server 都把任意协议解析错误作为连接级致命错误。两项定向测试及全量 Swift Testing 28/28 通过，待独立提交。
 - BUG-09 已提交为 `8f1721c`。
 - BUG-10 的 modifier 状态测试在实现前按预期编译失败；修复后 injector 持久化消息中的 modifier mask，并附加到鼠标移动、按下、释放与滚轮事件。定向测试及全量 Swift Testing 29/29 通过，待独立提交。
+- BUG-10 已提交为 `2b9296b`。
+- BUG-11 的 34 项表驱动映射断言在修复前全部返回 nil；补齐 F1-F12 与 ANSI 标点/Shift 字符后定向测试及全量 Swift Testing 30/30 通过，待独立提交。

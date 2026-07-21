@@ -42,6 +42,17 @@ public struct MacOSKeyMap {
         case 0x0037: return 0x1A // 7
         case 0x0038: return 0x1C // 8
         case 0x0039: return 0x19 // 9
+        case 0x003D, 0x002B: return 0x18 // = +
+        case 0x002D, 0x005F: return 0x1B // - _
+        case 0x005D, 0x007D: return 0x1E // ] }
+        case 0x005B, 0x007B: return 0x21 // [ {
+        case 0x0027, 0x0022: return 0x27 // ' "
+        case 0x003B, 0x003A: return 0x29 // ; :
+        case 0x005C, 0x007C: return 0x2A // \ |
+        case 0x002C, 0x003C: return 0x2B // , <
+        case 0x002F, 0x003F: return 0x2C // / ?
+        case 0x002E, 0x003E: return 0x2F // . >
+        case 0x0060, 0x007E: return 0x32 // ` ~
         case 0xEF0D: return 0x24 // Return
         case 0xEF1B: return 0x35 // Escape
         case 0xEF08: return 0x33 // Backspace
@@ -51,6 +62,18 @@ public struct MacOSKeyMap {
         case 0xEF52: return 0x7E // Up Arrow
         case 0xEF53: return 0x7C // Right Arrow
         case 0xEF54: return 0x7D // Down Arrow
+        case 0xEFBE: return 0x7A // F1
+        case 0xEFBF: return 0x78 // F2
+        case 0xEFC0: return 0x63 // F3
+        case 0xEFC1: return 0x76 // F4
+        case 0xEFC2: return 0x60 // F5
+        case 0xEFC3: return 0x61 // F6
+        case 0xEFC4: return 0x62 // F7
+        case 0xEFC5: return 0x64 // F8
+        case 0xEFC6: return 0x65 // F9
+        case 0xEFC7: return 0x6D // F10
+        case 0xEFC8: return 0x67 // F11
+        case 0xEFC9: return 0x6F // F12
         case 0xEFE1: return 0x38 // Left Shift
         case 0xEFE2: return 0x3C // Right Shift
         case 0xEFE3: return 0x3B // Left Control
