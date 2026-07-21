@@ -10,7 +10,7 @@
 | BUG-02 | QUIC 无对端认证；当前尚未接入 App/CLI | 待修复 | - |
 | BUG-03 | 无 flatline timer，且断线后不重连 | 待修复 | - |
 | BUG-04 | 新连接覆盖旧连接并共享解析状态 | 待修复 | - |
-| BUG-05 | 现象修正：奇数字节会被静默截断而非返回 nil | 待修复 | - |
+| BUG-05 | 现象修正：奇数字节会被静默截断而非返回 nil | 已修复，12/12 tests | `fix: reject odd-length UTF-16 clipboard data` |
 | BUG-06 | GUI 未接入启动权限门禁；运行时撤权也无状态同步 | 待修复 | - |
 | BUG-07 | 数值地址读取无 DNS，本机约 1 ms，且与原版一次性同步读取一致 | 无需修复 | N/A |
 | BUG-08 | DSOP 已解码但 options 被丢弃 | 待修复 | - |

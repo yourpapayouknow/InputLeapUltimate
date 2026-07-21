@@ -115,8 +115,8 @@
 
 ### 阶段 10：缺陷逐项修复与可回滚提交
 
-- [ ] 固化审计与修复计划基线。
-- [ ] BUG-05：拒绝奇数字节 UTF-16 clipboard payload。
+- [x] 固化审计与修复计划基线。
+- [x] BUG-05：拒绝奇数字节 UTF-16 clipboard payload。
 - [ ] BUG-08：解析并应用 DSOP 选项。
 - [ ] BUG-03：实现 keep-alive 死亡窗口与客户端重连。
 - [ ] BUG-04：隔离服务端连接与 packet filter 状态。

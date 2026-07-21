@@ -18,6 +18,17 @@ struct PlatformTests {
         #expect(unmarshalled == testString)
     }
 
+    @Test func testPasteboardRejectsOddLengthUTF16() {
+        let payload = Data([
+            0, 0, 0, 1,
+            0, 0, 0, 2,
+            0, 0, 0, 3,
+            0, 65, 0,
+        ])
+
+        #expect(MacOSPasteboardManager().unmarshallTextPayload(payload) == nil)
+    }
+
     @Test func testNetworkInterfaceAddressesAreNumericAndUnique() {
         let addresses = MacOSNetworkInterfaces.ipAddresses()
         #expect(addresses == addresses.sorted())

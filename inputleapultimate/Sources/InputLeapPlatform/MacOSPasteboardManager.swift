@@ -85,6 +85,9 @@ public final class MacOSPasteboardManager {
             let subData = payload.subdata(in: offset..<offset + Int(byteCount))
             offset += Int(byteCount)
 
+            if fmt == 2 && !subData.count.isMultiple(of: 2) {
+                return nil
+            }
             if fmt == 3 || fmt == 2 {
                 if let str = String(data: subData, encoding: fmt == 3 ? .utf8 : .utf16BigEndian) {
                     return str
