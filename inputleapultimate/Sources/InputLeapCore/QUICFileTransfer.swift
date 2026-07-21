@@ -45,17 +45,10 @@ func configureQUICMutualTLS(
     sec_protocol_options_set_local_identity(options, protocolIdentity)
     sec_protocol_options_set_peer_authentication_required(options, true)
     sec_protocol_options_set_verify_block(options, { _, trust, completion in
-        let platformTrust = sec_trust_copy_ref(trust).takeRetainedValue()
-        guard
-            let chain = SecTrustCopyCertificateChain(platformTrust) as? [SecCertificate],
-            let leafCertificate = chain.first
-        else {
+        guard let actualFingerprint = peerCertificateSHA256(trust) else {
             completion(false)
             return
         }
-
-        let certificateData = SecCertificateCopyData(leafCertificate) as Data
-        let actualFingerprint = Data(SHA256.hash(data: certificateData))
         completion(constantTimeEqual(actualFingerprint, expectedFingerprint))
     }, queue)
 }

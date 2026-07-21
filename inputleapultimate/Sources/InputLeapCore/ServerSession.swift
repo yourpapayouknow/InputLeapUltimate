@@ -16,15 +16,19 @@ public final class ServerSession: @unchecked Sendable {
     private var listener: NWListener?
     private var connections: [UUID: ClientConnection] = [:]
     private let queue = DispatchQueue(label: "inputleap.server.queue")
+    private let tlsConfiguration: ControlTLSConfiguration?
 
     public private(set) var state: SessionState = .disconnected
+    public var usesTLS: Bool { tlsConfiguration != nil }
     public var onStateChanged: ((SessionState) -> Void)?
 
-    public init() {}
+    public init(tlsConfiguration: ControlTLSConfiguration? = nil) {
+        self.tlsConfiguration = tlsConfiguration
+    }
 
     public func start(port: UInt16 = 24800) throws {
         let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24800
-        let listener = try NWListener(using: .tcp, on: endpointPort)
+        let listener = try NWListener(using: makeControlParameters(tlsConfiguration), on: endpointPort)
         self.listener = listener
 
         listener.newConnectionHandler = { [weak self] conn in

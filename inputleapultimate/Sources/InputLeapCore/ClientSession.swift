@@ -78,6 +78,7 @@ public final class ClientSession: @unchecked Sendable {
     private let reconnectDelay: TimeInterval
     private let accessibilityCheckInterval: TimeInterval
     private let accessibilityTrusted: @Sendable () -> Bool
+    private let tlsConfiguration: ControlTLSConfiguration?
     private var endpoint: (host: String, port: UInt16)?
     private var reconnectWorkItem: DispatchWorkItem?
     private var keepAliveTimeout: TimeInterval?
@@ -89,18 +90,21 @@ public final class ClientSession: @unchecked Sendable {
 
     public private(set) var state: SessionState = .disconnected
     public private(set) var options = ClientOptions()
+    public var usesTLS: Bool { tlsConfiguration != nil }
     public var onStateChanged: ((SessionState) -> Void)?
 
     public init(
         clientName: String = "mac",
         reconnectDelay: TimeInterval = 1.0,
         accessibilityCheckInterval: TimeInterval = 1.0,
-        accessibilityTrusted: @escaping @Sendable () -> Bool = PlatformUtils.checkAccessibilityPermissions
+        accessibilityTrusted: @escaping @Sendable () -> Bool = PlatformUtils.checkAccessibilityPermissions,
+        tlsConfiguration: ControlTLSConfiguration? = nil
     ) {
         self.clientName = clientName
         self.reconnectDelay = reconnectDelay
         self.accessibilityCheckInterval = accessibilityCheckInterval
         self.accessibilityTrusted = accessibilityTrusted
+        self.tlsConfiguration = tlsConfiguration
     }
 
     public func connect(host: String, port: UInt16 = 24800) {
@@ -119,7 +123,14 @@ public final class ClientSession: @unchecked Sendable {
 
         let endpointHost = NWEndpoint.Host(endpoint.host)
         let endpointPort = NWEndpoint.Port(rawValue: endpoint.port) ?? 24800
-        let conn = NWConnection(host: endpointHost, port: endpointPort, using: .tcp)
+        let parameters: NWParameters
+        do {
+            parameters = try makeControlParameters(tlsConfiguration)
+        } catch {
+            updateState(.failed(error.localizedDescription))
+            return
+        }
+        let conn = NWConnection(host: endpointHost, port: endpointPort, using: parameters)
         self.connection = conn
 
         updateState(.connecting)

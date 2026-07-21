@@ -126,4 +126,65 @@ struct CoreTests {
         client.disconnect()
         server.stop()
     }
+
+    @Test func testInputLeapFingerprintDatabaseParsing() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let hex = String(repeating: "ab", count: 32)
+        try "v2:sha1:0011\nv2:sha256:\(hex)\ninvalid\n".write(
+            to: url,
+            atomically: true,
+            encoding: .utf8
+        )
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let fingerprints = try readInputLeapSHA256Fingerprints(at: url)
+        #expect(fingerprints == [Data(repeating: 0xab, count: 32)])
+        #expect(formatInputLeapFingerprint(fingerprints[0]).hasPrefix("AB:AB:AB"))
+    }
+
+    @Test func testControlTLSLoopbackWithOriginalIdentity() async throws {
+        let pemURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
+        guard FileManager.default.fileExists(atPath: pemURL.path) else { return }
+
+        let identity = try ControlTLSIdentity(pemURL: pemURL)
+        let serverTLS = try ControlTLSConfiguration(
+            identity: identity,
+            trustedPeerCertificateSHA256: [],
+            requiresPeerAuthentication: false
+        )
+        let clientTLS = try ControlTLSConfiguration(
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256],
+            requiresPeerAuthentication: true
+        )
+        let server = ServerSession(tlsConfiguration: serverTLS)
+        let client = ClientSession(
+            clientName: "tls-loopback",
+            accessibilityTrusted: { true },
+            tlsConfiguration: clientTLS
+        )
+        var serverReady = false
+        var clientReady = false
+        server.onStateChanged = { if case .ready = $0 { serverReady = true } }
+        client.onStateChanged = { if case .ready = $0 { clientReady = true } }
+
+        let port: UInt16 = 24902
+        try server.start(port: port)
+        defer {
+            client.disconnect()
+            server.stop()
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        client.connect(host: "127.0.0.1", port: port)
+
+        for _ in 0..<30 where !serverReady || !clientReady {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        #expect(server.usesTLS)
+        #expect(client.usesTLS)
+        #expect(serverReady)
+        #expect(clientReady)
+    }
 }

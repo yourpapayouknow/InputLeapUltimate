@@ -232,7 +232,8 @@
 - 清单遗漏的 QUIC 边界：sender 同样用 `Data(contentsOf:)` 全量载入文件；消息长度未设上限；receiver 不约束 manifest size/chunk offset，异常断线时临时文件也不会清理。当前 QUIC sender/receiver 尚未被 App/CLI 实例化，因此这些是启用前发布阻断，不是当前可达崩溃路径。
 - Apple Network.framework 的 QUIC 安全模式只支持 TLS-PKI，不支持 TLS-PSK；PSK 仅适用于 TLS over TCP/UDP 等路径。因此 BUG-02 不能只把配对 PIN 填进 `sec_protocol_options_add_pre_shared_key`，必须使用数字身份和证书校验（来源：[Apple Developer Forums](https://developer.apple.com/forums/tags/multipeerconnectivity)）。
 - BUG-02 已按不可绕过的双向认证边界修复：sender/receiver API 均要求本机 `SecIdentity` 和 32-byte 对端证书 SHA-256 指纹，双方都启用 peer authentication，并只接受叶证书指纹常量时间匹配的连接。QUIC 尚无 App/CLI 调用方，因此不存在需迁移的旧无认证调用路径。
-- EXTRA-02 的根因是 UI 把可持久化的 `enableTLS` 偏好误当作实时连接事实，而两种 session 均固定构造 `.tcp`。本轮不伪造证书能力：TLS 开启时启动会 fail closed；锁图标只读取实际控制通道安全状态。未开启 TLS 时仍允许用户显式选择原有明文兼容路径。
+- EXTRA-02 的根因是 UI 把可持久化的 `enableTLS` 偏好误当作实时连接事实，而两种 session 均固定构造 `.tcp`。实际修复复用原版 `InputLeap.pem` 和 `FingerprintDatabase` 的 `v2:sha256:<hex>` 文件，通过 Network.framework 建立 TLS-over-TCP；客户端始终固定 server 指纹，服务端仅在 “Require client certificate” 开启时固定 client 指纹。身份存放在进程级临时钥匙串，避免把原版私钥写进默认钥匙串。
+- 原版当前运行命令包含 `--disable-crypto --disable-client-cert-checking`，因此未重启或改动正在使用的原版网络状态；真实互操作本轮只做 Swift TLS loopback，原版 TLS 进程级互操作留给用户主动开启原版 SSL 后验证。
 
 ## 待补证据
 

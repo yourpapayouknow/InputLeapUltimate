@@ -216,3 +216,6 @@
 - EXTRA-02 先新增回归复现：原实现会在 TLS 设置开启时继续启动明文 listener，测试按预期失败。修复后该配置会明确阻止启动，锁图标改为读取实际安全状态而非设置偏好；AppModel 定向 5/5 与全量 21/21 tests 通过，待提交。
 - EXTRA-02 已提交为 `807e33a`。
 - 最终门禁通过：Release 构建无警告完成；全量 Swift Testing 21/21 通过；CodeGraph 已同步至 30 files / 399 nodes / 695 edges；源码提交后的工作树清洁，十个本轮提交顺序已复核。
+- 最终复核未把 fail-closed 误报修复当作 TLS parity 完成：继续沿用原版 `InputLeap.pem`、`Local.txt`、`TrustedServers.txt` 与 `TrustedClients.txt` 实现真实控制通道 TLS。
+- 控制 TLS 已在 ClientSession/ServerSession 使用 Network.framework TLS-over-TCP；原版 PEM 通过独立临时钥匙串形成 `SecIdentity`，SHA-256 指纹固定沿用原版数据库格式。证书/信任缺失继续 fail closed，锁图标只随实际 TLS transport 状态变化。
+- 新增原版指纹文件解析、TLS Client/Server 回环握手和 AppModel 加密状态测试；Core 7/7、AppModel 6/6、全量 24/24 tests 通过，Release 构建零警告，待独立提交。

@@ -15,7 +15,7 @@
 | BUG-07 | 数值地址读取无 DNS，本机约 1 ms，且与原版一次性同步读取一致 | 无需修复 | N/A |
 | BUG-08 | DSOP 已解码但 options 被丢弃 | 已修复，13/13 tests | `fix: apply client DSOP options` |
 | EXTRA-01 | QUIC 消息长度、chunk offset、manifest size 和异常清理缺少约束 | 已修复，19/19 tests | `fix: enforce QUIC transfer bounds` |
-| EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 已修复（fail closed），21/21 tests | `fix: fail closed when control TLS is unavailable` |
+| EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 已修复，24/24 tests | `fix: enable pinned TLS on the control channel` |
 
 ---
 
@@ -84,4 +84,4 @@
 
 ### [EXTRA-02] 控制通道 TLS 状态误报
 - **现象**: Client/Server 实际固定使用明文 TCP，但主窗口曾仅依据 “Enable SSL” 设置显示锁图标。
-- **修复记录**: 在证书传输尚未接入原生控制通道时，开启 SSL 会明确阻止启动；锁图标改为只读取实际传输安全状态，运行中修改设置也不会把既有明文连接标成加密。明文运行仍要求用户显式关闭 SSL。
+- **修复记录**: Client/Server 已接入 Network.framework TLS，直接加载原版 `SSL/InputLeap.pem`，客户端固定校验 `TrustedServers.txt`，服务端按 “Require client certificate” 校验 `TrustedClients.txt`。身份只导入进临时钥匙串，不污染用户默认钥匙串；证书或信任材料缺失时 fail closed。锁图标仅在 TLS transport 实际 ready 后显示。

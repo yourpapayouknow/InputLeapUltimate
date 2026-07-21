@@ -111,32 +111,43 @@ final class AppModel: ObservableObject {
     @Published var alertMessage: String?
 
     let discoveredServers: [String] = []
-    let sslFingerprint = ""
-    let controlChannelEncrypted = false
+    @Published private(set) var sslFingerprint: String
+    @Published private(set) var controlChannelEncrypted = false
     let ipAddresses: String
 
     private let defaults: UserDefaults
     private let accessibilityTrusted: () -> Bool
-    private let serverEngine = ServerSession()
+    private let sslDirectory: URL
+    private var serverEngine: ServerSession
     private var clientEngine: ClientSession
     private var activeRole: AppRole?
+    private var activeControlChannelUsesTLS = false
 
     init(
         defaults: UserDefaults = .standard,
-        accessibilityTrusted: @escaping () -> Bool = PlatformUtils.requestAccessibilityPermissions
+        accessibilityTrusted: @escaping () -> Bool = PlatformUtils.requestAccessibilityPermissions,
+        sslDirectory: URL = AppModel.defaultInputLeapSSLDirectory
     ) {
         self.defaults = defaults
         self.accessibilityTrusted = accessibilityTrusted
+        self.sslDirectory = sslDirectory
 
         let decoder = JSONDecoder()
         let savedSettings = defaults.data(forKey: "appSettings").flatMap { try? decoder.decode(AppSettings.self, from: $0) }
         let settings = savedSettings ?? AppSettings()
         self.settings = settings
+        let localFingerprintURL = sslDirectory
+            .appendingPathComponent("Fingerprints/Local.txt")
+        let localFingerprint = try? readInputLeapSHA256Fingerprints(at: localFingerprintURL).first
+        self.sslFingerprint = settings.enableTLS
+            ? localFingerprint.map(formatInputLeapFingerprint) ?? ""
+            : ""
         self.role = AppRole(rawValue: defaults.string(forKey: "role") ?? "") ?? .client
         self.serverConfigType = ServerConfigType(rawValue: defaults.string(forKey: "serverConfigType") ?? "") ?? .internalConfig
         self.configFile = defaults.string(forKey: "configFile") ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("input-leap.conf").path
         self.serverIP = defaults.string(forKey: "serverIP") ?? ""
         self.autoConfig = defaults.bool(forKey: "autoConfig")
+        self.serverEngine = ServerSession()
         self.clientEngine = ClientSession(clientName: settings.screenName)
         let addresses = MacOSNetworkInterfaces.ipAddresses()
         self.ipAddresses = addresses.isEmpty ? "Unknown" : addresses.joined(separator: ", ")
@@ -144,9 +155,7 @@ final class AppModel: ObservableObject {
         let savedServerConfig = defaults.data(forKey: "serverConfiguration").flatMap { try? decoder.decode(ServerConfiguration.self, from: $0) }
         self.serverConfiguration = savedServerConfig ?? .initial(screenName: settings.screenName)
 
-        serverEngine.onStateChanged = { [weak self] state in
-            Task { @MainActor in self?.handleSessionState(state, source: .server) }
-        }
+        configureServerEngineCallback()
         configureClientEngineCallback()
     }
 
@@ -162,6 +171,13 @@ final class AppModel: ObservableObject {
 
     func applySettings(_ newSettings: AppSettings) {
         settings = newSettings
+        if newSettings.enableTLS {
+            let url = sslDirectory.appendingPathComponent("Fingerprints/Local.txt")
+            sslFingerprint = (try? readInputLeapSHA256Fingerprints(at: url).first)
+                .map(formatInputLeapFingerprint) ?? ""
+        } else {
+            sslFingerprint = ""
+        }
         if let data = try? JSONEncoder().encode(newSettings) {
             defaults.set(data, forKey: "appSettings")
         }
@@ -212,23 +228,36 @@ final class AppModel: ObservableObject {
             alertMessage = "Allow InputLeap in System Settings → Privacy & Security → Accessibility."
             return
         }
-        guard !settings.enableTLS else {
+        let tlsConfiguration: ControlTLSConfiguration?
+        do {
+            tlsConfiguration = settings.enableTLS ? try makeControlTLSConfiguration(for: role) : nil
+        } catch {
             statusText = "InputLeap is not running."
-            alertMessage = "TLS is enabled, but the native control channel has no certificate transport configured. Disable Enable SSL to start an unencrypted connection."
+            alertMessage = error.localizedDescription
+            appendLog("ERROR", error.localizedDescription)
             return
         }
         persistMainSettings()
         activeRole = role
+        activeControlChannelUsesTLS = tlsConfiguration != nil
+        controlChannelEncrypted = false
         runState = .starting
         statusText = "InputLeap is starting."
 
         switch role {
         case .server:
             do {
+                serverEngine = ServerSession(tlsConfiguration: tlsConfiguration)
+                configureServerEngineCallback()
                 try serverEngine.start(port: UInt16(clamping: settings.port))
+                if let tlsConfiguration {
+                    sslFingerprint = formatInputLeapFingerprint(tlsConfiguration.localCertificateSHA256)
+                }
                 appendLog("INFO", "InputLeap server is starting on port \(settings.port).")
             } catch {
                 activeRole = nil
+                activeControlChannelUsesTLS = false
+                controlChannelEncrypted = false
                 runState = .stopped
                 statusText = "InputLeap is not running."
                 alertMessage = error.localizedDescription
@@ -236,7 +265,10 @@ final class AppModel: ObservableObject {
             }
         case .client:
             let host = serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
-            clientEngine = ClientSession(clientName: settings.screenName)
+            clientEngine = ClientSession(
+                clientName: settings.screenName,
+                tlsConfiguration: tlsConfiguration
+            )
             configureClientEngineCallback()
             clientEngine.connect(host: host, port: UInt16(clamping: settings.port))
             appendLog("INFO", "Connecting to \(host):\(settings.port).")
@@ -250,6 +282,8 @@ final class AppModel: ObservableObject {
         case .client: clientEngine.disconnect()
         }
         self.activeRole = nil
+        activeControlChannelUsesTLS = false
+        controlChannelEncrypted = false
         runState = .stopped
         statusText = "InputLeap is not running."
         appendLog("INFO", "InputLeap stopped.")
@@ -287,9 +321,12 @@ final class AppModel: ObservableObject {
         switch state {
         case .disconnected:
             activeRole = nil
+            activeControlChannelUsesTLS = false
+            controlChannelEncrypted = false
             runState = .stopped
             statusText = "InputLeap is not running."
         case .connecting, .handshaking:
+            controlChannelEncrypted = activeControlChannelUsesTLS
             if source == .server {
                 runState = .running
                 statusText = "InputLeap is running."
@@ -298,10 +335,13 @@ final class AppModel: ObservableObject {
                 statusText = "InputLeap is starting."
             }
         case .ready:
+            controlChannelEncrypted = activeControlChannelUsesTLS
             runState = .running
             statusText = "InputLeap is running."
         case .failed(let message):
             activeRole = nil
+            activeControlChannelUsesTLS = false
+            controlChannelEncrypted = false
             runState = .stopped
             statusText = "InputLeap is not running."
             alertMessage = message
@@ -313,6 +353,37 @@ final class AppModel: ObservableObject {
         clientEngine.onStateChanged = { [weak self] state in
             Task { @MainActor in self?.handleSessionState(state, source: .client) }
         }
+    }
+
+    private func configureServerEngineCallback() {
+        serverEngine.onStateChanged = { [weak self] state in
+            Task { @MainActor in self?.handleSessionState(state, source: .server) }
+        }
+    }
+
+    private func makeControlTLSConfiguration(for role: AppRole) throws -> ControlTLSConfiguration {
+        let identity = try ControlTLSIdentity(
+            pemURL: sslDirectory.appendingPathComponent("InputLeap.pem")
+        )
+        let requiresPeerAuthentication = role == .client || settings.requireClientCertificate
+        let trustedFingerprints: [Data]
+        if requiresPeerAuthentication {
+            let fileName = role == .client ? "TrustedServers.txt" : "TrustedClients.txt"
+            let url = sslDirectory.appendingPathComponent("Fingerprints/\(fileName)")
+            trustedFingerprints = (try? readInputLeapSHA256Fingerprints(at: url)) ?? []
+        } else {
+            trustedFingerprints = []
+        }
+        return try ControlTLSConfiguration(
+            identity: identity,
+            trustedPeerCertificateSHA256: trustedFingerprints,
+            requiresPeerAuthentication: requiresPeerAuthentication
+        )
+    }
+
+    private static var defaultInputLeapSSLDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL")
     }
 
     private func configurationText() -> String {

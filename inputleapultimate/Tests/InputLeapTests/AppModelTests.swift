@@ -56,8 +56,14 @@ struct AppModelTests {
         let suite = "InputLeapAppTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
+        let missingSSLDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
 
-        let model = AppModel(defaults: defaults, accessibilityTrusted: { true })
+        let model = AppModel(
+            defaults: defaults,
+            accessibilityTrusted: { true },
+            sslDirectory: missingSSLDirectory
+        )
         model.role = .server
         model.settings.enableTLS = true
         model.settings.port = 0
@@ -66,8 +72,39 @@ struct AppModelTests {
         model.start()
 
         #expect(model.runState == .stopped)
-        #expect(model.alertMessage?.contains("TLS") == true)
+        #expect(model.alertMessage?.contains("certificate") == true)
         #expect(!model.controlChannelEncrypted)
+    }
+
+    @Test @MainActor func testAvailableTLSReportsEncryptedTransport() async throws {
+        let sslDirectory = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL")
+        guard FileManager.default.fileExists(
+            atPath: sslDirectory.appendingPathComponent("InputLeap.pem").path
+        ) else { return }
+
+        let suite = "InputLeapAppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = AppModel(
+            defaults: defaults,
+            accessibilityTrusted: { true },
+            sslDirectory: sslDirectory
+        )
+        model.role = .server
+        model.settings.enableTLS = true
+        model.settings.requireClientCertificate = false
+        model.settings.port = 24_903
+        defer { if model.isActive { model.stop() } }
+
+        model.start()
+        for _ in 0..<20 where model.runState != .running {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        #expect(model.runState == .running)
+        #expect(model.controlChannelEncrypted)
+        #expect(!model.sslFingerprint.isEmpty)
     }
 
     @Test func testMovingScreenOntoOccupiedCellSwapsScreens() {

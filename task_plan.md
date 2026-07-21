@@ -124,7 +124,7 @@
 - [x] BUG-01：文件发送与校验全程流式处理。
 - [x] QUIC 边界：限制消息/offset/大小并保证临时文件清理。
 - [x] BUG-02：为 QUIC 数据面加入不可绕过的对端认证。
-- [x] 控制通道 TLS：在证书传输不可用时 fail closed，并让锁图标只反映实际安全状态。
+- [x] 控制通道 TLS：复用原版 PEM/指纹信任数据启用真实 TLS，并让锁图标只反映实际安全状态。
 - [x] 全量构建测试、CodeGraph 同步及提交清单复核。
 - **验证：** 每个勾选项对应一个独立 Git 提交；提交前相关回归与全量 Swift tests 通过；最终工作树仅保留明确属于用户的改动。
 - **状态：** 已完成
@@ -175,6 +175,8 @@
 | Swift 6 拒绝直接读取 `kAXTrustedCheckOptionPrompt` | 1 | 该旧 C 全局缺少并发标注；改为 `@preconcurrency import ApplicationServices` 后重新构建，不使用不安全并发逃逸。 |
 | QUIC TLS-PSK 回环连接未进入 ready | 1 | 停止悬挂测试；确认该平台的 QUIC 只支持 TLS-PKI，删除未提交的 PSK 尝试并改用双向证书身份与指纹固定。 |
 | QUIC mTLS 首轮编译暴露 Security 桥接与测试 throws 标注错误 | 1 | 对 `sec_trust_copy_ref` 使用 retained bridge，并给抛错测试补齐 `throws`；定向与全量测试随后通过。 |
+| 控制 TLS 身份首轮尝试无法从默认钥匙串合成 `SecIdentity` | 1 | 未保留测试导入项；改为独立临时钥匙串加载原版 PEM，连接生命周期内持有，退出时删除。 |
+| 控制 TLS 首轮编译拒绝共享 raw pointer 并提示 CF cast | 1 | 将 Security 符号解析封装为 Sendable C 函数指针静态值，并使用类型检查后的 `unsafeDowncast`；Release 零警告。 |
 
 ## 备注
 
