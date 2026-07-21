@@ -15,7 +15,7 @@
 | BUG-07 | 数值地址读取无 DNS，本机约 1 ms，且与原版一次性同步读取一致 | 无需修复 | N/A |
 | BUG-08 | DSOP 已解码但 options 被丢弃 | 已修复，13/13 tests | `fix: apply client DSOP options` |
 | EXTRA-01 | QUIC 消息长度、chunk offset、manifest size 和异常清理缺少约束 | 已修复，19/19 tests | `fix: enforce QUIC transfer bounds` |
-| EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 待修复 | - |
+| EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 已修复（fail closed），21/21 tests | `fix: fail closed when control TLS is unavailable` |
 
 ---
 
@@ -77,3 +77,11 @@
 - **现象**: 握手收到的 `setOptions` (`DSOP`) 消息成功切换状态为 `.ready`，但未解析保存其中的自定义键值配置（如 `halfDuplex`、`mouseScrollDelta`）。
 - **风险**: 若服务端设置了特定的握手参数选项，客户端无法应用相应的控制策略。
 - **建议修复方向**: 建立 `ConnectionOptions` 结构体解析保存 `options` 数组并提供给输入注入器与切屏逻辑。
+
+---
+
+## 补充发现
+
+### [EXTRA-02] 控制通道 TLS 状态误报
+- **现象**: Client/Server 实际固定使用明文 TCP，但主窗口曾仅依据 “Enable SSL” 设置显示锁图标。
+- **修复记录**: 在证书传输尚未接入原生控制通道时，开启 SSL 会明确阻止启动；锁图标改为只读取实际传输安全状态，运行中修改设置也不会把既有明文连接标成加密。明文运行仍要求用户显式关闭 SSL。

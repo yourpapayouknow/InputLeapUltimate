@@ -208,7 +208,7 @@ struct MainWindowView: View {
 
     private var bottomBar: some View {
         HStack {
-            if model.runState == .running && model.settings.enableTLS {
+            if model.runState == .running && model.controlChannelEncrypted {
                 Image(systemName: "lock.fill")
                     .accessibilityLabel("Secure connection")
             }

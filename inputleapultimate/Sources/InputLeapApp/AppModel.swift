@@ -112,6 +112,7 @@ final class AppModel: ObservableObject {
 
     let discoveredServers: [String] = []
     let sslFingerprint = ""
+    let controlChannelEncrypted = false
     let ipAddresses: String
 
     private let defaults: UserDefaults
@@ -209,6 +210,11 @@ final class AppModel: ObservableObject {
         guard accessibilityTrusted() else {
             statusText = "InputLeap is not running."
             alertMessage = "Allow InputLeap in System Settings → Privacy & Security → Accessibility."
+            return
+        }
+        guard !settings.enableTLS else {
+            statusText = "InputLeap is not running."
+            alertMessage = "TLS is enabled, but the native control channel has no certificate transport configured. Disable Enable SSL to start an unencrypted connection."
             return
         }
         persistMainSettings()

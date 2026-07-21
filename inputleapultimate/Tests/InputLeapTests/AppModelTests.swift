@@ -52,6 +52,24 @@ struct AppModelTests {
         #expect(model.alertMessage?.contains("Accessibility") == true)
     }
 
+    @Test @MainActor func testUnavailableTLSFailsClosed() {
+        let suite = "InputLeapAppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let model = AppModel(defaults: defaults, accessibilityTrusted: { true })
+        model.role = .server
+        model.settings.enableTLS = true
+        model.settings.port = 0
+        defer { if model.isActive { model.stop() } }
+
+        model.start()
+
+        #expect(model.runState == .stopped)
+        #expect(model.alertMessage?.contains("TLS") == true)
+        #expect(!model.controlChannelEncrypted)
+    }
+
     @Test func testMovingScreenOntoOccupiedCellSwapsScreens() {
         var configuration = ServerConfiguration.initial(screenName: "server")
         configuration.gridScreens[1][3] = "client"
