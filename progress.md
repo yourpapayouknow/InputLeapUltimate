@@ -209,3 +209,6 @@
 - BUG-01 已用共用 FileHandle/CryptoKit 增量 SHA-256 覆盖收发两端，sender 也改为 64 KiB 分块磁盘读取；多次增量更新回归及全量 18/18 tests 通过，待提交。
 - BUG-01 已提交为 `9c3faeb`。
 - EXTRA-01 已限制 QUIC JSON frame 为 1 MiB、chunk 为 64 KiB、默认单文件为 10 GiB；严格验证连续 offset、累计大小、manifest/hash 一致性，并用 defer 清理所有未提交临时文件；全量 19/19 tests 通过，待提交。
+- EXTRA-01 已提交为 `8708d62`。
+- BUG-02 首次尝试 TLS-PSK 时回环连接未进入 ready；核对平台能力后确认 Network.framework QUIC 只支持 TLS-PKI，已撤销该未提交方案，未把无效实现写入历史。
+- BUG-02 已改为强制双向 PKI：sender/receiver 都必须提供本机证书身份及固定的对端叶证书 SHA-256 指纹，且不存在关闭 peer authentication 或无条件信任路径；定向 6/6 QUIC tests 与全量 20/20 tests 通过，待提交。

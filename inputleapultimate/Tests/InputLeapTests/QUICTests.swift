@@ -56,4 +56,13 @@ struct QUICTests {
         #expect(nextQUICReceivedSize(offset: 0, dataCount: quicChunkSize + 1, receivedSize: 0, fileSize: .max) == nil)
         #expect(nextQUICReceivedSize(offset: 0, dataCount: 65, receivedSize: 0, fileSize: 64) == nil)
     }
+
+    @Test func testQUICRequiresCertificateFingerprint() throws {
+        #expect(throws: QUICTransferError.self) {
+            try validatedQUICCertificateFingerprint(Data(repeating: 0, count: 31))
+        }
+        #expect(try validatedQUICCertificateFingerprint(Data(repeating: 0, count: 32)).count == 32)
+        #expect(constantTimeEqual(Data([1, 2, 3]), Data([1, 2, 3])))
+        #expect(!constantTimeEqual(Data([1, 2, 3]), Data([1, 2, 4])))
+    }
 }

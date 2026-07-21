@@ -123,7 +123,7 @@
 - [x] BUG-06：把 Accessibility 权限门禁接入 App 状态。
 - [x] BUG-01：文件发送与校验全程流式处理。
 - [x] QUIC 边界：限制消息/offset/大小并保证临时文件清理。
-- [ ] BUG-02：为 QUIC 数据面加入不可绕过的对端认证。
+- [x] BUG-02：为 QUIC 数据面加入不可绕过的对端认证。
 - [ ] 控制通道 TLS：消除设置/锁图标与实际传输不一致。
 - [ ] 全量构建测试、CodeGraph 同步及提交清单复核。
 - **验证：** 每个勾选项对应一个独立 Git 提交；提交前相关回归与全量 Swift tests 通过；最终工作树仅保留明确属于用户的改动。
@@ -173,6 +173,8 @@
 | `jq` 对 package describe 依赖结构假设错误 | 1 | 当前 schema 的 `target_dependencies` 含字符串而非统一对象；该辅助检查非必要，改用 Swift build/test 与 manifest diff 作为证据。 |
 | planning `check-complete.sh` 报 0/0 phases | 1 | 现有计划使用中文阶段标题，不符合脚本的英文模板解析格式；阶段 9 的勾选与状态已人工核对，不重复运行。 |
 | Swift 6 拒绝直接读取 `kAXTrustedCheckOptionPrompt` | 1 | 该旧 C 全局缺少并发标注；改为 `@preconcurrency import ApplicationServices` 后重新构建，不使用不安全并发逃逸。 |
+| QUIC TLS-PSK 回环连接未进入 ready | 1 | 停止悬挂测试；确认该平台的 QUIC 只支持 TLS-PKI，删除未提交的 PSK 尝试并改用双向证书身份与指纹固定。 |
+| QUIC mTLS 首轮编译暴露 Security 桥接与测试 throws 标注错误 | 1 | 对 `sec_trust_copy_ref` 使用 retained bridge，并给抛错测试补齐 `throws`；定向与全量测试随后通过。 |
 
 ## 备注
 

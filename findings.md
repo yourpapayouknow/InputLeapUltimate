@@ -230,6 +230,8 @@
 - 现有 11 项 Swift tests 全通过，但没有覆盖大文件流式哈希、QUIC 身份、flatline、第二客户端、奇数 UTF-16、GUI 权限门禁或非空 DSOP。
 - 清单遗漏的高风险项：主控制通道的 Client/Server 固定使用明文 `.tcp`，AppModel 未把 `enableTLS` 传入 session，但 UI 会仅依据该设置显示锁图标，形成安全状态误报。
 - 清单遗漏的 QUIC 边界：sender 同样用 `Data(contentsOf:)` 全量载入文件；消息长度未设上限；receiver 不约束 manifest size/chunk offset，异常断线时临时文件也不会清理。当前 QUIC sender/receiver 尚未被 App/CLI 实例化，因此这些是启用前发布阻断，不是当前可达崩溃路径。
+- Apple Network.framework 的 QUIC 安全模式只支持 TLS-PKI，不支持 TLS-PSK；PSK 仅适用于 TLS over TCP/UDP 等路径。因此 BUG-02 不能只把配对 PIN 填进 `sec_protocol_options_add_pre_shared_key`，必须使用数字身份和证书校验（来源：[Apple Developer Forums](https://developer.apple.com/forums/tags/multipeerconnectivity)）。
+- BUG-02 已按不可绕过的双向认证边界修复：sender/receiver API 均要求本机 `SecIdentity` 和 32-byte 对端证书 SHA-256 指纹，双方都启用 peer authentication，并只接受叶证书指纹常量时间匹配的连接。QUIC 尚无 App/CLI 调用方，因此不存在需迁移的旧无认证调用路径。
 
 ## 待补证据
 

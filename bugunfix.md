@@ -7,7 +7,7 @@
 | 项目 | 核验结论 | 状态 | 提交 |
 |---|---|---|---|
 | BUG-01 | 收发两端都存在整文件内存加载 | 已修复，18/18 tests | `fix: stream QUIC file hashing and reads` |
-| BUG-02 | QUIC 无对端认证；当前尚未接入 App/CLI | 待修复 | - |
+| BUG-02 | QUIC 无对端认证；当前尚未接入 App/CLI | 已修复，20/20 tests | `fix: require pinned mutual TLS for QUIC` |
 | BUG-03 | 无 flatline timer，且断线后不重连 | 已修复，14/14 tests | `fix: restore client keep-alive recovery` |
 | BUG-04 | 新连接覆盖旧连接并共享解析状态 | 已修复，15/15 tests | `fix: isolate server client connections` |
 | BUG-05 | 现象修正：奇数字节会被静默截断而非返回 nil | 已修复，12/12 tests | `fix: reject odd-length UTF-16 clipboard data` |
@@ -32,6 +32,7 @@
 - **现象**: QUIC 连接配置中显式设置 `sec_protocol_options_set_peer_authentication_required(secOptions, false)` 且验证回调直接返回 `completion(true)`。
 - **风险**: 在公共 Wi-Fi 或受信任度低的局域网环境下，任意未经配对的节点均可向本机发送 QUIC 文件请求。
 - **建议修复方向**: 在生产环境中引入 PIN 码配对绑定或自签名 TLS 证书指纹比对机制。
+- **修复记录**: 收发端构造时均强制提供本机 `SecIdentity` 与对端证书 SHA-256 指纹；QUIC 启动时启用 peer authentication、设置本机身份，并以常量时间比较固定对端叶证书指纹。已删除关闭认证和无条件信任路径。
 
 ### [BUG-03] Client 端缺少静默断线超时定时器 (Keep-Alive Death Window)
 - **文件与行号**: `Sources/InputLeapCore/ClientSession.swift`

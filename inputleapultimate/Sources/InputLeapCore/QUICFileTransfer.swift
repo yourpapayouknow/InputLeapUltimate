@@ -8,10 +8,57 @@ enum QUICTransferError: Error {
     case invalidManifest
     case invalidChunk
     case checksumMismatch
+    case invalidCertificateFingerprint
+    case invalidIdentity
 }
 
 let quicMaximumMessageSize = 1024 * 1024
 let quicChunkSize = 64 * 1024
+
+func validatedQUICCertificateFingerprint(_ fingerprint: Data) throws -> Data {
+    guard fingerprint.count == SHA256.byteCount else {
+        throw QUICTransferError.invalidCertificateFingerprint
+    }
+    return fingerprint
+}
+
+func constantTimeEqual(_ lhs: Data, _ rhs: Data) -> Bool {
+    guard lhs.count == rhs.count else { return false }
+    var difference: UInt8 = 0
+    for (left, right) in zip(lhs, rhs) {
+        difference |= left ^ right
+    }
+    return difference == 0
+}
+
+func configureQUICMutualTLS(
+    _ options: sec_protocol_options_t,
+    identity: SecIdentity,
+    trustedPeerCertificateSHA256: Data,
+    queue: DispatchQueue
+) throws {
+    let expectedFingerprint = try validatedQUICCertificateFingerprint(trustedPeerCertificateSHA256)
+    guard let protocolIdentity = sec_identity_create(identity) else {
+        throw QUICTransferError.invalidIdentity
+    }
+
+    sec_protocol_options_set_local_identity(options, protocolIdentity)
+    sec_protocol_options_set_peer_authentication_required(options, true)
+    sec_protocol_options_set_verify_block(options, { _, trust, completion in
+        let platformTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+        guard
+            let chain = SecTrustCopyCertificateChain(platformTrust) as? [SecCertificate],
+            let leafCertificate = chain.first
+        else {
+            completion(false)
+            return
+        }
+
+        let certificateData = SecCertificateCopyData(leafCertificate) as Data
+        let actualFingerprint = Data(SHA256.hash(data: certificateData))
+        completion(constantTimeEqual(actualFingerprint, expectedFingerprint))
+    }, queue)
+}
 
 func validatedQUICMessageLength(_ data: Data, maximum: Int = quicMaximumMessageSize) throws -> Int {
     guard data.count == 4 else { throw QUICTransferError.invalidMessageLength }
@@ -69,16 +116,23 @@ public enum QUICFileMessage: Codable, Equatable, Sendable {
 public final class QUICFileTransferSender: @unchecked Sendable {
     private var connection: NWConnection?
     private let queue = DispatchQueue(label: "inputleap.quic.sender")
+    private let identity: SecIdentity
+    private let trustedPeerCertificateSHA256: Data
 
-    public init() {}
+    public init(identity: SecIdentity, trustedPeerCertificateSHA256: Data) throws {
+        self.identity = identity
+        self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprint(trustedPeerCertificateSHA256)
+    }
 
     public func sendFile(at fileURL: URL, host: String, port: UInt16 = 24801) async throws {
         let quicOptions = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
         let secOptions = quicOptions.securityProtocolOptions
-        sec_protocol_options_set_peer_authentication_required(secOptions, false)
-        sec_protocol_options_set_verify_block(secOptions, { _, _, completion in
-            completion(true)
-        }, queue)
+        try configureQUICMutualTLS(
+            secOptions,
+            identity: identity,
+            trustedPeerCertificateSHA256: trustedPeerCertificateSHA256,
+            queue: queue
+        )
 
         let params = NWParameters(quic: quicOptions)
         let endpointHost = NWEndpoint.Host(host)
@@ -207,22 +261,30 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     private let queue = DispatchQueue(label: "inputleap.quic.receiver")
     private let destinationDirectory: URL
     private let maximumFileSize: UInt64
+    private let identity: SecIdentity
+    private let trustedPeerCertificateSHA256: Data
 
     public init(
         destinationDirectory: URL = FileManager.default.temporaryDirectory,
-        maximumFileSize: UInt64 = 10 * 1024 * 1024 * 1024
-    ) {
+        maximumFileSize: UInt64 = 10 * 1024 * 1024 * 1024,
+        identity: SecIdentity,
+        trustedPeerCertificateSHA256: Data
+    ) throws {
         self.destinationDirectory = destinationDirectory
         self.maximumFileSize = maximumFileSize
+        self.identity = identity
+        self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprint(trustedPeerCertificateSHA256)
     }
 
     public func start(port: UInt16 = 24801) throws {
         let quicOptions = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
         let secOptions = quicOptions.securityProtocolOptions
-        sec_protocol_options_set_peer_authentication_required(secOptions, false)
-        sec_protocol_options_set_verify_block(secOptions, { _, _, completion in
-            completion(true)
-        }, queue)
+        try configureQUICMutualTLS(
+            secOptions,
+            identity: identity,
+            trustedPeerCertificateSHA256: trustedPeerCertificateSHA256,
+            queue: queue
+        )
 
         let params = NWParameters(quic: quicOptions)
         let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24801
