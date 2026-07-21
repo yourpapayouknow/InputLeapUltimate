@@ -16,7 +16,7 @@
 | BUG-08 | DSOP 已解码但 options 被丢弃 | 已修复，13/13 tests | `fix: apply client DSOP options` |
 | EXTRA-01 | QUIC 消息长度、chunk offset、manifest size 和异常清理缺少约束 | 已修复，19/19 tests | `fix: enforce QUIC transfer bounds` |
 | EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 已修复，26/26 tests | `fix: enable pinned TLS on the control channel` + `fix: restore TLS fingerprint trust prompt` |
-| BUG-09 | 成立；原版把非法帧视为连接级格式错误并立即断开 | 已确认，待修复 | N/A |
+| BUG-09 | 成立；原版把非法帧视为连接级格式错误并立即断开 | 已修复，28/28 tests | `fix: disconnect malformed packet streams` |
 | BUG-10 | 成立；原版把维护的 modifier state 附加到鼠标/滚轮事件 | 已确认，待修复 | N/A |
 | BUG-11 | 成立；当前缺少 F1-F12 与 ANSI 标点物理键映射 | 已确认，待修复 | N/A |
 | BUG-12 | 部分描述修正：断线会回调且临时文件已有 defer；默认 idle timeout 约 49.7 天且 task 退出未关连接 | 已确认，待修复 | N/A |
@@ -57,6 +57,7 @@
 - **风险**: 上层捕获异常后若连接未立即销毁，再次调用 `popNextPacket()` 会在同一位置重复读出非法长度并反复抛错，导致该 Filter 卡死在破坏帧处无法排空后续字节。
 - **建议修复方向**: 抛出 `invalidMessageLength` 时清空缓冲区 `reset()` 或丢弃非法帧的 length 4 字节。
 - **核验记录**: 原版在读取非法长度后发布 `STREAM_INPUT_FORMAT_ERROR`，Client proxy 将其直接映射为 disconnect。Swift Client/Server 当前只打印错误并继续读取；正确修复应关闭发生协议错误的连接，而不是清空若干字节后继续信任已失去帧边界的字节流。
+- **修复记录**: Client 遇到长度或消息解码错误时立即取消当前连接、清空 filter 并进入既有重连流程；Server 只移除发生错误的对应 client。新增两端畸形长度回环测试，确认连接不会停留在破坏帧上。
 
 ### [BUG-12] QUIC 接收端在发送端异常中断时缺乏超时与悬挂连接清理
 - **文件与行号**: `Sources/InputLeapCore/QUICFileTransfer.swift` (`processIncomingTransfer`)

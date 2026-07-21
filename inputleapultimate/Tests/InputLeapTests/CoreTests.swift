@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Network
 @testable import InputLeapCore
 @testable import InputLeapProtocol
 
@@ -97,6 +98,86 @@ struct CoreTests {
         first.disconnect()
         second.disconnect()
         server.stop()
+    }
+
+    @Test func testServerDisconnectsMalformedPacketStream() throws {
+        let server = ServerSession()
+        let connection = NWConnection(host: "127.0.0.1", port: 24_905, using: .tcp)
+        let queue = DispatchQueue(label: "malformed-packet.test")
+        let ready = DispatchSemaphore(value: 0)
+        let greeting = DispatchSemaphore(value: 0)
+        let disconnected = DispatchSemaphore(value: 0)
+
+        try server.start(port: 24_905)
+        defer {
+            connection.cancel()
+            server.stop()
+        }
+
+        connection.stateUpdateHandler = {
+            if case .ready = $0 { ready.signal() }
+        }
+        connection.start(queue: queue)
+        #expect(ready.wait(timeout: .now() + 1) == .success)
+
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 4_096) { _, _, _, _ in
+            greeting.signal()
+        }
+        #expect(greeting.wait(timeout: .now() + 1) == .success)
+
+        connection.send(content: Data([0xff, 0xff, 0xff, 0xff]), completion: .contentProcessed { _ in })
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, isComplete, error in
+            if isComplete || error != nil {
+                disconnected.signal()
+            }
+        }
+
+        #expect(disconnected.wait(timeout: .now() + 1) == .success)
+    }
+
+    @Test func testClientDisconnectsMalformedPacketStream() throws {
+        let listener = try NWListener(using: .tcp, on: 24_906)
+        let client = ClientSession(
+            clientName: "malformed-packet-client",
+            reconnectDelay: 10,
+            accessibilityTrusted: { true }
+        )
+        let queue = DispatchQueue(label: "malformed-packet-server.test")
+        let listenerReady = DispatchSemaphore(value: 0)
+        let disconnected = DispatchSemaphore(value: 0)
+        var reachedHandshake = false
+
+        listener.stateUpdateHandler = {
+            if case .ready = $0 { listenerReady.signal() }
+        }
+        listener.newConnectionHandler = { connection in
+            connection.stateUpdateHandler = { state in
+                if case .ready = state {
+                    connection.send(
+                        content: Data([0xff, 0xff, 0xff, 0xff]),
+                        completion: .contentProcessed { _ in }
+                    )
+                }
+            }
+            connection.start(queue: queue)
+        }
+        client.onStateChanged = { state in
+            if case .handshaking = state {
+                reachedHandshake = true
+            } else if case .connecting = state, reachedHandshake {
+                disconnected.signal()
+            }
+        }
+
+        listener.start(queue: queue)
+        defer {
+            client.disconnect()
+            listener.cancel()
+        }
+        #expect(listenerReady.wait(timeout: .now() + 1) == .success)
+        client.connect(host: "127.0.0.1", port: 24_906)
+
+        #expect(disconnected.wait(timeout: .now() + 1) == .success)
     }
 
     @Test func testClientStopsWhenAccessibilityIsRevoked() async throws {

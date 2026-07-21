@@ -105,7 +105,7 @@ public final class ServerSession: @unchecked Sendable {
 
             if let data = data, !data.isEmpty {
                 client.filter.append(data)
-                self.processPackets(client)
+                guard self.processPackets(client, id: id) else { return }
             }
 
             if isComplete || error != nil {
@@ -116,7 +116,7 @@ public final class ServerSession: @unchecked Sendable {
         }
     }
 
-    private func processPackets(_ client: ClientConnection) {
+    private func processPackets(_ client: ClientConnection, id: UUID) -> Bool {
         while true {
             do {
                 guard let payload = try client.filter.popNextPacket() else { break }
@@ -124,9 +124,11 @@ public final class ServerSession: @unchecked Sendable {
                 handleMessage(message, from: client)
             } catch {
                 print("Server parse error: \(error)")
-                break
+                removeConnection(id)
+                return false
             }
         }
+        return true
     }
 
     private func handleMessage(_ msg: Message, from client: ClientConnection) {

@@ -192,7 +192,7 @@ public final class ClientSession: @unchecked Sendable {
             if let data = data, !data.isEmpty {
                 self.resetKeepAliveDeadline()
                 self.filter.append(data)
-                self.processPackets()
+                guard self.processPackets(from: conn) else { return }
             }
 
             if isComplete || error != nil {
@@ -262,7 +262,7 @@ public final class ClientSession: @unchecked Sendable {
         updateState(.failed(message))
     }
 
-    private func processPackets() {
+    private func processPackets(from conn: NWConnection) -> Bool {
         while true {
             do {
                 guard let payload = try filter.popNextPacket() else { break }
@@ -270,10 +270,11 @@ public final class ClientSession: @unchecked Sendable {
                 handleMessage(message)
             } catch {
                 print("Protocol parse error: \(error)")
-                updateState(.failed("\(error)"))
-                break
+                handleConnectionLoss(conn)
+                return false
             }
         }
+        return true
     }
 
     private func handleMessage(_ msg: Message) {
