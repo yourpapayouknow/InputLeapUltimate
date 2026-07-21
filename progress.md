@@ -205,3 +205,5 @@
 - BUG-04 已改为每个 NWConnection 独立持有 PacketStreamFilter 和握手/接收路径；广播 API 保留，断开单个 client 不影响其他 client；双客户端回归及全量 15/15 tests 通过，待提交。
 - BUG-04 已提交为 `518aeca`。
 - BUG-06 已接入原版式启动权限提示，并在 ready client 上每秒复核 Accessibility；撤权后停止重连、断开连接并把失败传播给 UI。首次构建遇到旧 C 全局并发标注问题，使用 `@preconcurrency` 正确桥接；全量 17/17 tests 通过，待提交。
+- BUG-06 已提交为 `7e4209c`。
+- BUG-01 已用共用 FileHandle/CryptoKit 增量 SHA-256 覆盖收发两端，sender 也改为 64 KiB 分块磁盘读取；多次增量更新回归及全量 18/18 tests 通过，待提交。

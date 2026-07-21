@@ -3,6 +3,17 @@ import Network
 import CryptoKit
 import Security
 
+func sha256Hex(ofFileAt url: URL, chunkSize: Int = 1024 * 1024) throws -> String {
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+
+    var hasher = SHA256()
+    while let data = try handle.read(upToCount: chunkSize), !data.isEmpty {
+        hasher.update(data: data)
+    }
+    return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+}
+
 public struct FileManifest: Codable, Equatable, Sendable {
     public let fileName: String
     public let relativePath: String
@@ -70,14 +81,16 @@ public final class QUICFileTransferSender: @unchecked Sendable {
     }
 
     private func performFileTransfer(fileURL: URL, conn: NWConnection) async throws {
-        let fileData = try Data(contentsOf: fileURL)
-        let digest = SHA256.hash(data: fileData)
-        let shaStr = digest.map { String(format: "%02x", $0) }.joined()
+        let resourceValues = try fileURL.resourceValues(forKeys: [.fileSizeKey])
+        guard let fileSize = resourceValues.fileSize else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let shaStr = try sha256Hex(ofFileAt: fileURL)
 
         let manifest = FileManifest(
             fileName: fileURL.lastPathComponent,
             relativePath: fileURL.lastPathComponent,
-            fileSize: UInt64(fileData.count),
+            fileSize: UInt64(fileSize),
             sha256: shaStr
         )
 
@@ -95,13 +108,13 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         // Send file in 64 KiB chunks
         let chunkSize = 64 * 1024
         var offset: UInt64 = 0
+        let fileHandle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? fileHandle.close() }
 
-        while offset < UInt64(fileData.count) {
-            let currentChunkSize = min(chunkSize, fileData.count - Int(offset))
-            let subData = fileData.subdata(in: Int(offset)..<Int(offset) + currentChunkSize)
-            let chunkMsg = QUICFileMessage.chunk(offset: offset, data: subData)
+        while let data = try fileHandle.read(upToCount: chunkSize), !data.isEmpty {
+            let chunkMsg = QUICFileMessage.chunk(offset: offset, data: data)
             try await sendMessage(chunkMsg, over: conn)
-            offset += UInt64(currentChunkSize)
+            offset += UInt64(data.count)
         }
 
         let completeMsg = QUICFileMessage.complete(sha256: shaStr)
@@ -253,8 +266,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                 try fileHandle.write(contentsOf: data)
             case .complete(let expectedSHA):
                 try fileHandle.synchronize()
-                let writtenData = try Data(contentsOf: tempURL)
-                let actualSHA = SHA256.hash(data: writtenData).map { String(format: "%02x", $0) }.joined()
+                let actualSHA = try sha256Hex(ofFileAt: tempURL)
 
                 if actualSHA == expectedSHA {
                     try? FileManager.default.removeItem(at: finalURL)

@@ -6,7 +6,7 @@
 
 | 项目 | 核验结论 | 状态 | 提交 |
 |---|---|---|---|
-| BUG-01 | 收发两端都存在整文件内存加载 | 待修复 | - |
+| BUG-01 | 收发两端都存在整文件内存加载 | 已修复，18/18 tests | `fix: stream QUIC file hashing and reads` |
 | BUG-02 | QUIC 无对端认证；当前尚未接入 App/CLI | 待修复 | - |
 | BUG-03 | 无 flatline timer，且断线后不重连 | 已修复，14/14 tests | `fix: restore client keep-alive recovery` |
 | BUG-04 | 新连接覆盖旧连接并共享解析状态 | 已修复，15/15 tests | `fix: isolate server client connections` |

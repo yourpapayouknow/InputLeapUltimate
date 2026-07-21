@@ -25,6 +25,16 @@ struct QUICTests {
         #expect(shaStr.count == 64)
     }
 
+    @Test func testFileSHA256UsesIncrementalReads() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let data = Data((0..<1024).map { UInt8($0 % 251) })
+        try data.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let expected = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        #expect(try sha256Hex(ofFileAt: url, chunkSize: 17) == expected)
+    }
+
     @Test func testPathSanitization() {
         let unsafePaths = ["../etc/passwd", "../../secret.txt", "/abs/path/file.txt", "normal.png"]
         let safeResults = unsafePaths.map { ($0 as NSString).lastPathComponent }
