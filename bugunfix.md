@@ -16,6 +16,11 @@
 | BUG-08 | DSOP 已解码但 options 被丢弃 | 已修复，13/13 tests | `fix: apply client DSOP options` |
 | EXTRA-01 | QUIC 消息长度、chunk offset、manifest size 和异常清理缺少约束 | 已修复，19/19 tests | `fix: enforce QUIC transfer bounds` |
 | EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 已修复，26/26 tests | `fix: enable pinned TLS on the control channel` + `fix: restore TLS fingerprint trust prompt` |
+| BUG-09 | 成立；原版把非法帧视为连接级格式错误并立即断开 | 已确认，待修复 | N/A |
+| BUG-10 | 成立；原版把维护的 modifier state 附加到鼠标/滚轮事件 | 已确认，待修复 | N/A |
+| BUG-11 | 成立；当前缺少 F1-F12 与 ANSI 标点物理键映射 | 已确认，待修复 | N/A |
+| BUG-12 | 部分描述修正：断线会回调且临时文件已有 defer；默认 idle timeout 约 49.7 天且 task 退出未关连接 | 已确认，待修复 | N/A |
+| BUG-13 | 成立；不仅未注入网格，服务端输入捕获与活动屏幕切换状态也尚未实现 | 已确认，待实现 | N/A |
 
 ---
 
@@ -46,6 +51,20 @@
 - **风险**: 当有第二个 Client 误连或重连时，第一个正常连接的 Socket 引用丢失导致资源泄漏，且旧 Client 端无法收到明确的被踢下线通知。
 - **建议修复方向**: 维护 `[ClientConnection]` 映射表或在覆盖前显式调用 `oldConn.cancel()`。
 
+### [BUG-09] `PacketStreamFilter` 遇到非法长度数据包时未从缓冲区移除头部字节
+- **文件与行号**: `Sources/InputLeapProtocol/PacketStreamFilter.swift` (`popNextPacket`)
+- **现象**: 当解出数据包长度 `length > maxMessageLength` 时抛出 `invalidMessageLength` 异常，但 `buffer` 并未清空头部 4 字节或整体 `reset()`。
+- **风险**: 上层捕获异常后若连接未立即销毁，再次调用 `popNextPacket()` 会在同一位置重复读出非法长度并反复抛错，导致该 Filter 卡死在破坏帧处无法排空后续字节。
+- **建议修复方向**: 抛出 `invalidMessageLength` 时清空缓冲区 `reset()` 或丢弃非法帧的 length 4 字节。
+- **核验记录**: 原版在读取非法长度后发布 `STREAM_INPUT_FORMAT_ERROR`，Client proxy 将其直接映射为 disconnect。Swift Client/Server 当前只打印错误并继续读取；正确修复应关闭发生协议错误的连接，而不是清空若干字节后继续信任已失去帧边界的字节流。
+
+### [BUG-12] QUIC 接收端在发送端异常中断时缺乏超时与悬挂连接清理
+- **文件与行号**: `Sources/InputLeapCore/QUICFileTransfer.swift` (`processIncomingTransfer`)
+- **现象**: 接收端在 `while true` 中流式读取分块，若发送端中途网络断开且未发 `complete`/`cancel` 消息，`receiveMessageData` 会持续挂起 await。
+- **风险**: 悬挂的传输协程和临时文件无法被及时释放。
+- **建议修复方向**: 增加传输超时定时器或监听 connection cancel 状态，超时未收到 chunk 自动触发取消并清理临时文件。
+- **核验记录**: `NWConnection.receive` 在错误或 EOF 时会恢复 continuation，临时文件也已有 `defer` 清理；但本机 SDK 的 QUIC 默认 `idleTimeout` 为 `4294967295` ms，黑洞连接会长期挂起，且接收 task 完成/失败后没有主动取消连接。修复应使用 Network.framework 原生 idle timeout 并保证 task 退出关闭连接。
+
 ---
 
 ## 2. macOS 平台与 UI 层 (Platform & UI)
@@ -67,6 +86,27 @@
 - **现象**: `getifaddrs` 与 `getnameinfo` 在网卡切换（如 VPN 启动、Wi-Fi 断开）时同步调用。
 - **风险**: 遇到异常虚拟网卡（如某些 VPN 驱动 `utun`）响应较慢时，可能在刷新界面 IP 时造成微小卡顿。
 - **建议修复方向**: 将 `MacOSNetworkInterfaces.ipAddresses()` 放入后台队列异步执行，再将结果推回 `@MainActor` UI。
+
+### [BUG-10] 鼠标事件注入时未传递当前键盘修饰键状态 (Shift/Cmd 组合拖拽失灵)
+- **文件与行号**: `Sources/InputLeapPlatform/MacOSInputInjector.swift` (`postMouseMove`, `postMouseDown`, `postMouseUp`)
+- **现象**: 注入鼠标移动/点击事件时生成的 `CGEvent` 未附带当前的 `CGEventFlags` (如 Cmd, Shift, Control, Option)。
+- **风险**: 用户在远端屏幕按住 Command 拖选多个文件或 Shift+Click 区域选择时，发出的鼠标事件丢失了修饰键状态，导致组合操作变为普通单击/拖动。
+- **建议修复方向**: 在鼠标事件注入时传入当前修饰键 `mask: UInt16`，并设置 `event.flags = MacOSKeyMap.maskToCGEventFlags(mask)`。
+- **核验记录**: 原版 `OSXKeyState` 保存当前 Shift/Control/Alt/Super/Caps 状态，并在鼠标移动、点击和滚轮事件上统一设置 flags；Swift 版没有等价状态。
+
+### [BUG-11] `MacOSKeyMap` 缺失 F1-F12 及标准标点符号键 KeyID 映射
+- **文件与行号**: `Sources/InputLeapPlatform/MacOSKeyMap.swift` (`keyIDToCGKeyCode`)
+- **现象**: 静态 switch 表仅包含字母 A-Z、数字 0-9 和少量修饰/方向键，缺少 F1-F12 功能键（`0xEFBE...0xEFC9`）以及标准标点符号键（`;, - . / [ \ ] ' `）。
+- **风险**: 用户在远端键盘按下功能键或标点符号时，映射返回 `nil`，按键事件被丢弃。
+- **建议修复方向**: 在 `keyIDToCGKeyCode` switch 中补全 macOS 对应的虚拟键码 (CGKeyCode)，例如 F1 -> `0x7A`、Comma -> `0x2B` 等。
+- **核验记录**: 本机 Carbon keycode 与原版 `OSXKeyState` 均确认 F1-F12 映射存在；当前 Swift switch 对这些 KeyID 和 ANSI 标点返回 `nil`。
+
+### [BUG-13] Server 端的 5x3 屏幕网格配置未与鼠标边缘切屏逻辑完全联动
+- **文件与行号**: `Sources/InputLeapCore/ServerSession.swift` / `Sources/InputLeapApp/ServerConfigDialogView.swift`
+- **现象**: GUI 中已支持交互式拖拽配置 5x3 屏幕网格并持久化，但 `ServerSession` 尚未解析网格映射并捕获屏幕边缘切换触发 `CINN`/`COUT` 消息。
+- **风险**: 多屏幕边缘跨屏切换依赖硬编码或单机局域网状态。
+- **建议修复方向**: 将 `ServerConfiguration` 屏幕布局注入到 `ServerSession` 中，监听鼠标位置达到边缘时计算相邻屏幕并发布切屏消息。
+- **核验记录**: `AppModel.start()` 当前构造 `ServerSession` 时未传入任何布局，源码也没有服务端 macOS 输入捕获类。原版切屏还维护 active screen、坐标、方向、leave/enter 顺序和目标 client；因此该项需要完整纵向实现，不能只增加一个网格参数或广播 `CINN`/`COUT`。
 
 ---
 

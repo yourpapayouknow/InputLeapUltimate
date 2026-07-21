@@ -238,6 +238,17 @@
 
 ## 待补证据
 
+- 用户新增 BUG-09 至 BUG-13 尚处于核验阶段；当前只确认清单文字已加入 `bugunfix.md`，尚未把建议直接视为实现事实。
+- 本轮首先需要确认 packet format error 后连接是否终止、鼠标修饰键状态来源、完整 KeyID 表、Network.framework QUIC 断线回调语义，以及 Server 网格是否存在真实输入捕获入口。
+- CodeGraph 初步确认：`MacOSInputInjector` 的鼠标 move/down/up 只构造并投递 `CGEvent`，当前类只保存鼠标位置，没有显式保存或设置修饰键 flags；BUG-10 需要继续追踪键盘消息是否能提供可靠的当前 mask。
+- CodeGraph 初步确认：`ServerSession` 当前入口只建立 listener、管理 client 连接与 packet filter；是否存在独立捕获组件或 AppModel 侧联动仍需展开源码，不能仅凭该入口判定 BUG-13 的修复边界。
+- CodeGraph 初步确认：QUIC receiver 的 `processIncomingTransfer` 是核心接收入口，但摘要不足以证明异常断线会永久悬挂；需查看其 receive continuation、state handler 和 `defer` 清理的完整实现。
+- BUG-09 成立，但清单建议只 reset/丢头部不足以对齐原版。原版 `PacketStreamFilter` 发出 `STREAM_INPUT_FORMAT_ERROR` 后，client proxy 立即关闭连接；Swift 的 Client/Server 只记录错误并继续 receive，因此应把任何协议解析错误作为连接级致命错误并取消对应连接。
+- BUG-10 成立。原版 `OSXKeyState` 保存 Shift/Control/Alt/Super/Caps 状态，`OSXScreen` 对鼠标移动、点击和滚轮事件统一调用 `CGEventSetFlags`；Swift injector 只在键盘事件上设置 flags，且未保存当前修饰状态。
+- BUG-11 成立。当前静态键表确实缺少 `0xEFBE...0xEFC9` 的 F1-F12，也缺少 ANSI 标点键；原版 macOS key state 明确提供 F1-F12 映射，普通标点由系统键盘资源映射。
+- BUG-12 的“断网回调永不返回”描述不准确：`NWConnection.receive` 的 error/nil data 会让 continuation 抛错，且临时文件已有 `defer` 删除。但本机 SDK 实测 `NWProtocolQUIC.Options.idleTimeout` 默认值为 `4294967295` ms（约 49.7 天），黑洞连接会实际长期占用任务；同时 receiver task 结束后未主动 cancel connection。需要设置有限 idle timeout 并在 task 退出时关闭连接。
+- BUG-13 成立且范围大于局部绑定：`ServerConfiguration` 只持久化并导出文本，`AppModel.start()` 构造 `ServerSession` 时完全未传布局；源码树也没有服务端 macOS 输入捕获组件。原版完整路径包含本机事件捕获、邻居映射、活动屏幕状态、边缘坐标变换、当前 client 的 `leave`/目标 client 的 `enter`，因此必须作为纵向功能切片实现，不能用硬编码 client 广播冒充修复。
+
 - 主源码目录类型、当前 Swift 完成度、构建入口与测试状态。
 - 三个 reference 的 commit、license、核心架构、文件/剪贴板实现和协议细节。
 - 原版 macOS 输入捕获/注入、剪贴板与网络的真实调用链。
