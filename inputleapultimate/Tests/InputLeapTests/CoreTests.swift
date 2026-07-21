@@ -31,6 +31,23 @@ struct CoreTests {
         #expect(ClientOptions(wireValues: [ClientOptions.heartbeat]) == nil)
     }
 
+    @Test func testServerScreenLayoutFindsGridNeighbors() {
+        let layout = ServerScreenLayout(
+            localScreenName: "server",
+            gridScreens: [
+                [nil, nil, "up", nil, nil],
+                [nil, "left", "server", "right", nil],
+                [nil, nil, "down", nil, nil],
+            ]
+        )
+
+        #expect(layout.neighbor(of: "SERVER", toward: .left) == "left")
+        #expect(layout.neighbor(of: "server", toward: .right) == "right")
+        #expect(layout.neighbor(of: "server", toward: .up) == "up")
+        #expect(layout.neighbor(of: "server", toward: .down) == "down")
+        #expect(layout.neighbor(of: "left", toward: .left) == nil)
+    }
+
     @Test func testClientServerLoopbackHandshake() async throws {
         let server = ServerSession()
         let client = ClientSession(clientName: "loopback-mac")
