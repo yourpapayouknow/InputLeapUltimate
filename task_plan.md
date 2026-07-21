@@ -6,7 +6,7 @@
 
 ## 当前阶段
 
-阶段 2：原版端到端流与协议契约固化。
+阶段 8 已完成：macOS 原生 UI 与原版运行时对齐。
 
 ## 约束与验收定义
 
@@ -95,6 +95,15 @@
 - **验证：** 干净 checkout 可按文档构建；验收矩阵与测试证据齐全。
 - **状态：** 已完成
 
+### 阶段 8：macOS 原生 UI 与原版运行时对齐
+
+- [x] 确认本机原版为 3.0.2-release，并用精确 `v3.0.2` Qt `.ui`/槽函数记录主窗口、菜单与可达对话框；原版 Qt AX 读取超时已留证。
+- [x] 启动 Swift 原生版本，以相同窗口和操作路径做逐项差分。
+- [x] 用现有 AppKit/SwiftUI 结构做最小根因修复，不改无关网络与文件传输逻辑。
+- [x] 构建并运行现有测试；重新启动正式 `.app`，截图与操作复核关键路径。
+- **验证：** 主窗口与本轮可达的原版窗口在结构、尺寸、布局、控件状态和主要操作结果上无明显差异；构建与现有测试通过。
+- **状态：** 已完成
+
 ## 关键问题
 
 1. `inputleapultimate` 当前是空壳、部分 Swift 移植还是可运行产品？
@@ -130,6 +139,13 @@
 | unit 固定 SSL fingerprint 向量 2 项失败 | 1 | 已确认其余 126 项通过；记录当前 OpenSSL 3.6 输出，后续契约区分格式语义与旧伪随机 fixture。 |
 | HID integration 3 项失败 | 1 | TCC preflight 明确 listen/post 都为 false；保留失败，需用户在原版 GUI 授权后做真机门禁。 |
 | macOS clipboard add/get 2 项失败 | 1 | Carbon Pasteboard 同步 error 2 且 converter 无法匹配；Swift 改用 NSPasteboard/UTType 保留行为语义。 |
+| Computer Use 读取原版 Qt 窗口连续超时 | 3 | 原版进程和应用包均正常；停止重复调用，改用固定原版源码中的 Qt `.ui` 与槽函数作布局/操作 oracle，并在可用目标上做截图复核。 |
+| 第一轮 Swift build 未通过 | 1 | 新 App/主窗口已切到 model 型初始化，而三个旧对话框尚未同步；另有 NSViewRepresentable action actor 隔离和 `.function` 弃用警告。下一步同步对话框、标注 MainActor，并改用 AppKit function-key KeyEquivalent。 |
+| 修复版首次 Computer Use 复核长时间无返回 | 1 | `.app` 已确认正常运行且无 crash；停止该悬挂调用，下一次改用已注册的新 bundle id 并先取增量状态。 |
+| 修复版第二次 Computer Use 仍悬挂 | 2 | `sample` 证实主线程阻塞在 `NSHost.addresses` 的 DNS resolution；改用 `getifaddrs` 枚举本地数值地址并加入最小平台测试。 |
+| 刷新临时 `.app` 的清理命令被拒绝 | 1 | 命令含 `rm -rf`，未执行任何步骤；不再原地清理，改建全新唯一 bundle 进行复核。 |
+| `swift package describe` 在仓库根目录找不到 manifest | 1 | Swift 包位于 `inputleapultimate/`；改到该子目录执行，不重复根目录调用。 |
+| `jq` 对 package describe 依赖结构假设错误 | 1 | 当前 schema 的 `target_dependencies` 含字符串而非统一对象；该辅助检查非必要，改用 Swift build/test 与 manifest diff 作为证据。 |
 
 ## 备注
 

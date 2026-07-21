@@ -1,5 +1,44 @@
 # 进度日志
 
+## 2026-07-21：UI 对齐与 debug
+
+- **状态：** 进行中
+- **范围：** 以本机正在运行的原版 InputLeap 为视觉与交互 oracle，对齐 Swift 原生版本的 macOS 前端；仅在 UI 操作证据要求时触及直接关联逻辑。
+- **已执行：** CodeGraph 索引健康；定位 `InputLeapSwiftApp → MainWindowView` 及主窗口、服务端配置、日志、关于四个 UI 面。
+- **错误：** 以显示名读取 `InputLeap` 的 Computer Use 状态超时一次；将改用应用列表返回的 bundle identifier。
+- **错误：** 应用列表确认 `input-leap` 正在运行，但以该标识读取仍超时；下一次改从进程路径和 `Info.plist` 解析真实应用标识。
+- **错误：** 用应用包路径第三次读取仍 `timeoutReached`；已停止该路线，改走原版 `.ui`/槽函数静态 oracle，后续仅对能被读取的 Swift 目标做视觉复核。
+- **下一步：** 获取原版与 Swift 版本的窗口状态并做逐项差分。
+- **已执行：** 已定位原版 `MainWindow`、`ServerConfigDialog` 状态处理及所有关键 `.ui` 文件；发现 reference HEAD 比本机原版新一个开发周期，下一步改用对应 `v3.0.2` 历史版本文件。
+- **已执行：** 已读取 `v3.0.2` 主窗口完整 `.ui`，固化主窗口层级、默认启用状态、状态文案、fingerprint 折叠区和菜单动作。
+- **错误：** 目标仅为 SwiftPM 裸二进制，Computer Use 返回 `Invalid app`；下一步先用最小 `.app` 包装现有二进制作为可视化测试载体，再决定是否把正式打包纳入修复。
+- **已执行：** 已完整读取 Swift 主窗口；定位窗口宽高约束冲突、toolbar 误代菜单、角色状态建模错误、硬编码假数据和启动失败仍显示 running 五类根因。
+- **已执行：** 已核对原版 macOS 720 最小宽、按内容收缩、角色互斥、菜单和独立日志窗口行为；已确认 Swift 四个对话框有未实现按钮和静态假数据。
+- **已执行：** 已读取原版 Settings 全部字段/启用逻辑，并盘点 Server Configuration 三页结构；确认 Swift Settings 缺多项、ServerConfig 缺整个 Advanced 页。
+- **已执行：** 已读完原版 Server Configuration 布局与接受/取消逻辑，记录 816×545、三页 tab、控件联动和 draft-on-OK 语义。
+- **已执行：** 已读完原版 Log/About 布局与逻辑；确认 Swift 日志可编辑且尺寸/按钮错误，About 图标/版本/版权/按钮布局错误。
+- **基线验证：** 修改源码前 `swift test` 全绿，7 个 Swift Testing 用例通过；后续以此防止 UI 重构破坏协议/平台/QUIC 核心。
+- **可视基线：** 已把 SwiftPM 裸二进制临时包装为 `.app` 并用 Computer Use 成功读取；截图确认 700×500 窗口套 480 宽内容造成大面积空白，AX 树确认假数据/toolbar/锁图标/auto-config 显示差异。
+- **已修改：** 新增共享 `AppModel`，把角色改成单一枚举、接入 session 状态回调、修复启动失败仍 running、补设置/服务配置草稿与持久化、原生文件面板、日志/保存/托盘动作；主窗口改为 720 宽原生布局和 AppKit radio，移除 gear toolbar/假 IP/fingerprint/常显锁。
+- **构建：** 第一轮 `swift build` 按预期暴露尚未同步的旧对话框 initializer；同时发现 radio coordinator actor 隔离错误和 `.function` 弃用警告，均已记录，下一次改法不重复。
+- **已修改：** Settings 已补齐原版 General/Networking/Logging 字段与联动并仅在 OK 提交；Server Configuration 已恢复 816×545 三页 tab、5×3 拖放网格、选择驱动按钮、Advanced 控件与 draft 语义；Log 改为独立只读无换行窗口；About 改用原版品牌图/3.0.2 文案。
+- **构建：** 第二轮 `swift build` 成功且无警告；第一轮的 initializer、actor 隔离和 function-key 弃用问题均已消除。
+- **测试：** 修改后 `swift test` 全绿，7/7 通过。
+- **错误：** 修复版首次 Computer Use 状态读取超过 60 秒；已终止调用。进程/LaunchServices 证明新 bundle `org.input-leap.native.debug.fixed` 正常运行且无 crash，下一次按 bundle id 读取增量状态。
+- **根因定位：** 第二次 UI 读取仍悬挂；进程采样直接命中 `AppModel.ipAddresses → NSHost.addresses → blockingResolveUntil`，确认同步 DNS 卡住 SwiftUI 主线程。下一步用 `getifaddrs` 替换并测试。
+- **已修复：** 用 `MacOSNetworkInterfaces.ipAddresses()` 的 `getifaddrs` 数值枚举替换主线程 `NSHost.addresses`，并加入排序、去重、排除 loopback 的平台测试；8/8 测试通过。首次编译提示 `String(cString:)` 弃用，已改为显式 UTF-8 解码以恢复零警告目标。
+- **错误：** 尝试原地刷新临时 `.app` 时命令因含 `rm -rf` 被安全策略整体拒绝，未产生部分修改；改为创建全新唯一 bundle，不重复该清理方法。
+- **视觉复核：** 替换阻塞 DNS 后，修复版主窗口已成功出图；720 宽内容填满且无旧版大空白，菜单 toolbar/假数据/常显锁已修正。按原版源码进一步把 IP 列表收紧到非 loopback IPv4/Unknown。
+- **错误：** 第一次点击 Server 后的同调用状态刷新超时；停止复用旧 AX 索引，下一轮新 bundle 获取完整树后重测。
+- **交互复核：** 重启完整树确认 Server/Client 互斥动作成功且启用状态正确。Server Configuration 已打开；复杂三页 sheet 的 AX 抓取超时，但进程采样无阻塞，判定为工具树遍历时限而非应用卡死。
+- **测试：** 新增 AppModel 持久化与缺失 Server IP 保持 stopped 的最小测试；当前零警告构建，10/10 测试通过，`git diff --check` 通过。
+- **错误：** 一次 `swift package describe` 误在根目录执行；manifest 实际位于 `inputleapultimate/`，下一次切换到正确目录。
+- **错误：** 修正 cwd 后的自定义 `jq` 过滤仍因依赖字段含字符串而失败；辅助展示非验收项，停止解析 schema，沿用已通过的 build/test 和 manifest diff。
+- **交互修复：** 核对原版 `ScreenSetupModel::dropMimeData` 后，将占用目标格的拖放从“覆盖删除”改为原版的交换语义，并加入最小测试；设置变更后 ClientSession 也会用新 screen name 重建。
+- **打包：** 新增最小 `build-app.sh`、Info.plist 和原版图标，正式生成 `.build/arm64-apple-macosx/debug/InputLeap.app`；bundle metadata、Mach-O 和资源验证通过，正式产物主窗口截图成功。
+- **提交：** `d93f24e fix: avoid blocking UI during address lookup`；`753dd49 fix: align native macOS UI with InputLeap`。两次提交后 CodeGraph 均为 30 files / 361 nodes / 751 edges。
+- **最终状态：** 阶段 8 已完成；零警告构建，11/11 测试通过，主窗口与核心交互已复核。
+
 ## 2026-07-21
 
 ### 阶段 1：仓库、构建与行为基线审计

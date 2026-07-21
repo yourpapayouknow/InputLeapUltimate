@@ -1,5 +1,49 @@
 # 调研发现与决定
 
+## 阶段 8：macOS UI 对齐
+
+- 根 CodeGraph 当前健康：27 个源码文件、294 个节点、718 条边，其中 Swift 26 个文件。
+- Swift UI 入口是 `InputLeapSwiftApp → MainWindowView`；应用设置了最小窗口 700×500，主视图直接持有 `ServerSession`、`ClientSession` 和全部页面状态。
+- 现有独立 UI 面包括主窗口、`ServerConfigDialogView`、`LogWindowView`、`AboutDialogView`；服务端配置使用自绘单选按钮和 SwiftUI 分段选择器，需与原版 Qt 控件逐项对比后再决定是否保留。
+- 第一次以显示名 `InputLeap` 读取本机应用状态超时；下一次按 computer-use 规则从应用列表取得 bundle identifier，不能重复同一路径。
+- Computer Use 应用列表确认原版正在运行，标识为 `input-leap`；改用该标识仍超时，下一步从进程和应用包元数据取得真实 bundle path/identifier，换入口而不做第三次相同调用。
+- 进程/LaunchServices 确认原版主进程为 `/Applications/InputLeap.app/Contents/MacOS/input-leap`（3.0.2-release，bundle id `input-leap`），同时原版服务端子进程和 Swift `InputLeapApp` 均正在运行。
+- 分别用显示名、bundle id 和应用包路径读取原版 Qt 窗口都触发同一 `timeoutReached`；按三次失败规则停止重复，改用原版 Qt `.ui` 和对应槽函数作为结构与交互 oracle。
+- 原版 Qt 主窗口继承 `QMainWindow`；核心 UI 状态链集中在 `MainWindow::set_connection_state`：连接/启动中时按钮切为 `Stop` 且启用 `Reload`，断开时切回 `Start` 并禁用 `Reload`；状态文案分别为 `InputLeap is running.`、`InputLeap is starting.`、`InputLeap is not running.`。
+- 原版服务端配置由模态 `ServerConfigDialog::exec()` 打开，主窗口另有 Settings、Log、About；对应 `.ui` 文件都在 `refrences/input-leap/src/gui/src/`。
+- 当前 reference HEAD 是 `v3.0.3-16-g34a34fb2`，而本机安装原版是 `3.0.2-release`；视觉 oracle 应优先读取仓库中的 `v3.0.2` 标记版本 `.ui`，不能静默拿较新的 HEAD 当作完全一致。
+- 已确认仓库存在精确 `v3.0.2` tag。该版本 `MainWindow.ui` 使用固定尺寸约束的垂直布局：可勾选 Server group → 可勾选 Client group → SSL fingerprint 折叠行/详情 → 底部状态、Reload、Start/Stop。
+- 原版不是自绘圆形单选：Server/Client 是 checkable `QGroupBox`，其内部配置类型才是原生 `QRadioButton`。Server 默认交互配置；外部配置选中时才启用路径和 Browse。Client 包含 Screen name、Server IP、Auto config 和服务器列表。
+- 原版主窗口还有默认折叠的 SSL Fingerprint 详情（SHA256 randomart/full、SHA1），以及 About、Quit、Start、Stop、Hide、Show、Save configuration、Settings、Show Log actions；快捷键含 Ctrl+S、Ctrl+T、F5、Ctrl+Alt+S、F4、F2。
+- SwiftPM 当前只产出裸可执行文件 `InputLeapApp`，LaunchServices 把它识别为 `BackgroundOnly`、无 bundle id；Computer Use 因而不能把二进制路径当作 app 读取。这也是原生 UI/菜单/应用身份无法完整对齐的发布面缺口。
+- Swift 主窗口存在直接的尺寸冲突：`InputLeapApp` 要求 `minWidth: 700, minHeight: 500`，`MainWindowView` 又固定 `width: 480`；这会产生原版没有的大量空白，根因应在 Scene/根 view 统一修复。
+- Swift 把原版应用菜单动作塞进窗口右上角 gear toolbar，缺少原版 Start/Stop/Save/Hide 等 menu actions；应使用 SwiftUI `commands` 映射 macOS 菜单，而非继续扩展 toolbar。
+- Swift 用两个布尔值模拟 Server/Client，允许两者都为 false；原版 `on_m_pGroupServer_toggled` / `on_m_pGroupClient_toggled` 负责角色互斥，应该改成单一 role 状态。
+- Swift 主窗口硬编码 IP、fingerprint 和发现服务器假数据；这些不是布局占位，而会造成错误的可观察状态，应该为空/动态值，与原版默认 `.ui` 一致。
+- Swift `toggleStartStop()` 在服务端 `start()` 成功前就置 `isRunning=true`，失败时仍显示 running；这是真实 UI 状态 bug。原版则先进入 starting，再由连接状态回调决定 running/not running。
+- 原版 macOS 主窗口明确 `setMinimumSize(720, 0)`，随后 `resize(0, 0)` 按内容收缩；因此正确修复是 720 最小宽、内容填满可用宽、纵向按内容自适应，而不是把最小宽缩到 Swift view 的 480。
+- 原版角色互斥允许通过任一 group toggle 切换，但不会进入全 false：Server toggle 会把 Client 设为反值，反之亦然。默认值来自持久化设置，首次默认为 Client。
+- 原版 LogWindow 是可反复 show/hide 的独立兄弟窗口，主窗口隐藏不带走日志；Swift 当前把 Log/Settings/About/ServerConfig 全做成 sheet，窗口归属和操作逻辑不一致。
+- Swift ServerConfig 的 Hotkeys、New/Edit/Remove 都是静态假数据/空 action，Settings 的 Browse/OK 也不持久化；这些不属于纯视觉差异，而是当前前端交互缺失。
+- 原版 v3.0.2 Settings 固定约 400 宽，分 General / Networking / Logging：macOS 隐藏 Windows-only Elevate；General 还包含 minimize-to-tray、hide-on-startup、show-tray-icon；Networking 包含数值端口、Address、Enable SSL、Require client certificate；Logging 有 7 个 level，勾选 Log to file 才启用路径和 Browse。Swift 当前字段和启用逻辑均不完整。
+- 原版 Server Configuration 是三页 tab（Screens and links / Hotkeys / Advanced），不是 Swift 的两段 segmented picker。Advanced 包含切屏延迟、双击、四角、heartbeat、relative moves、screensaver sync、drag/drop、clipboard sharing/size、ignore auto-config client 等；Swift 当前整页缺失。
+- 原版 Server Configuration 固定约 816×545；screen grid 可拖入、移动、拖至垃圾桶删除、双击编辑。Hotkeys/Actions 的 Edit/Remove 按选择状态启用；Advanced 的三个数值控件分别受 Switch delay、Double tap、Heartbeat 勾选控制，clipboard size 受 Enable clipboard 控制。
+- 原版 ServerConfig 在打开时复制配置，只有 OK 才回写；Cancel 必须完全丢弃本次改动。Swift 对话框若直接绑定主状态会违反这一点，应在局部 draft 中编辑、确认时提交。
+- 原版 Log 是独立 800×371 窗口，最小宽 400；内容使用只读、Courier、无换行的 plain text，最多 10,000 行，按钮是右侧 `Clear Log` / `Hide`。Swift 当前是可编辑 TextEditor、540×380、按钮文案/位置均不一致。
+- 原版 About 是应用模态、按内容固定尺寸，显示品牌图、完整 GPL/项目沿革文本、`Version:` 行和右下 `Ok`。Swift 当前 SF Symbol、1.6.0 假版本、2026 文案和居中按钮都不匹配。
+- 将现有 Swift 二进制临时包装成 `.app` 后 Computer Use 可读；可访问性和截图实证显示窗口约 700×500，而实际内容只占左上 480 宽，右侧/下方存在大片空白，验证了双重 frame 约束根因。
+- Swift 可访问性树还实证了假 IP/fingerprint、始终可见但禁用的 auto-config server picker、始终显示的锁图标、右上角 gear toolbar；这些都与 v3.0.2 `.ui`/运行逻辑不符。
+- 原版 About 品牌图是仓库内 `src/gui/res/image/about.png`（166×45 RGBA）；可直接作为同项目资源复用，无需自造近似图标。
+- 修复版第二次 UI 读取仍悬挂；1 秒主线程采样给出确定根因：`MainWindowView.serverGroup → AppModel.ipAddresses → NSHost.addresses → blockingResolveUntil → semaphore_wait_trap`。窗口绘制被同步 DNS 解析卡死，必须改成一次性 `getifaddrs` 数值地址枚举，不能在 SwiftUI `body` 中查询 `NSHost.addresses`。
+- 替换阻塞调用后，修复版主窗口已可在 2.5 秒内读取并截图：内容填满 720 宽、纵向按内容收缩，gear toolbar/假 fingerprint/常显锁均已消失，Server/Client 与子控件 enable 状态在 AX 树中正确。
+- 原版 `MainWindow::getIPAddresses()` 只展示非 loopback IPv4，无地址时显示 `Unknown`；首版 `getifaddrs` 还包含 IPv6/link-local 导致一行过长，已按原版条件收紧并扩充测试。
+- 首次点击 Server checkbox 后的同调用状态刷新超时一次；不复用该状态索引，IP 修复重建后重新读取完整树再测。
+- Server checkbox 的 UI 动作实际成功：`UserDefaults` 已持久化为 `server`，重启后的完整 AX 树显示 Server=1、Client=0，服务端控件启用、客户端控件禁用，互斥逻辑通过。
+- 打开 816×545 Server Configuration 后，Computer Use 的 AX 抓取与 Escape 后抓取均超时；主线程采样没有 semaphore/DNS/I/O 阻塞，显示 SwiftUI 正常构建三页 TabView 和网格。结论是复杂 sheet 的辅助功能抓取超出工具时限，不是应用 hang；不为适配测试工具删减真实 UI。
+- 正式 `build-app.sh` 现生成带独立 bundle id、3.0.2-release 版本、原版图标和 SwiftPM 资源的 `InputLeap.app`；Computer Use 已从该正式产物读取完整主窗口 AX 树并截图成功。
+- 最终门禁：零警告构建、11/11 Swift 测试、`git diff --check`、Info.plist lint、shell syntax、CodeGraph 30 files/361 nodes/751 edges 均通过。
+- 本轮源码拆为两个可回滚提交：`d93f24e`（非阻塞 IPv4 枚举）与 `753dd49`（macOS UI/状态/对话框/菜单/托盘/`.app` 对齐）。
+
 ## 用户要求
 
 - 详细参考 `refrences` 中三个 clone 仓库。
