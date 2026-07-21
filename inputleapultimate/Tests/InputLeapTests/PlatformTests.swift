@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import CoreGraphics
 @testable import InputLeapPlatform
 
 struct PlatformTests {
@@ -7,6 +8,16 @@ struct PlatformTests {
         #expect(MacOSKeyMap.keyIDToCGKeyCode(0x0061) == 0x00) // 'a' -> 0x00
         #expect(MacOSKeyMap.keyIDToCGKeyCode(0xEF0D) == 0x24) // Return -> 0x24
         #expect(MacOSKeyMap.keyIDToCGKeyCode(0xEF1B) == 0x35) // Escape -> 0x35
+    }
+
+    @Test func testMouseModifierStateTracksKeyMasks() {
+        let injector = MacOSInputInjector()
+
+        injector.updateModifierMask(0x001a)
+        #expect(injector.currentModifierFlags == [.maskShift, .maskAlternate, .maskCommand])
+
+        injector.updateModifierMask(0)
+        #expect(injector.currentModifierFlags.isEmpty)
     }
 
     @Test func testPasteboardPayloadMarshalling() {

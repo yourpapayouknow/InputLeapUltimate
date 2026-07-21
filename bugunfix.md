@@ -17,7 +17,7 @@
 | EXTRA-01 | QUIC 消息长度、chunk offset、manifest size 和异常清理缺少约束 | 已修复，19/19 tests | `fix: enforce QUIC transfer bounds` |
 | EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 已修复，26/26 tests | `fix: enable pinned TLS on the control channel` + `fix: restore TLS fingerprint trust prompt` |
 | BUG-09 | 成立；原版把非法帧视为连接级格式错误并立即断开 | 已修复，28/28 tests | `fix: disconnect malformed packet streams` |
-| BUG-10 | 成立；原版把维护的 modifier state 附加到鼠标/滚轮事件 | 已确认，待修复 | N/A |
+| BUG-10 | 成立；原版把维护的 modifier state 附加到鼠标/滚轮事件 | 已修复，29/29 tests | `fix: preserve modifiers on injected mouse events` |
 | BUG-11 | 成立；当前缺少 F1-F12 与 ANSI 标点物理键映射 | 已确认，待修复 | N/A |
 | BUG-12 | 部分描述修正：断线会回调且临时文件已有 defer；默认 idle timeout 约 49.7 天且 task 退出未关连接 | 已确认，待修复 | N/A |
 | BUG-13 | 成立；不仅未注入网格，服务端输入捕获与活动屏幕切换状态也尚未实现 | 已确认，待实现 | N/A |
@@ -94,6 +94,7 @@
 - **风险**: 用户在远端屏幕按住 Command 拖选多个文件或 Shift+Click 区域选择时，发出的鼠标事件丢失了修饰键状态，导致组合操作变为普通单击/拖动。
 - **建议修复方向**: 在鼠标事件注入时传入当前修饰键 `mask: UInt16`，并设置 `event.flags = MacOSKeyMap.maskToCGEventFlags(mask)`。
 - **核验记录**: 原版 `OSXKeyState` 保存当前 Shift/Control/Alt/Super/Caps 状态，并在鼠标移动、点击和滚轮事件上统一设置 flags；Swift 版没有等价状态。
+- **修复记录**: injector 在每条 key down/up 消息上更新当前 `CGEventFlags`，键盘及后续鼠标移动、点击、释放和滚轮事件统一使用该状态。新增状态回归覆盖 Shift+Option+Command 及释放清空。
 
 ### [BUG-11] `MacOSKeyMap` 缺失 F1-F12 及标准标点符号键 KeyID 映射
 - **文件与行号**: `Sources/InputLeapPlatform/MacOSKeyMap.swift` (`keyIDToCGKeyCode`)

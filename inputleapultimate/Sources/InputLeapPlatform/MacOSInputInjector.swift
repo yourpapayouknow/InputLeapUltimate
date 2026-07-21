@@ -4,6 +4,7 @@ import AppKit
 
 public final class MacOSInputInjector {
     private var currentMousePosition: CGPoint
+    private(set) var currentModifierFlags = CGEventFlags()
 
     public init() {
         self.currentMousePosition = CGEvent(source: nil)?.location ?? .zero
@@ -13,6 +14,7 @@ public final class MacOSInputInjector {
         let point = CGPoint(x: CGFloat(x), y: CGFloat(y))
         currentMousePosition = point
         guard let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left) else { return }
+        event.flags = currentModifierFlags
         event.post(tap: .cghidEventTap)
     }
 
@@ -37,6 +39,7 @@ public final class MacOSInputInjector {
             cgButton = .center
         }
         guard let event = CGEvent(mouseEventSource: nil, mouseType: mouseType, mouseCursorPosition: currentMousePosition, mouseButton: cgButton) else { return }
+        event.flags = currentModifierFlags
         event.post(tap: .cghidEventTap)
     }
 
@@ -55,25 +58,33 @@ public final class MacOSInputInjector {
             cgButton = .center
         }
         guard let event = CGEvent(mouseEventSource: nil, mouseType: mouseType, mouseCursorPosition: currentMousePosition, mouseButton: cgButton) else { return }
+        event.flags = currentModifierFlags
         event.post(tap: .cghidEventTap)
     }
 
     public func postMouseWheel(xDelta: Int16, yDelta: Int16) {
         guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(yDelta), wheel2: Int32(xDelta), wheel3: 0) else { return }
+        event.flags = currentModifierFlags
         event.post(tap: .cghidEventTap)
     }
 
     public func postKeyDown(keyID: UInt16, mask: UInt16) {
+        updateModifierMask(mask)
         guard let keyCode = MacOSKeyMap.keyIDToCGKeyCode(keyID) else { return }
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true) else { return }
-        event.flags = MacOSKeyMap.maskToCGEventFlags(mask)
+        event.flags = currentModifierFlags
         event.post(tap: .cghidEventTap)
     }
 
     public func postKeyUp(keyID: UInt16, mask: UInt16) {
+        updateModifierMask(mask)
         guard let keyCode = MacOSKeyMap.keyIDToCGKeyCode(keyID) else { return }
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else { return }
-        event.flags = MacOSKeyMap.maskToCGEventFlags(mask)
+        event.flags = currentModifierFlags
         event.post(tap: .cghidEventTap)
+    }
+
+    func updateModifierMask(_ mask: UInt16) {
+        currentModifierFlags = MacOSKeyMap.maskToCGEventFlags(mask)
     }
 }
