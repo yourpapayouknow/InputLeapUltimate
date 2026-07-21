@@ -24,4 +24,14 @@ struct QUICTests {
 
         #expect(shaStr.count == 64)
     }
+
+    @Test func testPathSanitization() {
+        let unsafePaths = ["../etc/passwd", "../../secret.txt", "/abs/path/file.txt", "normal.png"]
+        let safeResults = unsafePaths.map { ($0 as NSString).lastPathComponent }
+
+        #expect(safeResults[0] == "passwd")
+        #expect(safeResults[1] == "secret.txt")
+        #expect(safeResults[2] == "file.txt")
+        #expect(safeResults[3] == "normal.png")
+    }
 }

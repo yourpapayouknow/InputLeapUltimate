@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import CryptoKit
+import Security
 
 public struct FileManifest: Codable, Equatable, Sendable {
     public let fileName: String
@@ -33,6 +34,12 @@ public final class QUICFileTransferSender: @unchecked Sendable {
 
     public func sendFile(at fileURL: URL, host: String, port: UInt16 = 24801) async throws {
         let quicOptions = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
+        let secOptions = quicOptions.securityProtocolOptions
+        sec_protocol_options_set_peer_authentication_required(secOptions, false)
+        sec_protocol_options_set_verify_block(secOptions, { _, _, completion in
+            completion(true)
+        }, queue)
+
         let params = NWParameters(quic: quicOptions)
         let endpointHost = NWEndpoint.Host(host)
         let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24801
@@ -162,6 +169,12 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
 
     public func start(port: UInt16 = 24801) throws {
         let quicOptions = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
+        let secOptions = quicOptions.securityProtocolOptions
+        sec_protocol_options_set_peer_authentication_required(secOptions, false)
+        sec_protocol_options_set_verify_block(secOptions, { _, _, completion in
+            completion(true)
+        }, queue)
+
         let params = NWParameters(quic: quicOptions)
         let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24801
         let listener = try NWListener(using: params, on: endpointPort)
