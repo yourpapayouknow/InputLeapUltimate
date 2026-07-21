@@ -246,3 +246,5 @@
 - BUG-13 第二切片已提交为 `4f96639`。
 - BUG-13 最终切片的首个测试编译除预期缺少 session API 外，还发现测试错误地使用不存在的 `CocoaError.networkConnectionLost`；改用测试域 NSError 后未重复该错误。
 - BUG-13 已把 App 网格/本机名/捕获器注入 ServerSession，握手记录 client 名称与真实尺寸，并实现 active screen、坐标映射、CINN/COUT 及远端输入转发；Client 补齐 enter/leave/repeat 与真实桌面 info。真实 TCP 回环切屏测试、全量 Swift Testing 34/34 和 Release 构建均通过，待独立提交。
+- BUG-13 最终切片已提交为 `cdb1155`。
+- 提交后最终门禁再次通过：全量 Swift Testing 34/34、Release 构建完成且无警告；CodeGraph 已同步至 33 files / 497 nodes / 770 edges；工作树清洁，新增隐患审计与七个修复/功能切片提交顺序已复核。运行中的原版 InputLeap 未启动、重启或改写。
