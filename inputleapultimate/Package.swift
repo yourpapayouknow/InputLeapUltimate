@@ -10,7 +10,8 @@ let package = Package(
         .library(name: "InputLeapProtocol", targets: ["InputLeapProtocol"]),
         .library(name: "InputLeapPlatform", targets: ["InputLeapPlatform"]),
         .library(name: "InputLeapCore", targets: ["InputLeapCore"]),
-        .executable(name: "inputleap-cli", targets: ["inputleap-cli"])
+        .executable(name: "inputleap-cli", targets: ["inputleap-cli"]),
+        .executable(name: "InputLeapApp", targets: ["InputLeapApp"])
     ],
     targets: [
         .target(
@@ -39,6 +40,12 @@ let package = Package(
         ),
         .executableTarget(
             name: "inputleap-cli",
+            dependencies: [
+                "InputLeapCore"
+            ]
+        ),
+        .executableTarget(
+            name: "InputLeapApp",
             dependencies: [
                 "InputLeapCore"
             ]
