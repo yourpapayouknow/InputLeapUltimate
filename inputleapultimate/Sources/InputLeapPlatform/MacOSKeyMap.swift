@@ -96,4 +96,96 @@ public struct MacOSKeyMap {
         if (mask & 0x0010) != 0 { flags.insert(.maskCommand) }
         return flags
     }
+
+    public static func cgEventFlagsToMask(_ flags: CGEventFlags) -> UInt16 {
+        var mask: UInt16 = 0
+        if flags.contains(.maskAlphaShift) { mask |= 0x0001 }
+        if flags.contains(.maskShift) { mask |= 0x0002 }
+        if flags.contains(.maskControl) { mask |= 0x0004 }
+        if flags.contains(.maskAlternate) { mask |= 0x0008 }
+        if flags.contains(.maskCommand) { mask |= 0x0010 }
+        return mask
+    }
+
+    public static func cgKeyCodeToKeyID(_ keyCode: CGKeyCode) -> UInt16? {
+        switch keyCode {
+        case 0x00: return 0x0061 // A
+        case 0x0B: return 0x0062 // B
+        case 0x08: return 0x0063 // C
+        case 0x02: return 0x0064 // D
+        case 0x0E: return 0x0065 // E
+        case 0x03: return 0x0066 // F
+        case 0x05: return 0x0067 // G
+        case 0x04: return 0x0068 // H
+        case 0x22: return 0x0069 // I
+        case 0x26: return 0x006A // J
+        case 0x28: return 0x006B // K
+        case 0x25: return 0x006C // L
+        case 0x2E: return 0x006D // M
+        case 0x2D: return 0x006E // N
+        case 0x1F: return 0x006F // O
+        case 0x23: return 0x0070 // P
+        case 0x0C: return 0x0071 // Q
+        case 0x0F: return 0x0072 // R
+        case 0x01: return 0x0073 // S
+        case 0x11: return 0x0074 // T
+        case 0x20: return 0x0075 // U
+        case 0x09: return 0x0076 // V
+        case 0x0D: return 0x0077 // W
+        case 0x07: return 0x0078 // X
+        case 0x10: return 0x0079 // Y
+        case 0x06: return 0x007A // Z
+        case 0x1D: return 0x0030 // 0
+        case 0x12: return 0x0031 // 1
+        case 0x13: return 0x0032 // 2
+        case 0x14: return 0x0033 // 3
+        case 0x15: return 0x0034 // 4
+        case 0x17: return 0x0035 // 5
+        case 0x16: return 0x0036 // 6
+        case 0x1A: return 0x0037 // 7
+        case 0x1C: return 0x0038 // 8
+        case 0x19: return 0x0039 // 9
+        case 0x18: return 0x003D // =
+        case 0x1B: return 0x002D // -
+        case 0x1E: return 0x005D // ]
+        case 0x21: return 0x005B // [
+        case 0x27: return 0x0027 // '
+        case 0x29: return 0x003B // ;
+        case 0x2A: return 0x005C // \
+        case 0x2B: return 0x002C // ,
+        case 0x2C: return 0x002F // /
+        case 0x2F: return 0x002E // .
+        case 0x32: return 0x0060 // `
+        case 0x24: return 0xEF0D // Return
+        case 0x35: return 0xEF1B // Escape
+        case 0x33: return 0xEF08 // Backspace
+        case 0x30: return 0xEF09 // Tab
+        case 0x31: return 0x0020 // Space
+        case 0x7B: return 0xEF51 // Left Arrow
+        case 0x7E: return 0xEF52 // Up Arrow
+        case 0x7C: return 0xEF53 // Right Arrow
+        case 0x7D: return 0xEF54 // Down Arrow
+        case 0x7A: return 0xEFBE // F1
+        case 0x78: return 0xEFBF // F2
+        case 0x63: return 0xEFC0 // F3
+        case 0x76: return 0xEFC1 // F4
+        case 0x60: return 0xEFC2 // F5
+        case 0x61: return 0xEFC3 // F6
+        case 0x62: return 0xEFC4 // F7
+        case 0x64: return 0xEFC5 // F8
+        case 0x65: return 0xEFC6 // F9
+        case 0x6D: return 0xEFC7 // F10
+        case 0x67: return 0xEFC8 // F11
+        case 0x6F: return 0xEFC9 // F12
+        case 0x38: return 0xEFE1 // Left Shift
+        case 0x3C: return 0xEFE2 // Right Shift
+        case 0x3B: return 0xEFE3 // Left Control
+        case 0x3E: return 0xEFE4 // Right Control
+        case 0x3A: return 0xEFE9 // Left Option
+        case 0x3D: return 0xEFEA // Right Option
+        case 0x37: return 0xEFEB // Left Command
+        case 0x36: return 0xEFEC // Right Command
+        default: return nil
+        }
+    }
 }

@@ -35,6 +35,15 @@ struct PlatformTests {
         }
     }
 
+    @Test func testCapturedKeyAndModifierMapping() {
+        #expect(MacOSKeyMap.cgKeyCodeToKeyID(0x00) == 0x0061)
+        #expect(MacOSKeyMap.cgKeyCodeToKeyID(0x29) == 0x003b)
+        #expect(MacOSKeyMap.cgKeyCodeToKeyID(0x7a) == 0xefbe)
+
+        let mask: UInt16 = 0x001f
+        #expect(MacOSKeyMap.cgEventFlagsToMask(MacOSKeyMap.maskToCGEventFlags(mask)) == mask)
+    }
+
     @Test func testMouseModifierStateTracksKeyMasks() {
         let injector = MacOSInputInjector()
 

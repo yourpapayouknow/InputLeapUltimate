@@ -241,3 +241,5 @@
 - BUG-12 的有限 idle timeout 测试在实现前按预期无法编译；收发端现统一设置 30 秒 Network.framework QUIC timeout，receiver task 退出主动 cancel connection。定向测试及全量 Swift Testing 31/31 通过，待独立提交。
 - BUG-12 已提交为 `e1da4e3`。
 - BUG-13 第一切片已建立大小写不敏感的 5×3 直接邻接模型；左右上下及无邻居回归通过，全量 Swift Testing 32/32 通过，待独立提交。
+- BUG-13 第一切片已提交为 `dab5747`。
+- BUG-13 第二切片新增原生 `CGEventTap` 捕获键盘、修饰键、移动/拖动、点击与滚轮，并提供桌面 bounds 与 cursor warp；同时补齐 server 发送所需的 CGKeyCode 反向 KeyID 映射。定向测试及全量 Swift Testing 33/33 通过，待独立提交。
