@@ -4,10 +4,18 @@ import InputLeapProtocol
 import InputLeapPlatform
 
 public final class ServerSession: @unchecked Sendable {
+    private final class ClientConnection: @unchecked Sendable {
+        let connection: NWConnection
+        let filter = PacketStreamFilter()
+
+        init(_ connection: NWConnection) {
+            self.connection = connection
+        }
+    }
+
     private var listener: NWListener?
-    private var activeConnection: NWConnection?
+    private var connections: [UUID: ClientConnection] = [:]
     private let queue = DispatchQueue(label: "inputleap.server.queue")
-    private let filter = PacketStreamFilter()
 
     public private(set) var state: SessionState = .disconnected
     public var onStateChanged: ((SessionState) -> Void)?
@@ -40,10 +48,11 @@ public final class ServerSession: @unchecked Sendable {
     }
 
     public func stop() {
-        activeConnection?.cancel()
+        let activeConnections = connections.values
+        connections.removeAll()
         listener?.cancel()
-        activeConnection = nil
         listener = nil
+        activeConnections.forEach { $0.connection.cancel() }
         updateState(.disconnected)
     }
 
@@ -53,53 +62,62 @@ public final class ServerSession: @unchecked Sendable {
     }
 
     private func handleNewConnection(_ conn: NWConnection) {
-        activeConnection = conn
+        let id = UUID()
+        let client = ClientConnection(conn)
+        connections[id] = client
         conn.stateUpdateHandler = { [weak self] state in
-            if case .ready = state {
-                self?.startHandshake()
-                self?.receiveLoop()
+            guard let self, self.connections[id] != nil else { return }
+            switch state {
+            case .ready:
+                self.startHandshake(client)
+                self.receiveLoop(client, id: id)
+            case .failed, .cancelled:
+                self.removeConnection(id)
+            default:
+                break
             }
         }
         conn.start(queue: queue)
     }
 
-    private func startHandshake() {
-        send(message: .hello(major: 1, minor: 6))
+    private func startHandshake(_ client: ClientConnection) {
+        send(message: .hello(major: 1, minor: 6), to: client)
         updateState(.handshaking)
     }
 
     public func send(message: Message) {
-        guard let conn = activeConnection else { return }
-        let data = message.encodeFramed()
-        conn.send(content: data, completion: .contentProcessed({ _ in }))
+        connections.values.forEach { send(message: message, to: $0) }
     }
 
-    private func receiveLoop() {
-        guard let conn = activeConnection else { return }
-        conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
+    private func send(message: Message, to client: ClientConnection) {
+        let data = message.encodeFramed()
+        client.connection.send(content: data, completion: .contentProcessed({ _ in }))
+    }
+
+    private func receiveLoop(_ client: ClientConnection, id: UUID) {
+        client.connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
             guard let self = self else { return }
+            guard self.connections[id] === client else { return }
 
             if let data = data, !data.isEmpty {
-                self.filter.append(data)
-                self.processPackets()
+                client.filter.append(data)
+                self.processPackets(client)
             }
 
-            if isComplete {
-                self.updateState(.disconnected)
-            } else if let error = error {
-                self.updateState(.failed(error.localizedDescription))
+            if isComplete || error != nil {
+                self.removeConnection(id)
             } else {
-                self.receiveLoop()
+                self.receiveLoop(client, id: id)
             }
         }
     }
 
-    private func processPackets() {
+    private func processPackets(_ client: ClientConnection) {
         while true {
             do {
-                guard let payload = try filter.popNextPacket() else { break }
+                guard let payload = try client.filter.popNextPacket() else { break }
                 let message = try Message.decode(payload: payload)
-                handleMessage(message)
+                handleMessage(message, from: client)
             } catch {
                 print("Server parse error: \(error)")
                 break
@@ -107,16 +125,24 @@ public final class ServerSession: @unchecked Sendable {
         }
     }
 
-    private func handleMessage(_ msg: Message) {
+    private func handleMessage(_ msg: Message, from client: ClientConnection) {
         switch msg {
         case .helloBack:
-            send(message: .queryInfo)
+            send(message: .queryInfo, to: client)
         case .info:
-            send(message: .infoAck)
-            send(message: .setOptions(options: []))
+            send(message: .infoAck, to: client)
+            send(message: .setOptions(options: []), to: client)
             updateState(.ready)
         default:
             break
+        }
+    }
+
+    private func removeConnection(_ id: UUID) {
+        guard let client = connections.removeValue(forKey: id) else { return }
+        client.connection.cancel()
+        if connections.isEmpty, listener != nil {
+            updateState(.connecting)
         }
     }
 }

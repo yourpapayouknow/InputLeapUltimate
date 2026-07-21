@@ -201,3 +201,5 @@
 - BUG-08 已实现 DSOP id/value 对校验和持久状态；clipboard sharing/size 已接入消息门禁，heartbeat 原值供下一提交消费；全量 13/13 tests 通过，待提交。
 - BUG-08 已提交为 `62683c3`。
 - BUG-03 已按 DSOP heartbeat 建立 rate×3 one-shot 死亡窗口，任意入站数据重置；异常断开按 1 秒默认间隔重连，显式 Stop 会取消 timer/retry；全量 14/14 tests 通过，待提交。
+- BUG-03 已提交为 `394f178`。
+- BUG-04 已改为每个 NWConnection 独立持有 PacketStreamFilter 和握手/接收路径；广播 API 保留，断开单个 client 不影响其他 client；双客户端回归及全量 15/15 tests 通过，待提交。

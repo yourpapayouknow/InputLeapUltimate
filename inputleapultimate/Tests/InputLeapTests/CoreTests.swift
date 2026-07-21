@@ -71,4 +71,31 @@ struct CoreTests {
         client.disconnect()
         server.stop()
     }
+
+    @Test func testServerKeepsTwoClientConnections() async throws {
+        let server = ServerSession()
+        let first = ClientSession(clientName: "first")
+        let second = ClientSession(clientName: "second")
+        var firstReady = false
+        var secondReady = false
+
+        first.onStateChanged = { if case .ready = $0 { firstReady = true } }
+        second.onStateChanged = { if case .ready = $0 { secondReady = true } }
+
+        let port: UInt16 = 24900
+        try server.start(port: port)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        first.connect(host: "127.0.0.1", port: port)
+        second.connect(host: "127.0.0.1", port: port)
+
+        for _ in 0..<30 where !firstReady || !secondReady {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        #expect(firstReady)
+        #expect(secondReady)
+        first.disconnect()
+        second.disconnect()
+        server.stop()
+    }
 }
