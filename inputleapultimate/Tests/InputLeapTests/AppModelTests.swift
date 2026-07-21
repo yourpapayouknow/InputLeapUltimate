@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import InputLeapApp
+@testable import InputLeapCore
 
 struct AppModelTests {
     @Test @MainActor func testMainWindowSettingsPersist() {
@@ -105,6 +106,57 @@ struct AppModelTests {
         #expect(model.runState == .running)
         #expect(model.controlChannelEncrypted)
         #expect(!model.sslFingerprint.isEmpty)
+    }
+
+    @Test @MainActor func testTLSFirstPeerTrustIsPersisted() async throws {
+        let originalPEM = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
+        guard FileManager.default.fileExists(atPath: originalPEM.path) else { return }
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sslDirectory = root.appendingPathComponent("SSL")
+        try FileManager.default.createDirectory(at: sslDirectory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(
+            at: originalPEM,
+            to: sslDirectory.appendingPathComponent("InputLeap.pem")
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let identity = try ControlTLSIdentity(pemURL: originalPEM)
+        let serverTLS = try ControlTLSConfiguration(
+            identity: identity,
+            trustedPeerCertificateSHA256: [],
+            requiresPeerAuthentication: false
+        )
+        let server = ServerSession(tlsConfiguration: serverTLS)
+        try server.start(port: 24_905)
+        defer { server.stop() }
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        let suite = "InputLeapAppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = AppModel(
+            defaults: defaults,
+            accessibilityTrusted: { true },
+            sslDirectory: sslDirectory,
+            confirmPeerTrust: { _ in true }
+        )
+        model.role = .client
+        model.serverIP = "127.0.0.1"
+        model.settings.enableTLS = true
+        model.settings.port = 24_905
+        defer { if model.isActive { model.stop() } }
+
+        model.start()
+        for _ in 0..<30 where model.runState != .running {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        let trustedURL = sslDirectory.appendingPathComponent("Fingerprints/TrustedServers.txt")
+        #expect(model.runState == .running)
+        #expect(model.controlChannelEncrypted)
+        #expect(try readInputLeapSHA256Fingerprints(at: trustedURL) == [identity.certificateSHA256])
     }
 
     @Test func testMovingScreenOntoOccupiedCellSwapsScreens() {

@@ -219,3 +219,5 @@
 - 最终复核未把 fail-closed 误报修复当作 TLS parity 完成：继续沿用原版 `InputLeap.pem`、`Local.txt`、`TrustedServers.txt` 与 `TrustedClients.txt` 实现真实控制通道 TLS。
 - 控制 TLS 已在 ClientSession/ServerSession 使用 Network.framework TLS-over-TCP；原版 PEM 通过独立临时钥匙串形成 `SecIdentity`，SHA-256 指纹固定沿用原版数据库格式。证书/信任缺失继续 fail closed，锁图标只随实际 TLS transport 状态变化。
 - 新增原版指纹文件解析、TLS Client/Server 回环握手和 AppModel 加密状态测试；Core 7/7、AppModel 6/6、全量 24/24 tests 通过，Release 构建零警告，待独立提交。
+- 控制通道真实 TLS 已提交为 `838a55b`。
+- 补齐未知对端证书的首次信任流程：主线程显示 SHA-256 指纹与 Trust/Cancel，接受后写入原版数据库格式并继续 TLS verify；重复接受不会重复记录。Core 8/8、AppModel 7/7、全量 26/26 tests 通过，Release 构建零警告，待独立提交。

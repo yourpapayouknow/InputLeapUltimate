@@ -234,6 +234,7 @@
 - BUG-02 已按不可绕过的双向认证边界修复：sender/receiver API 均要求本机 `SecIdentity` 和 32-byte 对端证书 SHA-256 指纹，双方都启用 peer authentication，并只接受叶证书指纹常量时间匹配的连接。QUIC 尚无 App/CLI 调用方，因此不存在需迁移的旧无认证调用路径。
 - EXTRA-02 的根因是 UI 把可持久化的 `enableTLS` 偏好误当作实时连接事实，而两种 session 均固定构造 `.tcp`。实际修复复用原版 `InputLeap.pem` 和 `FingerprintDatabase` 的 `v2:sha256:<hex>` 文件，通过 Network.framework 建立 TLS-over-TCP；客户端始终固定 server 指纹，服务端仅在 “Require client certificate” 开启时固定 client 指纹。身份存放在进程级临时钥匙串，避免把原版私钥写进默认钥匙串。
 - 原版当前运行命令包含 `--disable-crypto --disable-client-cert-checking`，因此未重启或改动正在使用的原版网络状态；真实互操作本轮只做 Swift TLS loopback，原版 TLS 进程级互操作留给用户主动开启原版 SSL 后验证。
+- 原版遇到未知证书时由 GUI 解析 fingerprint log、提示用户并写入对应 trust database 后重连。Swift 版在 Network.framework verify block 中同步转交主线程显示指纹确认；接受后写入相同 `v2:sha256:<hex>` 格式并继续本次握手，拒绝则 verify 失败，不需要先借助原版建立信任。
 
 ## 待补证据
 

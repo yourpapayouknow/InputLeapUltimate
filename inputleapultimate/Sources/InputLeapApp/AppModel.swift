@@ -118,6 +118,7 @@ final class AppModel: ObservableObject {
     private let defaults: UserDefaults
     private let accessibilityTrusted: () -> Bool
     private let sslDirectory: URL
+    private let confirmPeerTrust: @MainActor @Sendable (Data) -> Bool
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
     private var activeRole: AppRole?
@@ -126,11 +127,13 @@ final class AppModel: ObservableObject {
     init(
         defaults: UserDefaults = .standard,
         accessibilityTrusted: @escaping () -> Bool = PlatformUtils.requestAccessibilityPermissions,
-        sslDirectory: URL = AppModel.defaultInputLeapSSLDirectory
+        sslDirectory: URL = AppModel.defaultInputLeapSSLDirectory,
+        confirmPeerTrust: @escaping @MainActor @Sendable (Data) -> Bool = AppModel.confirmPeerTrust
     ) {
         self.defaults = defaults
         self.accessibilityTrusted = accessibilityTrusted
         self.sslDirectory = sslDirectory
+        self.confirmPeerTrust = confirmPeerTrust
 
         let decoder = JSONDecoder()
         let savedSettings = defaults.data(forKey: "appSettings").flatMap { try? decoder.decode(AppSettings.self, from: $0) }
@@ -370,7 +373,26 @@ final class AppModel: ObservableObject {
         if requiresPeerAuthentication {
             let fileName = role == .client ? "TrustedServers.txt" : "TrustedClients.txt"
             let url = sslDirectory.appendingPathComponent("Fingerprints/\(fileName)")
+            let confirmPeerTrust = confirmPeerTrust
             trustedFingerprints = (try? readInputLeapSHA256Fingerprints(at: url)) ?? []
+            return try ControlTLSConfiguration(
+                identity: identity,
+                trustedPeerCertificateSHA256: trustedFingerprints,
+                requiresPeerAuthentication: true,
+                trustUnrecognizedPeer: { fingerprint in
+                    DispatchQueue.main.sync {
+                        guard confirmPeerTrust(fingerprint) else { return false }
+                        do {
+                            try trustInputLeapSHA256Fingerprint(fingerprint, at: url)
+                            return true
+                        } catch {
+                            let errorAlert = NSAlert(error: error)
+                            errorAlert.runModal()
+                            return false
+                        }
+                    }
+                }
+            )
         } else {
             trustedFingerprints = []
         }
@@ -384,6 +406,15 @@ final class AppModel: ObservableObject {
     private static var defaultInputLeapSSLDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/InputLeap/SSL")
+    }
+
+    private static func confirmPeerTrust(_ fingerprint: Data) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Security question"
+        alert.informativeText = "The peer's certificate fingerprint is:\n\n\(formatInputLeapFingerprint(fingerprint))\n\nTrust this peer?"
+        alert.addButton(withTitle: "Trust")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func configurationText() -> String {

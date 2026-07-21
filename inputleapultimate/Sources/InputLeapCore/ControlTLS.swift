@@ -126,23 +126,28 @@ public struct ControlTLSConfiguration: @unchecked Sendable {
     let identity: ControlTLSIdentity
     let trustedPeerCertificateSHA256: [Data]
     let requiresPeerAuthentication: Bool
+    let trustUnrecognizedPeer: (@Sendable (Data) -> Bool)?
 
     public var localCertificateSHA256: Data { identity.certificateSHA256 }
 
     public init(
         identity: ControlTLSIdentity,
         trustedPeerCertificateSHA256: [Data],
-        requiresPeerAuthentication: Bool
+        requiresPeerAuthentication: Bool,
+        trustUnrecognizedPeer: (@Sendable (Data) -> Bool)? = nil
     ) throws {
         guard trustedPeerCertificateSHA256.allSatisfy({ $0.count == SHA256.byteCount }) else {
             throw ControlTLSError.invalidFingerprint
         }
-        guard !requiresPeerAuthentication || !trustedPeerCertificateSHA256.isEmpty else {
+        guard !requiresPeerAuthentication
+                || !trustedPeerCertificateSHA256.isEmpty
+                || trustUnrecognizedPeer != nil else {
             throw ControlTLSError.noTrustedPeerCertificates
         }
         self.identity = identity
         self.trustedPeerCertificateSHA256 = trustedPeerCertificateSHA256
         self.requiresPeerAuthentication = requiresPeerAuthentication
+        self.trustUnrecognizedPeer = trustUnrecognizedPeer
     }
 }
 
@@ -169,6 +174,20 @@ public func readInputLeapSHA256Fingerprints(at url: URL) throws -> [Data] {
 
 public func formatInputLeapFingerprint(_ fingerprint: Data) -> String {
     fingerprint.map { String(format: "%02X", $0) }.joined(separator: ":")
+}
+
+public func trustInputLeapSHA256Fingerprint(_ fingerprint: Data, at url: URL) throws {
+    guard fingerprint.count == SHA256.byteCount else { throw ControlTLSError.invalidFingerprint }
+    let line = "v2:sha256:\(fingerprint.map { String(format: "%02x", $0) }.joined())"
+    let existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    guard !existing.split(whereSeparator: \.isNewline).contains(where: { $0 == line }) else { return }
+
+    try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(),
+        withIntermediateDirectories: true
+    )
+    let separator = existing.isEmpty || existing.hasSuffix("\n") ? "" : "\n"
+    try "\(existing)\(separator)\(line)\n".write(to: url, atomically: true, encoding: .utf8)
 }
 
 func peerCertificateSHA256(_ trust: sec_trust_t) -> Data? {
@@ -198,14 +217,16 @@ func makeControlParameters(_ configuration: ControlTLSConfiguration?) throws -> 
 
     if configuration.requiresPeerAuthentication {
         let trustedFingerprints = configuration.trustedPeerCertificateSHA256
+        let trustUnrecognizedPeer = configuration.trustUnrecognizedPeer
         sec_protocol_options_set_verify_block(securityOptions, { _, trust, completion in
             guard let actualFingerprint = peerCertificateSHA256(trust) else {
                 completion(false)
                 return
             }
-            completion(trustedFingerprints.contains {
+            let isTrusted = trustedFingerprints.contains {
                 constantTimeEqual(actualFingerprint, $0)
-            })
+            }
+            completion(isTrusted || trustUnrecognizedPeer?(actualFingerprint) == true)
         }, DispatchQueue(label: "inputleap.control.tls.verify"))
     }
 
