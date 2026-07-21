@@ -282,7 +282,16 @@ public final class ClientSession: @unchecked Sendable {
         case .hello(let major, let minor):
             send(message: .helloBack(major: major, minor: minor, clientName: clientName))
         case .queryInfo:
-            send(message: .info(x: 0, y: 0, w: 1920, h: 1080, warp: 0, mx: 960, my: 540))
+            let bounds = MacOSInputCapture.desktopBounds()
+            send(message: .info(
+                x: UInt16(clamping: bounds.x),
+                y: UInt16(clamping: bounds.y),
+                w: UInt16(clamping: bounds.width),
+                h: UInt16(clamping: bounds.height),
+                warp: 0,
+                mx: UInt16(clamping: bounds.width / 2),
+                my: UInt16(clamping: bounds.height / 2)
+            ))
         case .infoAck:
             break
         case .resetOptions:
@@ -304,8 +313,15 @@ public final class ClientSession: @unchecked Sendable {
             send(message: .noOp)
         case .keyDown(let key, let mask, _):
             injector.postKeyDown(keyID: key, mask: mask)
+        case .keyRepeat(let key, let mask, _, _):
+            injector.postKeyDown(keyID: key, mask: mask)
         case .keyUp(let key, let mask, _):
             injector.postKeyUp(keyID: key, mask: mask)
+        case .enter(let x, let y, _, let mask):
+            injector.setModifierMask(mask)
+            injector.postMouseMove(x: x, y: y)
+        case .leave:
+            injector.releaseAllModifiers()
         case .mouseMove(let x, let y):
             injector.postMouseMove(x: x, y: y)
         case .mouseRelative(let dx, let dy):

@@ -2,9 +2,16 @@ import Testing
 import Foundation
 import Network
 @testable import InputLeapCore
+@testable import InputLeapPlatform
 @testable import InputLeapProtocol
 
 struct CoreTests {
+    private final class ReceiveBox: @unchecked Sendable {
+        var data: Data?
+        var error: NWError?
+        var isComplete = false
+    }
+
     @Test func testKeepAliveMonitorFiresOnce() {
         let semaphore = DispatchSemaphore(value: 0)
         let monitor = KeepAliveMonitor(queue: DispatchQueue(label: "keepalive.test")) {
@@ -46,6 +53,100 @@ struct CoreTests {
         #expect(layout.neighbor(of: "server", toward: .up) == "up")
         #expect(layout.neighbor(of: "server", toward: .down) == "down")
         #expect(layout.neighbor(of: "left", toward: .left) == nil)
+    }
+
+    @Test func testServerRoutesGridEdgeThroughEnterAndLeaveMessages() throws {
+        let layout = ServerScreenLayout(
+            localScreenName: "server",
+            gridScreens: [["server", "client"]]
+        )
+        let server = ServerSession(screenLayout: layout)
+        let connection = NWConnection(host: "127.0.0.1", port: 24_907, using: .tcp)
+        let queue = DispatchQueue(label: "screen-switch.test")
+        let ready = DispatchSemaphore(value: 0)
+        let filter = PacketStreamFilter()
+
+        try server.start(port: 24_907)
+        defer {
+            connection.cancel()
+            server.stop()
+        }
+        connection.stateUpdateHandler = {
+            if case .ready = $0 { ready.signal() }
+        }
+        connection.start(queue: queue)
+        #expect(ready.wait(timeout: .now() + 1) == .success)
+
+        #expect(try receiveMessage(from: connection, filter: filter) == .hello(major: 1, minor: 6))
+        try send(.helloBack(major: 1, minor: 6, clientName: "client"), over: connection)
+        #expect(try receiveMessage(from: connection, filter: filter) == .queryInfo)
+        try send(.info(x: 0, y: 0, w: 100, h: 80, warp: 0, mx: 50, my: 40), over: connection)
+        #expect(try receiveMessage(from: connection, filter: filter) == .infoAck)
+        #expect(try receiveMessage(from: connection, filter: filter) == .setOptions(options: []))
+
+        let captured = server.routeCapturedInput(.mouseMoved(
+            x: 1919,
+            y: 540,
+            deltaX: 1,
+            deltaY: 0,
+            bounds: MacOSDisplayBounds(x: 0, y: 0, width: 1920, height: 1080),
+            modifierMask: 0x0010
+        ))
+        #expect(captured)
+        #expect(try receiveMessage(from: connection, filter: filter) == .enter(
+            x: 0,
+            y: 40,
+            seqNum: 1,
+            mask: 0x0010
+        ))
+
+        #expect(server.routeCapturedInput(.mouseMoved(
+            x: 1919,
+            y: 540,
+            deltaX: -1,
+            deltaY: 0,
+            bounds: MacOSDisplayBounds(x: 0, y: 0, width: 1920, height: 1080),
+            modifierMask: 0x0010
+        )))
+        #expect(try receiveMessage(from: connection, filter: filter) == .leave)
+    }
+
+    private func send(_ message: Message, over connection: NWConnection) throws {
+        let completion = DispatchSemaphore(value: 0)
+        let box = ReceiveBox()
+        connection.send(content: message.encodeFramed(), completion: .contentProcessed {
+            box.error = $0
+            completion.signal()
+        })
+        guard completion.wait(timeout: .now() + 1) == .success else {
+            throw NSError(domain: "CoreTests", code: 1)
+        }
+        if let error = box.error { throw error }
+    }
+
+    private func receiveMessage(from connection: NWConnection, filter: PacketStreamFilter) throws -> Message {
+        while true {
+            if let payload = try filter.popNextPacket() {
+                return try Message.decode(payload: payload)
+            }
+
+            let completion = DispatchSemaphore(value: 0)
+            let box = ReceiveBox()
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 4_096) { data, _, isComplete, error in
+                box.data = data
+                box.error = error
+                box.isComplete = isComplete
+                completion.signal()
+            }
+            guard completion.wait(timeout: .now() + 1) == .success else {
+                throw NSError(domain: "CoreTests", code: 1)
+            }
+            if let error = box.error { throw error }
+            guard let data = box.data, !data.isEmpty, !box.isComplete else {
+                throw NSError(domain: "CoreTests", code: 1)
+            }
+            filter.append(data)
+        }
     }
 
     @Test func testClientServerLoopbackHandshake() async throws {

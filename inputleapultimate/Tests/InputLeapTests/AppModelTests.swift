@@ -90,7 +90,8 @@ struct AppModelTests {
         let model = AppModel(
             defaults: defaults,
             accessibilityTrusted: { true },
-            sslDirectory: sslDirectory
+            sslDirectory: sslDirectory,
+            serverInputCapture: nil
         )
         model.role = .server
         model.settings.enableTLS = true

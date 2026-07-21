@@ -47,10 +47,10 @@ struct PlatformTests {
     @Test func testMouseModifierStateTracksKeyMasks() {
         let injector = MacOSInputInjector()
 
-        injector.updateModifierMask(0x001a)
+        injector.setModifierMask(0x001a)
         #expect(injector.currentModifierFlags == [.maskShift, .maskAlternate, .maskCommand])
 
-        injector.updateModifierMask(0)
+        injector.setModifierMask(0)
         #expect(injector.currentModifierFlags.isEmpty)
     }
 

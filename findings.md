@@ -248,6 +248,7 @@
 - BUG-11 成立。当前静态键表确实缺少 `0xEFBE...0xEFC9` 的 F1-F12，也缺少 ANSI 标点键；原版 macOS key state 明确提供 F1-F12 映射，普通标点由系统键盘资源映射。
 - BUG-12 的“断网回调永不返回”描述不准确：`NWConnection.receive` 的 error/nil data 会让 continuation 抛错，且临时文件已有 `defer` 删除。但本机 SDK 实测 `NWProtocolQUIC.Options.idleTimeout` 默认值为 `4294967295` ms（约 49.7 天），黑洞连接会实际长期占用任务；同时 receiver task 结束后未主动 cancel connection。需要设置有限 idle timeout 并在 task 退出时关闭连接。
 - BUG-13 成立且范围大于局部绑定：`ServerConfiguration` 只持久化并导出文本，`AppModel.start()` 构造 `ServerSession` 时完全未传布局；源码树也没有服务端 macOS 输入捕获组件。原版完整路径包含本机事件捕获、邻居映射、活动屏幕状态、边缘坐标变换、当前 client 的 `leave`/目标 client 的 `enter`，因此必须作为纵向功能切片实现，不能用硬编码 client 广播冒充修复。
+- BUG-13 修复后的实际路径为：AppModel 当前配置 → `ServerScreenLayout` → `MacOSInputCapture` CGEventTap → `ServerSession.routeCapturedInput` → 按 client hello/info 记录的名称与尺寸选择目标 → `CINN`/输入消息/`COUT`。本机到远端、远端到本机及远端到远端都使用同一邻接与坐标映射逻辑；没有 connected neighbor 时保持并钳制在当前屏幕。
 
 - 主源码目录类型、当前 Swift 完成度、构建入口与测试状态。
 - 三个 reference 的 commit、license、核心架构、文件/剪贴板实现和协议细节。

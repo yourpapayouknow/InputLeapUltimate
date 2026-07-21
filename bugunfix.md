@@ -20,7 +20,7 @@
 | BUG-10 | 成立；原版把维护的 modifier state 附加到鼠标/滚轮事件 | 已修复，29/29 tests | `fix: preserve modifiers on injected mouse events` |
 | BUG-11 | 成立；当前缺少 F1-F12 与 ANSI 标点物理键映射 | 已修复，30/30 tests | `fix: complete macOS function and punctuation keys` |
 | BUG-12 | 部分描述修正：断线会回调且临时文件已有 defer；默认 idle timeout 约 49.7 天且 task 退出未关连接 | 已修复，31/31 tests | `fix: bound QUIC transfer idle time` |
-| BUG-13 | 成立；不仅未注入网格，服务端输入捕获与活动屏幕切换状态也尚未实现 | 已确认，待实现 | N/A |
+| BUG-13 | 成立；不仅未注入网格，服务端输入捕获与活动屏幕切换状态也尚未实现 | 已修复，34/34 tests | `feat: model server screen grid neighbors` + `feat: capture native macOS server input` + `fix: wire server grid edge switching` |
 
 ---
 
@@ -111,6 +111,7 @@
 - **风险**: 多屏幕边缘跨屏切换依赖硬编码或单机局域网状态。
 - **建议修复方向**: 将 `ServerConfiguration` 屏幕布局注入到 `ServerSession` 中，监听鼠标位置达到边缘时计算相邻屏幕并发布切屏消息。
 - **核验记录**: `AppModel.start()` 当前构造 `ServerSession` 时未传入任何布局，源码也没有服务端 macOS 输入捕获类。原版切屏还维护 active screen、坐标、方向、leave/enter 顺序和目标 client；因此该项需要完整纵向实现，不能只增加一个网格参数或广播 `CINN`/`COUT`。
+- **修复记录**: 新增大小写不敏感的网格邻接模型和 macOS `CGEventTap` 捕获；App 启动 server 时注入当前屏幕名、5×3 网格及捕获器。ServerSession 记录 client 名称/尺寸与 active screen，在本机边缘发送目标 `CINN`，远端越界时按网格发送当前 `COUT` 后进入本机或下一 client，并转发远端键盘、移动、点击和滚轮。Client 补齐 enter/leave、repeat、modifier 释放与真实桌面尺寸处理。回环测试验证右边缘 `CINN` 及反向 `COUT` 的真实线消息。
 
 ---
 

@@ -7,6 +7,9 @@ public final class ServerSession: @unchecked Sendable {
     private final class ClientConnection: @unchecked Sendable {
         let connection: NWConnection
         let filter = PacketStreamFilter()
+        var name: String?
+        var width: Int32 = 1_920
+        var height: Int32 = 1_080
 
         init(_ connection: NWConnection) {
             self.connection = connection
@@ -17,18 +20,44 @@ public final class ServerSession: @unchecked Sendable {
     private var connections: [UUID: ClientConnection] = [:]
     private let queue = DispatchQueue(label: "inputleap.server.queue")
     private let tlsConfiguration: ControlTLSConfiguration?
+    private let screenLayout: ServerScreenLayout?
+    private let inputCapture: MacOSInputCapture?
+    private var activeScreenName: String?
+    private var activeX: Int32 = 0
+    private var activeY: Int32 = 0
+    private var enterSequence: UInt32 = 0
+    private var lastLocalBounds: MacOSDisplayBounds?
 
     public private(set) var state: SessionState = .disconnected
     public var usesTLS: Bool { tlsConfiguration != nil }
     public var onStateChanged: ((SessionState) -> Void)?
 
-    public init(tlsConfiguration: ControlTLSConfiguration? = nil) {
+    public init(
+        tlsConfiguration: ControlTLSConfiguration? = nil,
+        screenLayout: ServerScreenLayout? = nil,
+        inputCapture: MacOSInputCapture? = nil
+    ) {
         self.tlsConfiguration = tlsConfiguration
+        self.screenLayout = screenLayout
+        self.inputCapture = inputCapture
+        self.activeScreenName = screenLayout?.localScreenName
     }
 
     public func start(port: UInt16 = 24800) throws {
+        if let inputCapture {
+            try inputCapture.start { [weak self] event in
+                self?.routeCapturedInput(event) ?? false
+            }
+        }
+
         let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24800
-        let listener = try NWListener(using: makeControlParameters(tlsConfiguration), on: endpointPort)
+        let listener: NWListener
+        do {
+            listener = try NWListener(using: makeControlParameters(tlsConfiguration), on: endpointPort)
+        } catch {
+            inputCapture?.stop()
+            throw error
+        }
         self.listener = listener
 
         listener.newConnectionHandler = { [weak self] conn in
@@ -40,6 +69,7 @@ public final class ServerSession: @unchecked Sendable {
             case .ready:
                 self?.updateState(.connecting)
             case .failed(let err):
+                self?.inputCapture?.stop()
                 self?.updateState(.failed(err.localizedDescription))
             case .cancelled:
                 self?.updateState(.disconnected)
@@ -57,6 +87,8 @@ public final class ServerSession: @unchecked Sendable {
         listener?.cancel()
         listener = nil
         activeConnections.forEach { $0.connection.cancel() }
+        inputCapture?.stop()
+        activeScreenName = screenLayout?.localScreenName
         updateState(.disconnected)
     }
 
@@ -91,6 +123,10 @@ public final class ServerSession: @unchecked Sendable {
 
     public func send(message: Message) {
         connections.values.forEach { send(message: message, to: $0) }
+    }
+
+    func routeCapturedInput(_ event: MacOSCapturedInputEvent) -> Bool {
+        queue.sync { processCapturedInput(event) }
     }
 
     private func send(message: Message, to client: ClientConnection) {
@@ -133,9 +169,12 @@ public final class ServerSession: @unchecked Sendable {
 
     private func handleMessage(_ msg: Message, from client: ClientConnection) {
         switch msg {
-        case .helloBack:
+        case .helloBack(_, _, let clientName):
+            client.name = clientName
             send(message: .queryInfo, to: client)
-        case .info:
+        case .info(_, _, let width, let height, _, _, _):
+            client.width = max(1, Int32(width))
+            client.height = max(1, Int32(height))
             send(message: .infoAck, to: client)
             send(message: .setOptions(options: []), to: client)
             updateState(.ready)
@@ -147,8 +186,283 @@ public final class ServerSession: @unchecked Sendable {
     private func removeConnection(_ id: UUID) {
         guard let client = connections.removeValue(forKey: id) else { return }
         client.connection.cancel()
+        if let name = client.name, isActiveScreen(name) {
+            returnToLocalScreen()
+        }
         if connections.isEmpty, listener != nil {
             updateState(.connecting)
         }
+    }
+
+    private func processCapturedInput(_ event: MacOSCapturedInputEvent) -> Bool {
+        guard let screenLayout else { return false }
+        let localScreenName = screenLayout.localScreenName
+
+        if activeScreenName == nil {
+            activeScreenName = localScreenName
+        }
+
+        switch event {
+        case .mouseMoved(let x, let y, let deltaX, let deltaY, let bounds, let modifierMask):
+            lastLocalBounds = bounds
+            if isActiveScreen(localScreenName) {
+                return switchFromLocalIfNeeded(
+                    x: x,
+                    y: y,
+                    bounds: bounds,
+                    modifierMask: modifierMask
+                )
+            }
+            return moveOnRemoteScreen(deltaX: deltaX, deltaY: deltaY, modifierMask: modifierMask)
+        case .mouseDown(let button, _):
+            return sendToActiveRemote(.mouseDown(button: button))
+        case .mouseUp(let button, _):
+            return sendToActiveRemote(.mouseUp(button: button))
+        case .mouseWheel(let xDelta, let yDelta, _):
+            return sendToActiveRemote(.mouseWheel(xDelta: xDelta, yDelta: yDelta))
+        case .keyDown(let keyID, let modifierMask, let isRepeat):
+            guard !isActiveScreen(localScreenName) else { return false }
+            if let keyID {
+                let message: Message = isRepeat
+                    ? .keyRepeat(key: keyID, mask: modifierMask, count: 1, button: 0)
+                    : .keyDown(key: keyID, mask: modifierMask, button: 0)
+                _ = sendToActiveRemote(message)
+            }
+            return true
+        case .keyUp(let keyID, let modifierMask):
+            guard !isActiveScreen(localScreenName) else { return false }
+            if let keyID {
+                _ = sendToActiveRemote(.keyUp(key: keyID, mask: modifierMask, button: 0))
+            }
+            return true
+        }
+    }
+
+    private func switchFromLocalIfNeeded(
+        x: Int32,
+        y: Int32,
+        bounds: MacOSDisplayBounds,
+        modifierMask: UInt16
+    ) -> Bool {
+        guard let screenLayout,
+              let direction = edgeDirection(x: x, y: y, bounds: bounds),
+              let neighborName = screenLayout.neighbor(of: screenLayout.localScreenName, toward: direction),
+              let target = client(named: neighborName) else { return false }
+
+        let point = mappedEntryPoint(
+            direction: direction,
+            sourceX: x - bounds.x,
+            sourceY: y - bounds.y,
+            sourceWidth: bounds.width,
+            sourceHeight: bounds.height,
+            destinationWidth: target.width,
+            destinationHeight: target.height
+        )
+        enterSequence &+= 1
+        send(
+            message: .enter(
+                x: UInt16(clamping: point.x),
+                y: UInt16(clamping: point.y),
+                seqNum: enterSequence,
+                mask: modifierMask
+            ),
+            to: target
+        )
+        activeScreenName = target.name
+        activeX = point.x
+        activeY = point.y
+        return true
+    }
+
+    private func moveOnRemoteScreen(deltaX: Int32, deltaY: Int32, modifierMask: UInt16) -> Bool {
+        guard let screenLayout,
+              let activeName = activeScreenName,
+              let current = client(named: activeName) else {
+            returnToLocalScreen()
+            return false
+        }
+
+        activeX = Int32(clamping: Int64(activeX) + Int64(deltaX))
+        activeY = Int32(clamping: Int64(activeY) + Int64(deltaY))
+        guard let direction = edgeDirection(
+            x: activeX,
+            y: activeY,
+            bounds: MacOSDisplayBounds(x: 0, y: 0, width: current.width, height: current.height),
+            outsideOnly: true
+        ) else {
+            sendActiveMousePosition(to: current)
+            return true
+        }
+
+        guard let neighborName = screenLayout.neighbor(of: activeName, toward: direction) else {
+            clampActivePosition(to: current)
+            sendActiveMousePosition(to: current)
+            return true
+        }
+
+        if neighborName.caseInsensitiveCompare(screenLayout.localScreenName) == .orderedSame {
+            send(message: .leave, to: current)
+            warpCursorBackToLocal(
+                direction: direction,
+                sourceWidth: current.width,
+                sourceHeight: current.height
+            )
+            activeScreenName = screenLayout.localScreenName
+            return true
+        }
+
+        guard let target = client(named: neighborName) else {
+            clampActivePosition(to: current)
+            sendActiveMousePosition(to: current)
+            return true
+        }
+
+        let point = mappedEntryPoint(
+            direction: direction,
+            sourceX: activeX,
+            sourceY: activeY,
+            sourceWidth: current.width,
+            sourceHeight: current.height,
+            destinationWidth: target.width,
+            destinationHeight: target.height
+        )
+        send(message: .leave, to: current)
+        enterSequence &+= 1
+        send(
+            message: .enter(
+                x: UInt16(clamping: point.x),
+                y: UInt16(clamping: point.y),
+                seqNum: enterSequence,
+                mask: modifierMask
+            ),
+            to: target
+        )
+        activeScreenName = target.name
+        activeX = point.x
+        activeY = point.y
+        return true
+    }
+
+    private func sendToActiveRemote(_ message: Message) -> Bool {
+        guard let screenLayout,
+              let activeName = activeScreenName,
+              activeName.caseInsensitiveCompare(screenLayout.localScreenName) != .orderedSame,
+              let client = client(named: activeName) else { return false }
+        send(message: message, to: client)
+        return true
+    }
+
+    private func sendActiveMousePosition(to client: ClientConnection) {
+        send(
+            message: .mouseMove(x: UInt16(clamping: activeX), y: UInt16(clamping: activeY)),
+            to: client
+        )
+    }
+
+    private func clampActivePosition(to client: ClientConnection) {
+        activeX = min(max(0, activeX), client.width - 1)
+        activeY = min(max(0, activeY), client.height - 1)
+    }
+
+    private func returnToLocalScreen() {
+        activeScreenName = screenLayout?.localScreenName
+        if let bounds = lastLocalBounds {
+            inputCapture?.warpCursor(
+                x: bounds.x + bounds.width / 2,
+                y: bounds.y + bounds.height / 2
+            )
+        }
+    }
+
+    private func warpCursorBackToLocal(
+        direction: ScreenDirection,
+        sourceWidth: Int32,
+        sourceHeight: Int32
+    ) {
+        guard let bounds = lastLocalBounds else { return }
+        let xFraction = normalized(activeX, length: sourceWidth)
+        let yFraction = normalized(activeY, length: sourceHeight)
+        let x: Int32
+        let y: Int32
+        switch direction {
+        case .left:
+            x = bounds.x + bounds.width - 2
+            y = bounds.y + scaled(yFraction, length: bounds.height)
+        case .right:
+            x = bounds.x + 1
+            y = bounds.y + scaled(yFraction, length: bounds.height)
+        case .up:
+            x = bounds.x + scaled(xFraction, length: bounds.width)
+            y = bounds.y + bounds.height - 2
+        case .down:
+            x = bounds.x + scaled(xFraction, length: bounds.width)
+            y = bounds.y + 1
+        }
+        inputCapture?.warpCursor(x: x, y: y)
+    }
+
+    private func mappedEntryPoint(
+        direction: ScreenDirection,
+        sourceX: Int32,
+        sourceY: Int32,
+        sourceWidth: Int32,
+        sourceHeight: Int32,
+        destinationWidth: Int32,
+        destinationHeight: Int32
+    ) -> (x: Int32, y: Int32) {
+        let xFraction = normalized(sourceX, length: sourceWidth)
+        let yFraction = normalized(sourceY, length: sourceHeight)
+        switch direction {
+        case .left:
+            return (destinationWidth - 1, scaled(yFraction, length: destinationHeight))
+        case .right:
+            return (0, scaled(yFraction, length: destinationHeight))
+        case .up:
+            return (scaled(xFraction, length: destinationWidth), destinationHeight - 1)
+        case .down:
+            return (scaled(xFraction, length: destinationWidth), 0)
+        }
+    }
+
+    private func normalized(_ position: Int32, length: Int32) -> Double {
+        guard length > 1 else { return 0 }
+        return min(1, max(0, Double(position) / Double(length - 1)))
+    }
+
+    private func scaled(_ fraction: Double, length: Int32) -> Int32 {
+        guard length > 1 else { return 0 }
+        return Int32((fraction * Double(length - 1)).rounded())
+    }
+
+    private func edgeDirection(
+        x: Int32,
+        y: Int32,
+        bounds: MacOSDisplayBounds,
+        outsideOnly: Bool = false
+    ) -> ScreenDirection? {
+        let maximumX = bounds.x + bounds.width - 1
+        let maximumY = bounds.y + bounds.height - 1
+        if outsideOnly {
+            if x < bounds.x { return .left }
+            if x > maximumX { return .right }
+            if y < bounds.y { return .up }
+            if y > maximumY { return .down }
+        } else {
+            if x <= bounds.x { return .left }
+            if x >= maximumX { return .right }
+            if y <= bounds.y { return .up }
+            if y >= maximumY { return .down }
+        }
+        return nil
+    }
+
+    private func client(named name: String) -> ClientConnection? {
+        connections.values.first {
+            $0.name?.caseInsensitiveCompare(name) == .orderedSame
+        }
+    }
+
+    private func isActiveScreen(_ name: String) -> Bool {
+        activeScreenName?.caseInsensitiveCompare(name) == .orderedSame
     }
 }

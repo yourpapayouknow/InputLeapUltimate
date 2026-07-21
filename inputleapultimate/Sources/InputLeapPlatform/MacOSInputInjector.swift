@@ -69,7 +69,7 @@ public final class MacOSInputInjector {
     }
 
     public func postKeyDown(keyID: UInt16, mask: UInt16) {
-        updateModifierMask(mask)
+        setModifierMask(mask)
         guard let keyCode = MacOSKeyMap.keyIDToCGKeyCode(keyID) else { return }
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true) else { return }
         event.flags = currentModifierFlags
@@ -77,14 +77,30 @@ public final class MacOSInputInjector {
     }
 
     public func postKeyUp(keyID: UInt16, mask: UInt16) {
-        updateModifierMask(mask)
+        setModifierMask(mask)
         guard let keyCode = MacOSKeyMap.keyIDToCGKeyCode(keyID) else { return }
         guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else { return }
         event.flags = currentModifierFlags
         event.post(tap: .cghidEventTap)
     }
 
-    func updateModifierMask(_ mask: UInt16) {
+    public func setModifierMask(_ mask: UInt16) {
         currentModifierFlags = MacOSKeyMap.maskToCGEventFlags(mask)
+    }
+
+    public func releaseAllModifiers() {
+        var flags = currentModifierFlags
+        for (flag, keyCode) in [
+            (CGEventFlags.maskCommand, CGKeyCode(0x37)),
+            (.maskAlternate, CGKeyCode(0x3A)),
+            (.maskControl, CGKeyCode(0x3B)),
+            (.maskShift, CGKeyCode(0x38)),
+        ] where flags.contains(flag) {
+            flags.remove(flag)
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else { continue }
+            event.flags = flags
+            event.post(tap: .cghidEventTap)
+        }
+        currentModifierFlags = currentModifierFlags.contains(.maskAlphaShift) ? .maskAlphaShift : []
     }
 }

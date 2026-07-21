@@ -243,3 +243,6 @@
 - BUG-13 第一切片已建立大小写不敏感的 5×3 直接邻接模型；左右上下及无邻居回归通过，全量 Swift Testing 32/32 通过，待独立提交。
 - BUG-13 第一切片已提交为 `dab5747`。
 - BUG-13 第二切片新增原生 `CGEventTap` 捕获键盘、修饰键、移动/拖动、点击与滚轮，并提供桌面 bounds 与 cursor warp；同时补齐 server 发送所需的 CGKeyCode 反向 KeyID 映射。定向测试及全量 Swift Testing 33/33 通过，待独立提交。
+- BUG-13 第二切片已提交为 `4f96639`。
+- BUG-13 最终切片的首个测试编译除预期缺少 session API 外，还发现测试错误地使用不存在的 `CocoaError.networkConnectionLost`；改用测试域 NSError 后未重复该错误。
+- BUG-13 已把 App 网格/本机名/捕获器注入 ServerSession，握手记录 client 名称与真实尺寸，并实现 active screen、坐标映射、CINN/COUT 及远端输入转发；Client 补齐 enter/leave/repeat 与真实桌面 info。真实 TCP 回环切屏测试、全量 Swift Testing 34/34 和 Release 构建均通过，待独立提交。

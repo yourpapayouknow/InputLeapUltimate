@@ -119,6 +119,7 @@ final class AppModel: ObservableObject {
     private let accessibilityTrusted: () -> Bool
     private let sslDirectory: URL
     private let confirmPeerTrust: @MainActor @Sendable (Data) -> Bool
+    private let serverInputCapture: MacOSInputCapture?
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
     private var activeRole: AppRole?
@@ -128,12 +129,14 @@ final class AppModel: ObservableObject {
         defaults: UserDefaults = .standard,
         accessibilityTrusted: @escaping () -> Bool = PlatformUtils.requestAccessibilityPermissions,
         sslDirectory: URL = AppModel.defaultInputLeapSSLDirectory,
-        confirmPeerTrust: @escaping @MainActor @Sendable (Data) -> Bool = AppModel.confirmPeerTrust
+        confirmPeerTrust: @escaping @MainActor @Sendable (Data) -> Bool = AppModel.confirmPeerTrust,
+        serverInputCapture: MacOSInputCapture? = MacOSInputCapture()
     ) {
         self.defaults = defaults
         self.accessibilityTrusted = accessibilityTrusted
         self.sslDirectory = sslDirectory
         self.confirmPeerTrust = confirmPeerTrust
+        self.serverInputCapture = serverInputCapture
 
         let decoder = JSONDecoder()
         let savedSettings = defaults.data(forKey: "appSettings").flatMap { try? decoder.decode(AppSettings.self, from: $0) }
@@ -250,7 +253,14 @@ final class AppModel: ObservableObject {
         switch role {
         case .server:
             do {
-                serverEngine = ServerSession(tlsConfiguration: tlsConfiguration)
+                serverEngine = ServerSession(
+                    tlsConfiguration: tlsConfiguration,
+                    screenLayout: ServerScreenLayout(
+                        localScreenName: settings.screenName,
+                        gridScreens: serverConfiguration.gridScreens
+                    ),
+                    inputCapture: serverInputCapture
+                )
                 configureServerEngineCallback()
                 try serverEngine.start(port: UInt16(clamping: settings.port))
                 if let tlsConfiguration {
