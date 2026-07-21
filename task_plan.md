@@ -118,7 +118,7 @@
 - [x] 固化审计与修复计划基线。
 - [x] BUG-05：拒绝奇数字节 UTF-16 clipboard payload。
 - [x] BUG-08：解析并应用 DSOP 选项。
-- [ ] BUG-03：实现 keep-alive 死亡窗口与客户端重连。
+- [x] BUG-03：实现 keep-alive 死亡窗口与客户端重连。
 - [ ] BUG-04：隔离服务端连接与 packet filter 状态。
 - [ ] BUG-06：把 Accessibility 权限门禁接入 App 状态。
 - [ ] BUG-01：文件发送与校验全程流式处理。

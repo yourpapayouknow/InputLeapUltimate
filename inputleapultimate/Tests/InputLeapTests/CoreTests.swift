@@ -4,6 +4,18 @@ import Foundation
 @testable import InputLeapProtocol
 
 struct CoreTests {
+    @Test func testKeepAliveMonitorFiresOnce() {
+        let semaphore = DispatchSemaphore(value: 0)
+        let monitor = KeepAliveMonitor(queue: DispatchQueue(label: "keepalive.test")) {
+            semaphore.signal()
+        }
+
+        monitor.reset(after: 0.01)
+
+        #expect(semaphore.wait(timeout: .now() + 1) == .success)
+        #expect(semaphore.wait(timeout: .now() + 0.05) == .timedOut)
+    }
+
     @Test func testClientOptionsParsePairsAndRejectOddLists() {
         let options = ClientOptions(wireValues: [
             ClientOptions.heartbeat, 3_000,
@@ -12,6 +24,7 @@ struct CoreTests {
         ])
 
         #expect(options?[ClientOptions.heartbeat] == 3_000)
+        #expect(options?.heartbeatRate == 3.0)
         #expect(options?.clipboardSharingEnabled == true)
         #expect(options?.maximumClipboardSize == 1_048_576)
         #expect(ClientOptions(wireValues: [ClientOptions.heartbeat]) == nil)

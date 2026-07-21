@@ -36,6 +36,36 @@ public struct ClientOptions: Equatable, Sendable {
     public var maximumClipboardSize: Int? {
         self[Self.clipboardSharingSize].map { max(0, Int($0)) }
     }
+
+    public var heartbeatRate: TimeInterval? {
+        guard let milliseconds = self[Self.heartbeat], milliseconds > 0 else { return nil }
+        return TimeInterval(milliseconds) / 1_000
+    }
+}
+
+final class KeepAliveMonitor: @unchecked Sendable {
+    private let queue: DispatchQueue
+    private let onTimeout: @Sendable () -> Void
+    private var timer: DispatchSourceTimer?
+
+    init(queue: DispatchQueue, onTimeout: @escaping @Sendable () -> Void) {
+        self.queue = queue
+        self.onTimeout = onTimeout
+    }
+
+    func reset(after interval: TimeInterval) {
+        cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + interval)
+        timer.setEventHandler(handler: onTimeout)
+        self.timer = timer
+        timer.resume()
+    }
+
+    func cancel() {
+        timer?.cancel()
+        timer = nil
+    }
 }
 
 public final class ClientSession: @unchecked Sendable {
@@ -45,18 +75,40 @@ public final class ClientSession: @unchecked Sendable {
     private let injector = MacOSInputInjector()
     private let pasteboard = MacOSPasteboardManager()
     private let clientName: String
+    private let reconnectDelay: TimeInterval
+    private var endpoint: (host: String, port: UInt16)?
+    private var reconnectWorkItem: DispatchWorkItem?
+    private var keepAliveTimeout: TimeInterval?
+    private var shouldReconnect = false
+    private lazy var keepAliveMonitor = KeepAliveMonitor(queue: queue) { [weak self] in
+        self?.handleKeepAliveTimeout()
+    }
 
     public private(set) var state: SessionState = .disconnected
     public private(set) var options = ClientOptions()
     public var onStateChanged: ((SessionState) -> Void)?
 
-    public init(clientName: String = "mac") {
+    public init(clientName: String = "mac", reconnectDelay: TimeInterval = 1.0) {
         self.clientName = clientName
+        self.reconnectDelay = reconnectDelay
     }
 
     public func connect(host: String, port: UInt16 = 24800) {
-        let endpointHost = NWEndpoint.Host(host)
-        let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24800
+        endpoint = (host, port)
+        shouldReconnect = true
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+        startConnection()
+    }
+
+    private func startConnection() {
+        guard let endpoint else { return }
+        connection?.cancel()
+        filter.reset()
+        keepAliveMonitor.cancel()
+
+        let endpointHost = NWEndpoint.Host(endpoint.host)
+        let endpointPort = NWEndpoint.Port(rawValue: endpoint.port) ?? 24800
         let conn = NWConnection(host: endpointHost, port: endpointPort, using: .tcp)
         self.connection = conn
 
@@ -64,14 +116,15 @@ public final class ClientSession: @unchecked Sendable {
 
         conn.stateUpdateHandler = { [weak self] connState in
             guard let self = self else { return }
+            guard self.connection === conn else { return }
             switch connState {
             case .ready:
                 self.updateState(.handshaking)
-                self.receiveLoop()
-            case .failed(let error):
-                self.updateState(.failed(error.localizedDescription))
+                self.receiveLoop(conn)
+            case .failed:
+                self.handleConnectionLoss(conn)
             case .cancelled:
-                self.updateState(.disconnected)
+                self.handleConnectionLoss(conn)
             default:
                 break
             }
@@ -81,8 +134,14 @@ public final class ClientSession: @unchecked Sendable {
     }
 
     public func disconnect() {
-        connection?.cancel()
+        shouldReconnect = false
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+        keepAliveMonitor.cancel()
+        let conn = connection
         connection = nil
+        conn?.cancel()
+        filter.reset()
         updateState(.disconnected)
     }
 
@@ -101,24 +160,57 @@ public final class ClientSession: @unchecked Sendable {
         }))
     }
 
-    private func receiveLoop() {
-        guard let conn = connection else { return }
+    private func receiveLoop(_ conn: NWConnection) {
+        guard connection === conn else { return }
         conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, context, isComplete, error in
             guard let self = self else { return }
+            guard self.connection === conn else { return }
 
             if let data = data, !data.isEmpty {
+                self.resetKeepAliveDeadline()
                 self.filter.append(data)
                 self.processPackets()
             }
 
-            if isComplete {
-                self.updateState(.disconnected)
-            } else if let error = error {
-                self.updateState(.failed(error.localizedDescription))
+            if isComplete || error != nil {
+                self.handleConnectionLoss(conn)
             } else {
-                self.receiveLoop()
+                self.receiveLoop(conn)
             }
         }
+    }
+
+    private func resetKeepAliveDeadline() {
+        guard let keepAliveTimeout else { return }
+        keepAliveMonitor.reset(after: keepAliveTimeout)
+    }
+
+    private func handleKeepAliveTimeout() {
+        guard let conn = connection else { return }
+        handleConnectionLoss(conn)
+    }
+
+    private func handleConnectionLoss(_ conn: NWConnection) {
+        guard connection === conn else { return }
+        keepAliveMonitor.cancel()
+        connection = nil
+        conn.cancel()
+        filter.reset()
+
+        guard shouldReconnect else {
+            updateState(.disconnected)
+            return
+        }
+
+        updateState(.connecting)
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self, self.shouldReconnect, self.connection == nil else { return }
+            self.reconnectWorkItem = nil
+            self.startConnection()
+        }
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = workItem
+        queue.asyncAfter(deadline: .now() + reconnectDelay, execute: workItem)
     }
 
     private func processPackets() {
@@ -145,6 +237,8 @@ public final class ClientSession: @unchecked Sendable {
             break
         case .resetOptions:
             options = ClientOptions()
+            keepAliveTimeout = nil
+            keepAliveMonitor.cancel()
         case .setOptions(let wireValues):
             guard let parsed = ClientOptions(wireValues: wireValues) else {
                 updateState(.failed("Invalid DSOP option list"))
@@ -152,6 +246,8 @@ public final class ClientSession: @unchecked Sendable {
                 return
             }
             options = parsed
+            keepAliveTimeout = parsed.heartbeatRate.map { $0 * 3 }
+            resetKeepAliveDeadline()
             updateState(.ready)
         case .keepAlive:
             send(message: .keepAlive)
