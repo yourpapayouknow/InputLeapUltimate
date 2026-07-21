@@ -1,4 +1,0 @@
-module InputLeapProtocol {
-    header "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/InputLeapProtocol-Swift.h"
-    requires objc
-}
