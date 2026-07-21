@@ -17,4 +17,13 @@ struct PlatformTests {
         let unmarshalled = manager.unmarshallTextPayload(payload)
         #expect(unmarshalled == testString)
     }
+
+    @Test func testNetworkInterfaceAddressesAreNumericAndUnique() {
+        let addresses = MacOSNetworkInterfaces.ipAddresses()
+        #expect(addresses == addresses.sorted())
+        #expect(Set(addresses).count == addresses.count)
+        #expect(!addresses.contains("127.0.0.1"))
+        #expect(!addresses.contains("::1"))
+        #expect(addresses.allSatisfy { !$0.contains(":") })
+    }
 }
