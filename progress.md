@@ -197,3 +197,5 @@
 - 每个提交必须包含最小回归测试和 `bugunfix.md` 状态更新，提交前运行相关测试与全量 `swift test`。
 - 审计基线已提交为 `58cfe8a`。
 - BUG-05 已在 UTF-16BE 解码入口拒绝奇数字节；新增回归通过，全量 12/12 tests 通过，待提交。
+- BUG-05 已提交为 `29148df`。
+- BUG-08 已实现 DSOP id/value 对校验和持久状态；clipboard sharing/size 已接入消息门禁，heartbeat 原值供下一提交消费；全量 13/13 tests 通过，待提交。

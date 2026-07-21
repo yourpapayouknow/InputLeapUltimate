@@ -11,6 +11,33 @@ public enum SessionState: Sendable {
     case failed(String)
 }
 
+public struct ClientOptions: Equatable, Sendable {
+    public static let heartbeat: UInt32 = 0x4841_5254 // HART
+    public static let clipboardSharing: UInt32 = 0x434C_5053 // CLPS
+    public static let clipboardSharingSize: UInt32 = 0x434C_535A // CLSZ
+
+    private var values: [UInt32: Int32] = [:]
+
+    public init() {}
+
+    public init?(wireValues: [UInt32]) {
+        guard wireValues.count.isMultiple(of: 2) else { return nil }
+        for index in stride(from: 0, to: wireValues.count, by: 2) {
+            values[wireValues[index]] = Int32(bitPattern: wireValues[index + 1])
+        }
+    }
+
+    public subscript(id: UInt32) -> Int32? { values[id] }
+
+    public var clipboardSharingEnabled: Bool {
+        (self[Self.clipboardSharing].map { $0 != 0 } ?? true) && self[Self.clipboardSharingSize] != 0
+    }
+
+    public var maximumClipboardSize: Int? {
+        self[Self.clipboardSharingSize].map { max(0, Int($0)) }
+    }
+}
+
 public final class ClientSession: @unchecked Sendable {
     private var connection: NWConnection?
     private let queue = DispatchQueue(label: "inputleap.client.queue")
@@ -20,6 +47,7 @@ public final class ClientSession: @unchecked Sendable {
     private let clientName: String
 
     public private(set) var state: SessionState = .disconnected
+    public private(set) var options = ClientOptions()
     public var onStateChanged: ((SessionState) -> Void)?
 
     public init(clientName: String = "mac") {
@@ -115,7 +143,15 @@ public final class ClientSession: @unchecked Sendable {
             send(message: .info(x: 0, y: 0, w: 1920, h: 1080, warp: 0, mx: 960, my: 540))
         case .infoAck:
             break
-        case .setOptions:
+        case .resetOptions:
+            options = ClientOptions()
+        case .setOptions(let wireValues):
+            guard let parsed = ClientOptions(wireValues: wireValues) else {
+                updateState(.failed("Invalid DSOP option list"))
+                connection?.cancel()
+                return
+            }
+            options = parsed
             updateState(.ready)
         case .keepAlive:
             send(message: .keepAlive)
@@ -135,6 +171,8 @@ public final class ClientSession: @unchecked Sendable {
         case .mouseWheel(let xDelta, let yDelta):
             injector.postMouseWheel(xDelta: xDelta, yDelta: yDelta)
         case .clipboard(_, _, _, let data):
+            guard options.clipboardSharingEnabled,
+                  options.maximumClipboardSize.map({ data.count <= $0 }) ?? true else { return }
             if let text = pasteboard.unmarshallTextPayload(data) {
                 pasteboard.setText(text)
             }

@@ -4,6 +4,19 @@ import Foundation
 @testable import InputLeapProtocol
 
 struct CoreTests {
+    @Test func testClientOptionsParsePairsAndRejectOddLists() {
+        let options = ClientOptions(wireValues: [
+            ClientOptions.heartbeat, 3_000,
+            ClientOptions.clipboardSharing, 1,
+            ClientOptions.clipboardSharingSize, 1_048_576,
+        ])
+
+        #expect(options?[ClientOptions.heartbeat] == 3_000)
+        #expect(options?.clipboardSharingEnabled == true)
+        #expect(options?.maximumClipboardSize == 1_048_576)
+        #expect(ClientOptions(wireValues: [ClientOptions.heartbeat]) == nil)
+    }
+
     @Test func testClientServerLoopbackHandshake() async throws {
         let server = ServerSession()
         let client = ClientSession(clientName: "loopback-mac")
