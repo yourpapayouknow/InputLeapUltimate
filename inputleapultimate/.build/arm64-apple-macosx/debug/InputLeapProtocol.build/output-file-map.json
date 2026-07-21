@@ -1,0 +1,29 @@
+{
+  "": {
+    "swift-dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/master.swiftdeps"
+  },
+  "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Message.swift": {
+    "dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Message.d",
+    "object": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Message.swift.o",
+    "swiftmodule": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Message~partial.swiftmodule",
+    "swift-dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Message.swiftdeps"
+  },
+  "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/PacketStreamFilter.swift": {
+    "dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/PacketStreamFilter.d",
+    "object": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/PacketStreamFilter.swift.o",
+    "swiftmodule": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/PacketStreamFilter~partial.swiftmodule",
+    "swift-dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/PacketStreamFilter.swiftdeps"
+  },
+  "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Protocol.swift": {
+    "dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Protocol.d",
+    "object": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Protocol.swift.o",
+    "swiftmodule": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Protocol~partial.swiftmodule",
+    "swift-dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Protocol.swiftdeps"
+  },
+  "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/ProtocolUtil.swift": {
+    "dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/ProtocolUtil.d",
+    "object": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/ProtocolUtil.swift.o",
+    "swiftmodule": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/ProtocolUtil~partial.swiftmodule",
+    "swift-dependencies": "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/ProtocolUtil.swiftdeps"
+  }
+}

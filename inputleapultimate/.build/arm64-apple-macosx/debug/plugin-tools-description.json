@@ -1,0 +1,1461 @@
+{
+  "builtTestProducts" : [
+    {
+      "binaryPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.xctest/Contents/MacOS/inputleapultimatePackageTests",
+      "packagePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate",
+      "productName" : "inputleapultimatePackageTests"
+    }
+  ],
+  "copyCommands" : {
+
+  },
+  "explicitTargetDependencyImportCheckingMode" : {
+    "none" : {
+
+    }
+  },
+  "generatedSourceTargetSet" : [
+
+  ],
+  "pluginDescriptions" : [
+
+  ],
+  "swiftCommands" : {
+    "C.InputLeapCore-arm64-apple-macosx16.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/sources",
+      "importPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/ClientSession.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/Core.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/QUICFileTransfer.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/ServerSession.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapProtocol.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapPlatform.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "InputLeapCore",
+      "moduleOutputPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapCore.swiftmodule",
+      "objects" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/ClientSession.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/Core.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/QUICFileTransfer.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/ServerSession.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-enable-batch-mode",
+        "-index-store-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-module-cache-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/InputLeapCore-Swift.h",
+        "-swift-version",
+        "6",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "inputleapultimate"
+      ],
+      "outputFileMapPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/ClientSession.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/Core.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/QUICFileTransfer.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/ServerSession.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapCore.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/ClientSession.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/Core.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/QUICFileTransfer.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/ServerSession.swift"
+      ],
+      "tempsPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.InputLeapPlatform-arm64-apple-macosx16.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/sources",
+      "importPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSInputInjector.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSKeyMap.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSPasteboardManager.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/Platform.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "InputLeapPlatform",
+      "moduleOutputPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapPlatform.swiftmodule",
+      "objects" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSInputInjector.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSKeyMap.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSPasteboardManager.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/Platform.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-enable-batch-mode",
+        "-index-store-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-module-cache-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/InputLeapPlatform-Swift.h",
+        "-swift-version",
+        "6",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "inputleapultimate"
+      ],
+      "outputFileMapPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSInputInjector.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSKeyMap.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSPasteboardManager.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/Platform.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapPlatform.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSInputInjector.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSKeyMap.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSPasteboardManager.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/Platform.swift"
+      ],
+      "tempsPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.InputLeapProtocol-arm64-apple-macosx16.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/sources",
+      "importPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Message.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/PacketStreamFilter.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Protocol.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/ProtocolUtil.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "InputLeapProtocol",
+      "moduleOutputPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapProtocol.swiftmodule",
+      "objects" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Message.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/PacketStreamFilter.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Protocol.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/ProtocolUtil.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-enable-batch-mode",
+        "-index-store-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-module-cache-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/InputLeapProtocol-Swift.h",
+        "-swift-version",
+        "6",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "inputleapultimate"
+      ],
+      "outputFileMapPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Message.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/PacketStreamFilter.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Protocol.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/ProtocolUtil.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapProtocol.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Message.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/PacketStreamFilter.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Protocol.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/ProtocolUtil.swift"
+      ],
+      "tempsPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.InputLeapTests-arm64-apple-macosx16.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/sources",
+      "importPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/CoreTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/PlatformTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/QUICTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/WireOracleTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapProtocol.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapPlatform.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapCore.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "InputLeapTests",
+      "moduleOutputPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapTests.swiftmodule",
+      "objects" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/CoreTests.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/PlatformTests.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/QUICTests.swift.o",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/WireOracleTests.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx14.0",
+        "-enable-batch-mode",
+        "-index-store-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-module-cache-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-swift-version",
+        "6",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "inputleapultimate"
+      ],
+      "outputFileMapPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/CoreTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/PlatformTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/QUICTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/WireOracleTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/CoreTests.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/PlatformTests.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/QUICTests.swift",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/WireOracleTests.swift"
+      ],
+      "tempsPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.inputleap-cli-arm64-apple-macosx16.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build/sources",
+      "importPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/inputleap-cli/main.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapCore.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build/sources"
+        }
+      ],
+      "isLibrary" : false,
+      "moduleName" : "inputleap_cli",
+      "moduleOutputPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/inputleap_cli.swiftmodule",
+      "objects" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build/main.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-enable-batch-mode",
+        "-index-store-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-module-cache-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-Xfrontend",
+        "-entry-point-function-name",
+        "-Xfrontend",
+        "inputleap_cli_main",
+        "-swift-version",
+        "6",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "inputleapultimate"
+      ],
+      "outputFileMapPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build/main.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/inputleap_cli.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/inputleap-cli/main.swift"
+      ],
+      "tempsPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.inputleapultimatePackageTests-arm64-apple-macosx16.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/sources",
+      "importPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.derived/runner.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/InputLeapTests.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "inputleapultimatePackageTests",
+      "moduleOutputPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/inputleapultimatePackageTests.swiftmodule",
+      "objects" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/runner.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-enable-batch-mode",
+        "-index-store-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-module-cache-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/inputleapultimatePackageTests-Swift.h",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "inputleapultimate"
+      ],
+      "outputFileMapPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/runner.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules/inputleapultimatePackageTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : false,
+      "sources" : [
+        "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.derived/runner.swift"
+      ],
+      "tempsPath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build",
+      "wholeModuleOptimization" : false
+    }
+  },
+  "swiftFrontendCommands" : {
+
+  },
+  "swiftTargetScanArgs" : {
+    "InputLeapCore" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "InputLeapCore",
+      "-package-name",
+      "inputleapultimate",
+      "-incremental",
+      "-c",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/ClientSession.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/Core.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/QUICFileTransfer.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/ServerSession.swift",
+      "-I",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-enable-batch-mode",
+      "-index-store-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-module-cache-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/InputLeapCore-Swift.h",
+      "-swift-version",
+      "6",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "inputleapultimate",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "InputLeapPlatform" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "InputLeapPlatform",
+      "-package-name",
+      "inputleapultimate",
+      "-incremental",
+      "-c",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSInputInjector.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSKeyMap.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSPasteboardManager.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/Platform.swift",
+      "-I",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-enable-batch-mode",
+      "-index-store-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-module-cache-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/InputLeapPlatform-Swift.h",
+      "-swift-version",
+      "6",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "inputleapultimate",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "InputLeapProtocol" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "InputLeapProtocol",
+      "-package-name",
+      "inputleapultimate",
+      "-incremental",
+      "-c",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Message.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/PacketStreamFilter.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Protocol.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/ProtocolUtil.swift",
+      "-I",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-enable-batch-mode",
+      "-index-store-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-module-cache-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/InputLeapProtocol-Swift.h",
+      "-swift-version",
+      "6",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "inputleapultimate",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "InputLeapTests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "InputLeapTests",
+      "-package-name",
+      "inputleapultimate",
+      "-incremental",
+      "-c",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/CoreTests.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/PlatformTests.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/QUICTests.swift",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/WireOracleTests.swift",
+      "-I",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx14.0",
+      "-enable-batch-mode",
+      "-index-store-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-module-cache-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-swift-version",
+      "6",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "inputleapultimate",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "inputleap_cli" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "inputleap_cli",
+      "-package-name",
+      "inputleapultimate",
+      "-incremental",
+      "-c",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/inputleap-cli/main.swift",
+      "-I",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-enable-batch-mode",
+      "-index-store-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-module-cache-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-Xfrontend",
+      "-entry-point-function-name",
+      "-Xfrontend",
+      "inputleap_cli_main",
+      "-swift-version",
+      "6",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "inputleapultimate",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "inputleapultimatePackageTests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "inputleapultimatePackageTests",
+      "-package-name",
+      "inputleapultimate",
+      "-incremental",
+      "-c",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.derived/runner.swift",
+      "-I",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-enable-batch-mode",
+      "-index-store-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-module-cache-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/inputleapultimatePackageTests-Swift.h",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.4.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "inputleapultimate",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ]
+  },
+  "targetDependencyMap" : {
+    "InputLeapCore" : [
+      "InputLeapPlatform",
+      "InputLeapProtocol"
+    ],
+    "InputLeapPlatform" : [
+
+    ],
+    "InputLeapProtocol" : [
+
+    ],
+    "InputLeapTests" : [
+      "InputLeapCore",
+      "InputLeapPlatform",
+      "InputLeapProtocol"
+    ],
+    "inputleap_cli" : [
+      "InputLeapCore",
+      "InputLeapPlatform",
+      "InputLeapProtocol"
+    ],
+    "inputleapultimatePackageTests" : [
+      "InputLeapTests",
+      "InputLeapCore",
+      "InputLeapPlatform",
+      "InputLeapProtocol"
+    ]
+  },
+  "testDiscoveryCommands" : {
+
+  },
+  "testEntryPointCommands" : {
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.derived/runner.swift" : {
+      "inputs" : [
+
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.derived/runner.swift"
+        }
+      ]
+    }
+  },
+  "traitConfiguration" : {
+    "enableAllTraits" : false
+  },
+  "writeCommands" : {
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/ClientSession.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/Core.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/QUICFileTransfer.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapCore/ServerSession.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/sources"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSInputInjector.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSKeyMap.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/MacOSPasteboardManager.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapPlatform/Platform.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/sources"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Message.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/PacketStreamFilter.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/Protocol.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/InputLeapProtocol/ProtocolUtil.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/sources"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/CoreTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/PlatformTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/QUICTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Tests/InputLeapTests/WireOracleTests.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/sources"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap-cli-entitlement.plist" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<entitlement-plist>"
+        },
+        {
+          "kind" : "virtual",
+          "name" : "<com.apple.security.get-task-allow>"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap-cli-entitlement.plist"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap-cli.product/Objects.LinkFileList" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<link-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/ClientSession.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/Core.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/QUICFileTransfer.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/ServerSession.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSInputInjector.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSKeyMap.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSPasteboardManager.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/Platform.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Message.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/PacketStreamFilter.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Protocol.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/ProtocolUtil.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build/main.swift.o"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap-cli.product/Objects.LinkFileList"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/Sources/inputleap-cli/main.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleap_cli.build/sources"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.derived/runner.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/sources"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.product/Objects.LinkFileList" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<link-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/ClientSession.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/Core.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/QUICFileTransfer.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/ServerSession.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSInputInjector.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSKeyMap.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/MacOSPasteboardManager.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapPlatform.build/Platform.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Message.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/PacketStreamFilter.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/Protocol.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapProtocol.build/ProtocolUtil.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/CoreTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/PlatformTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/QUICTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapTests.build/WireOracleTests.swift.o"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/runner.swift.o"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.product/Objects.LinkFileList"
+    },
+    "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt" : {
+      "alwaysOutOfDate" : true,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<swift-get-version>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+        }
+      ],
+      "outputFilePath" : "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+    }
+  }
+}

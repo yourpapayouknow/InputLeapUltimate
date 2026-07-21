@@ -1,0 +1,48 @@
+import Testing
+import Foundation
+@testable import InputLeapCore
+@testable import InputLeapProtocol
+
+struct CoreTests {
+    @Test func testClientServerLoopbackHandshake() async throws {
+        let server = ServerSession()
+        let client = ClientSession(clientName: "loopback-mac")
+
+        var serverReady = false
+        var clientReady = false
+
+        server.onStateChanged = { state in
+            if case .ready = state {
+                serverReady = true
+            }
+        }
+
+        client.onStateChanged = { state in
+            if case .ready = state {
+                clientReady = true
+            }
+        }
+
+        let testPort: UInt16 = 24899
+        try server.start(port: testPort)
+
+        // Give server time to bind
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        client.connect(host: "127.0.0.1", port: testPort)
+
+        // Wait up to 3 seconds for handshake completion
+        for _ in 0..<30 {
+            if serverReady && clientReady {
+                break
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        #expect(serverReady == true, "Server should reach ready state after handshake")
+        #expect(clientReady == true, "Client should reach ready state after handshake")
+
+        client.disconnect()
+        server.stop()
+    }
+}

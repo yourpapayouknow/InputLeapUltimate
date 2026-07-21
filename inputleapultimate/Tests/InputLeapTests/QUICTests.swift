@@ -1,0 +1,27 @@
+import Testing
+import Foundation
+import CryptoKit
+@testable import InputLeapCore
+
+struct QUICTests {
+    @Test func testFileMessageEncodingDecoding() throws {
+        let manifest = FileManifest(fileName: "test.txt", relativePath: "test.txt", fileSize: 1024, sha256: "abcd1234ef")
+        let offerMsg = QUICFileMessage.offer(manifest: [manifest])
+
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+
+        let data = try encoder.encode(offerMsg)
+        let decodedMsg = try decoder.decode(QUICFileMessage.self, from: data)
+
+        #expect(decodedMsg == offerMsg)
+    }
+
+    @Test func testSHA256Integrity() {
+        let sampleData = Data("InputLeap QUIC File Transfer Payload".utf8)
+        let digest = SHA256.hash(data: sampleData)
+        let shaStr = digest.map { String(format: "%02x", $0) }.joined()
+
+        #expect(shaStr.count == 64)
+    }
+}

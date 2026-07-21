@@ -1,0 +1,4 @@
+module InputLeapCore {
+    header "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/InputLeapCore.build/InputLeapCore-Swift.h"
+    requires objc
+}

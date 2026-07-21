@@ -1,0 +1,4 @@
+module inputleapultimatePackageTests {
+    header "/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/debug/inputleapultimatePackageTests.build/inputleapultimatePackageTests-Swift.h"
+    requires objc
+}
