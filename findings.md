@@ -216,6 +216,21 @@
 | CrossPaste 仅作洁净室行为参考，不复制其实现 | AGPLv3 与 InputLeap GPLv2 许可不同；直接混入代码会扩大许可义务与溯源风险。 |
 | 原版已失效/弃用 macOS API 采用现代行为等价项 | 旧 Carbon pasteboard 已在本机真实失败；保留它会违反“基础功能一致”，所以以格式、时序和可观察行为为验收。 |
 
+## 2026-07-21 `bugunfix.md` 当前实现核验
+
+- BUG-01 已证实：`QUICFileTransferReceiver.processIncomingTransfer` 完成阶段用 `Data(contentsOf:)` 全量读取临时文件后再 SHA-256，峰值内存随文件大小线性增长。
+- BUG-02 已证实：QUIC sender 和 listener 均关闭 peer authentication，verify block 无条件成功；应用消息也没有配对身份字段。
+- BUG-03 已证实：`ClientSession` 只有 `CALV` 回包，没有 keep-alive rate、flatline timer 或超时断开/重连状态。
+- BUG-04 已证实：`ServerSession.handleNewConnection` 直接覆盖单个 `activeConnection`，未取消旧连接；后续 send/receive 又按共享 active connection 解析。
+- BUG-05 的文字现象不准确但边界缺陷成立：本机 Swift 对奇数 UTF-16BE `00 41 00` 返回 `"A"`，即静默丢弃尾字节而非 `nil`；应显式拒绝奇数字节，不应截断。
+- BUG-06 已证实但修复重点应先对齐原版启动门禁：输入注入层不检查权限；唯一 `AXIsProcessTrusted()` 调用只在 CLI `--check-permission` 路径，App UI 未消费。原版 GUI 启动时会检查并提示，未证明原版持续轮询运行时撤权。
+- BUG-07 不建议按清单修：AppModel 初始化确在 main actor 同步调用，但 `NI_NUMERICHOST` 不做 DNS，本机测试函数体约 1 ms；原版 `MainWindow` 也只在构造时同步调用一次 `QNetworkInterface::allAddresses()`。动态刷新属于额外增强，不是当前 parity bug。
+- BUG-08 已证实：协议层已解析 `DSOP` 的全部 UInt32 值，但 `ClientSession` 模式匹配丢弃 options，只切换 `.ready`。
+- BUG-03 与 BUG-08 是同一兼容链：原版 `DSOP` 以 id/value 对传入，`kOptionHeartbeat` 值决定 `rate * 3` 的死亡窗口；当前忽略 options 后也无法建立该计时器。
+- 现有 11 项 Swift tests 全通过，但没有覆盖大文件流式哈希、QUIC 身份、flatline、第二客户端、奇数 UTF-16、GUI 权限门禁或非空 DSOP。
+- 清单遗漏的高风险项：主控制通道的 Client/Server 固定使用明文 `.tcp`，AppModel 未把 `enableTLS` 传入 session，但 UI 会仅依据该设置显示锁图标，形成安全状态误报。
+- 清单遗漏的 QUIC 边界：sender 同样用 `Data(contentsOf:)` 全量载入文件；消息长度未设上限；receiver 不约束 manifest size/chunk offset，异常断线时临时文件也不会清理。当前 QUIC sender/receiver 尚未被 App/CLI 实例化，因此这些是启用前发布阻断，不是当前可达崩溃路径。
+
 ## 待补证据
 
 - 主源码目录类型、当前 Swift 完成度、构建入口与测试状态。
