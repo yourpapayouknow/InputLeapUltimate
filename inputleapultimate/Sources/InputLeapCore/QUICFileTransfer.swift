@@ -14,6 +14,13 @@ enum QUICTransferError: Error {
 
 let quicMaximumMessageSize = 1024 * 1024
 let quicChunkSize = 64 * 1024
+let quicIdleTimeoutMilliseconds = 30_000
+
+func makeFileTransferQUICOptions() -> NWProtocolQUIC.Options {
+    let options = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
+    options.idleTimeout = quicIdleTimeoutMilliseconds
+    return options
+}
 
 func validatedQUICCertificateFingerprint(_ fingerprint: Data) throws -> Data {
     guard fingerprint.count == SHA256.byteCount else {
@@ -118,7 +125,7 @@ public final class QUICFileTransferSender: @unchecked Sendable {
     }
 
     public func sendFile(at fileURL: URL, host: String, port: UInt16 = 24801) async throws {
-        let quicOptions = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
+        let quicOptions = makeFileTransferQUICOptions()
         let secOptions = quicOptions.securityProtocolOptions
         try configureQUICMutualTLS(
             secOptions,
@@ -270,7 +277,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     }
 
     public func start(port: UInt16 = 24801) throws {
-        let quicOptions = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
+        let quicOptions = makeFileTransferQUICOptions()
         let secOptions = quicOptions.securityProtocolOptions
         try configureQUICMutualTLS(
             secOptions,
@@ -300,6 +307,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         conn.stateUpdateHandler = { state in
             if case .ready = state {
                 Task {
+                    defer { conn.cancel() }
                     do {
                         try await self.processIncomingTransfer(over: conn)
                     } catch {

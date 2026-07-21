@@ -19,7 +19,7 @@
 | BUG-09 | 成立；原版把非法帧视为连接级格式错误并立即断开 | 已修复，28/28 tests | `fix: disconnect malformed packet streams` |
 | BUG-10 | 成立；原版把维护的 modifier state 附加到鼠标/滚轮事件 | 已修复，29/29 tests | `fix: preserve modifiers on injected mouse events` |
 | BUG-11 | 成立；当前缺少 F1-F12 与 ANSI 标点物理键映射 | 已修复，30/30 tests | `fix: complete macOS function and punctuation keys` |
-| BUG-12 | 部分描述修正：断线会回调且临时文件已有 defer；默认 idle timeout 约 49.7 天且 task 退出未关连接 | 已确认，待修复 | N/A |
+| BUG-12 | 部分描述修正：断线会回调且临时文件已有 defer；默认 idle timeout 约 49.7 天且 task 退出未关连接 | 已修复，31/31 tests | `fix: bound QUIC transfer idle time` |
 | BUG-13 | 成立；不仅未注入网格，服务端输入捕获与活动屏幕切换状态也尚未实现 | 已确认，待实现 | N/A |
 
 ---
@@ -65,6 +65,7 @@
 - **风险**: 悬挂的传输协程和临时文件无法被及时释放。
 - **建议修复方向**: 增加传输超时定时器或监听 connection cancel 状态，超时未收到 chunk 自动触发取消并清理临时文件。
 - **核验记录**: `NWConnection.receive` 在错误或 EOF 时会恢复 continuation，临时文件也已有 `defer` 清理；但本机 SDK 的 QUIC 默认 `idleTimeout` 为 `4294967295` ms，黑洞连接会长期挂起，且接收 task 完成/失败后没有主动取消连接。修复应使用 Network.framework 原生 idle timeout 并保证 task 退出关闭连接。
+- **修复记录**: 收发端统一使用 30 秒 QUIC idle timeout；receiver task 无论完成、取消或抛错都会主动取消 `NWConnection`，随后由既有 `defer` 关闭文件并删除未提交临时文件。新增 Network.framework option 回归防止恢复为系统超长默认值。
 
 ---
 

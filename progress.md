@@ -237,3 +237,5 @@
 - BUG-10 的 modifier 状态测试在实现前按预期编译失败；修复后 injector 持久化消息中的 modifier mask，并附加到鼠标移动、按下、释放与滚轮事件。定向测试及全量 Swift Testing 29/29 通过，待独立提交。
 - BUG-10 已提交为 `2b9296b`。
 - BUG-11 的 34 项表驱动映射断言在修复前全部返回 nil；补齐 F1-F12 与 ANSI 标点/Shift 字符后定向测试及全量 Swift Testing 30/30 通过，待独立提交。
+- BUG-11 已提交为 `f631c8b`。
+- BUG-12 的有限 idle timeout 测试在实现前按预期无法编译；收发端现统一设置 30 秒 Network.framework QUIC timeout，receiver task 退出主动 cancel connection。定向测试及全量 Swift Testing 31/31 通过，待独立提交。

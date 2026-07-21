@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import CryptoKit
+import Network
 @testable import InputLeapCore
 
 struct QUICTests {
@@ -64,5 +65,11 @@ struct QUICTests {
         #expect(try validatedQUICCertificateFingerprint(Data(repeating: 0, count: 32)).count == 32)
         #expect(constantTimeEqual(Data([1, 2, 3]), Data([1, 2, 3])))
         #expect(!constantTimeEqual(Data([1, 2, 3]), Data([1, 2, 4])))
+    }
+
+    @Test func testQUICUsesFiniteIdleTimeout() {
+        let options = makeFileTransferQUICOptions()
+
+        #expect(options.idleTimeout == 30_000)
     }
 }
