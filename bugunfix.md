@@ -14,7 +14,7 @@
 | BUG-06 | GUI 未接入启动权限门禁；运行时撤权也无状态同步 | 已修复，17/17 tests | `fix: surface accessibility permission loss` |
 | BUG-07 | 数值地址读取无 DNS，本机约 1 ms，且与原版一次性同步读取一致 | 无需修复 | N/A |
 | BUG-08 | DSOP 已解码但 options 被丢弃 | 已修复，13/13 tests | `fix: apply client DSOP options` |
-| EXTRA-01 | QUIC 消息长度、chunk offset、manifest size 和异常清理缺少约束 | 待修复 | - |
+| EXTRA-01 | QUIC 消息长度、chunk offset、manifest size 和异常清理缺少约束 | 已修复，19/19 tests | `fix: enforce QUIC transfer bounds` |
 | EXTRA-02 | 控制通道固定明文 TCP，但 UI 可显示 TLS 锁图标 | 待修复 | - |
 
 ---

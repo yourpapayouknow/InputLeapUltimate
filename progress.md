@@ -207,3 +207,5 @@
 - BUG-06 已接入原版式启动权限提示，并在 ready client 上每秒复核 Accessibility；撤权后停止重连、断开连接并把失败传播给 UI。首次构建遇到旧 C 全局并发标注问题，使用 `@preconcurrency` 正确桥接；全量 17/17 tests 通过，待提交。
 - BUG-06 已提交为 `7e4209c`。
 - BUG-01 已用共用 FileHandle/CryptoKit 增量 SHA-256 覆盖收发两端，sender 也改为 64 KiB 分块磁盘读取；多次增量更新回归及全量 18/18 tests 通过，待提交。
+- BUG-01 已提交为 `9c3faeb`。
+- EXTRA-01 已限制 QUIC JSON frame 为 1 MiB、chunk 为 64 KiB、默认单文件为 10 GiB；严格验证连续 offset、累计大小、manifest/hash 一致性，并用 defer 清理所有未提交临时文件；全量 19/19 tests 通过，待提交。

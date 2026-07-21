@@ -44,4 +44,16 @@ struct QUICTests {
         #expect(safeResults[2] == "file.txt")
         #expect(safeResults[3] == "normal.png")
     }
+
+    @Test func testQUICTransferBounds() throws {
+        #expect(try validatedQUICMessageLength(Data([0, 0, 0, 16])) == 16)
+        #expect(throws: QUICTransferError.self) {
+            try validatedQUICMessageLength(Data([0, 16, 0, 1]), maximum: 1024)
+        }
+
+        #expect(nextQUICReceivedSize(offset: 0, dataCount: 64, receivedSize: 0, fileSize: 64) == 64)
+        #expect(nextQUICReceivedSize(offset: 1, dataCount: 64, receivedSize: 0, fileSize: 64) == nil)
+        #expect(nextQUICReceivedSize(offset: 0, dataCount: quicChunkSize + 1, receivedSize: 0, fileSize: .max) == nil)
+        #expect(nextQUICReceivedSize(offset: 0, dataCount: 65, receivedSize: 0, fileSize: 64) == nil)
+    }
 }

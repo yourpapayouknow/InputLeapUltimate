@@ -3,6 +3,35 @@ import Network
 import CryptoKit
 import Security
 
+enum QUICTransferError: Error {
+    case invalidMessageLength
+    case invalidManifest
+    case invalidChunk
+    case checksumMismatch
+}
+
+let quicMaximumMessageSize = 1024 * 1024
+let quicChunkSize = 64 * 1024
+
+func validatedQUICMessageLength(_ data: Data, maximum: Int = quicMaximumMessageSize) throws -> Int {
+    guard data.count == 4 else { throw QUICTransferError.invalidMessageLength }
+    let length = Int(
+        (UInt32(data[0]) << 24) |
+        (UInt32(data[1]) << 16) |
+        (UInt32(data[2]) << 8) |
+        UInt32(data[3])
+    )
+    guard length > 0, length <= maximum else { throw QUICTransferError.invalidMessageLength }
+    return length
+}
+
+func nextQUICReceivedSize(offset: UInt64, dataCount: Int, receivedSize: UInt64, fileSize: UInt64) -> UInt64? {
+    guard offset == receivedSize, dataCount <= quicChunkSize else { return nil }
+    let (nextSize, overflow) = receivedSize.addingReportingOverflow(UInt64(dataCount))
+    guard !overflow, nextSize <= fileSize else { return nil }
+    return nextSize
+}
+
 func sha256Hex(ofFileAt url: URL, chunkSize: Int = 1024 * 1024) throws -> String {
     let handle = try FileHandle(forReadingFrom: url)
     defer { try? handle.close() }
@@ -106,12 +135,11 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         }
 
         // Send file in 64 KiB chunks
-        let chunkSize = 64 * 1024
         var offset: UInt64 = 0
         let fileHandle = try FileHandle(forReadingFrom: fileURL)
         defer { try? fileHandle.close() }
 
-        while let data = try fileHandle.read(upToCount: chunkSize), !data.isEmpty {
+        while let data = try fileHandle.read(upToCount: quicChunkSize), !data.isEmpty {
             let chunkMsg = QUICFileMessage.chunk(offset: offset, data: data)
             try await sendMessage(chunkMsg, over: conn)
             offset += UInt64(data.count)
@@ -124,6 +152,7 @@ public final class QUICFileTransferSender: @unchecked Sendable {
 
     private func sendMessage(_ msg: QUICFileMessage, over conn: NWConnection) async throws {
         let jsonData = try JSONEncoder().encode(msg)
+        guard jsonData.count <= quicMaximumMessageSize else { throw QUICTransferError.invalidMessageLength }
         var len = UInt32(jsonData.count).bigEndian
         var framed = Data()
         withUnsafeBytes(of: &len) { framed.append(contentsOf: $0) }
@@ -147,23 +176,25 @@ public final class QUICFileTransferSender: @unchecked Sendable {
                     continuation.resume(throwing: err)
                     return
                 }
-                guard let lenData = lenData, lenData.count == 4 else {
-                    continuation.resume(throwing: NSError(domain: "QUIC", code: 3, userInfo: nil))
+                guard let lenData else {
+                    continuation.resume(throwing: QUICTransferError.invalidMessageLength)
                     return
                 }
-                let b0 = UInt32(lenData[0])
-                let b1 = UInt32(lenData[1])
-                let b2 = UInt32(lenData[2])
-                let b3 = UInt32(lenData[3])
-                let length = Int((b0 << 24) | (b1 << 16) | (b2 << 8) | b3)
+                let length: Int
+                do {
+                    length = try validatedQUICMessageLength(lenData)
+                } catch {
+                    continuation.resume(throwing: error)
+                    return
+                }
 
                 conn.receive(minimumIncompleteLength: length, maximumLength: length) { bodyData, _, _, err in
                     if let err = err {
                         continuation.resume(throwing: err)
-                    } else if let bodyData = bodyData {
+                    } else if let bodyData, bodyData.count == length {
                         continuation.resume(returning: bodyData)
                     } else {
-                        continuation.resume(throwing: NSError(domain: "QUIC", code: 4, userInfo: nil))
+                        continuation.resume(throwing: QUICTransferError.invalidMessageLength)
                     }
                 }
             }
@@ -175,9 +206,14 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "inputleap.quic.receiver")
     private let destinationDirectory: URL
+    private let maximumFileSize: UInt64
 
-    public init(destinationDirectory: URL = FileManager.default.temporaryDirectory) {
+    public init(
+        destinationDirectory: URL = FileManager.default.temporaryDirectory,
+        maximumFileSize: UInt64 = 10 * 1024 * 1024 * 1024
+    ) {
         self.destinationDirectory = destinationDirectory
+        self.maximumFileSize = maximumFileSize
     }
 
     public func start(port: UInt16 = 24801) throws {
@@ -225,7 +261,10 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         let offerData = try await receiveMessageData(from: conn)
         let offerMsg = try JSONDecoder().decode(QUICFileMessage.self, from: offerData)
 
-        guard case .offer(let manifestList) = offerMsg, let manifest = manifestList.first else {
+        guard case .offer(let manifestList) = offerMsg,
+              manifestList.count == 1,
+              let manifest = manifestList.first,
+              manifest.fileSize <= maximumFileSize else {
             let rejectMsg = QUICFileMessage.reject(reason: "Invalid offer")
             try await sendMessage(rejectMsg, over: conn)
             conn.cancel()
@@ -249,11 +288,18 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         let tempURL = destinationDirectory.appendingPathComponent(".inputleap_tmp_\(UUID().uuidString)")
         let finalURL = destinationDirectory.appendingPathComponent(safeFileName)
 
-        FileManager.default.createFile(atPath: tempURL.path, contents: nil)
+        guard FileManager.default.createFile(atPath: tempURL.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
         let fileHandle = try FileHandle(forWritingTo: tempURL)
+        var committed = false
+        var receivedSize: UInt64 = 0
 
         defer {
             try? fileHandle.close()
+            if !committed {
+                try? FileManager.default.removeItem(at: tempURL)
+            }
         }
 
         while true {
@@ -262,23 +308,31 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
 
             switch msg {
             case .chunk(let offset, let data):
+                guard let nextSize = nextQUICReceivedSize(
+                    offset: offset,
+                    dataCount: data.count,
+                    receivedSize: receivedSize,
+                    fileSize: manifest.fileSize
+                ) else { throw QUICTransferError.invalidChunk }
                 try fileHandle.seek(toOffset: offset)
                 try fileHandle.write(contentsOf: data)
+                receivedSize = nextSize
             case .complete(let expectedSHA):
                 try fileHandle.synchronize()
+                guard receivedSize == manifest.fileSize,
+                      expectedSHA == manifest.sha256 else { throw QUICTransferError.invalidManifest }
                 let actualSHA = try sha256Hex(ofFileAt: tempURL)
 
                 if actualSHA == expectedSHA {
                     try? FileManager.default.removeItem(at: finalURL)
                     try FileManager.default.moveItem(at: tempURL, to: finalURL)
+                    committed = true
                     print("[QUIC Receiver] File successfully received and verified: \(finalURL.path)")
                 } else {
-                    try? FileManager.default.removeItem(at: tempURL)
-                    print("[QUIC Receiver] SHA256 mismatch for received file!")
+                    throw QUICTransferError.checksumMismatch
                 }
                 return
             case .cancel:
-                try? FileManager.default.removeItem(at: tempURL)
                 return
             default:
                 break
@@ -288,6 +342,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
 
     private func sendMessage(_ msg: QUICFileMessage, over conn: NWConnection) async throws {
         let jsonData = try JSONEncoder().encode(msg)
+        guard jsonData.count <= quicMaximumMessageSize else { throw QUICTransferError.invalidMessageLength }
         var len = UInt32(jsonData.count).bigEndian
         var framed = Data()
         withUnsafeBytes(of: &len) { framed.append(contentsOf: $0) }
@@ -311,23 +366,25 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                     continuation.resume(throwing: err)
                     return
                 }
-                guard let lenData = lenData, lenData.count == 4 else {
-                    continuation.resume(throwing: NSError(domain: "QUIC", code: 3, userInfo: nil))
+                guard let lenData else {
+                    continuation.resume(throwing: QUICTransferError.invalidMessageLength)
                     return
                 }
-                let b0 = UInt32(lenData[0])
-                let b1 = UInt32(lenData[1])
-                let b2 = UInt32(lenData[2])
-                let b3 = UInt32(lenData[3])
-                let length = Int((b0 << 24) | (b1 << 16) | (b2 << 8) | b3)
+                let length: Int
+                do {
+                    length = try validatedQUICMessageLength(lenData)
+                } catch {
+                    continuation.resume(throwing: error)
+                    return
+                }
 
                 conn.receive(minimumIncompleteLength: length, maximumLength: length) { bodyData, _, _, err in
                     if let err = err {
                         continuation.resume(throwing: err)
-                    } else if let bodyData = bodyData {
+                    } else if let bodyData, bodyData.count == length {
                         continuation.resume(returning: bodyData)
                     } else {
-                        continuation.resume(throwing: NSError(domain: "QUIC", code: 4, userInfo: nil))
+                        continuation.resume(throwing: QUICTransferError.invalidMessageLength)
                     }
                 }
             }
