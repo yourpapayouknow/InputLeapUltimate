@@ -74,7 +74,7 @@ struct MainWindowView: View {
             bottomBar
         }
         .padding(12)
-        .frame(width: 720)
+        .frame(width: 480)
         .sheet(isPresented: $model.showServerConfig) {
             ServerConfigDialogView(model: model, isPresented: $model.showServerConfig)
         }
