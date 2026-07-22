@@ -26,9 +26,11 @@ struct InputLeapSwiftApp: App {
             systemImage: model.runState == .running ? "arrow.left.arrow.right.circle.fill" : "arrow.left.arrow.right.circle",
             isInserted: Binding(
                 get: { model.settings.showTrayIcon },
-                set: {
-                    model.settings.showTrayIcon = $0
-                    model.applySettings(model.settings)
+                set: { isInserted in
+                    guard model.settings.showTrayIcon != isInserted else { return }
+                    var settings = model.settings
+                    settings.showTrayIcon = isInserted
+                    model.applySettings(settings)
                 }
             )
         ) {
