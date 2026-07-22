@@ -102,6 +102,7 @@ final class AppModel: ObservableObject {
     @Published var autoConfig: Bool
     @Published var settings: AppSettings
     @Published var serverConfiguration: ServerConfiguration
+    @Published var fileTransferDestination: String
     @Published var runState: AppRunState = .stopped
     @Published var statusText = "Ready"
     @Published var logText = ""
@@ -122,6 +123,7 @@ final class AppModel: ObservableObject {
     private let serverInputCapture: MacOSInputCapture?
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
+    private var fileTransferReceiver: QUICFileTransferReceiver?
     private var activeRole: AppRole?
     private var activeControlChannelUsesTLS = false
 
@@ -155,6 +157,8 @@ final class AppModel: ObservableObject {
         self.autoConfig = defaults.bool(forKey: "autoConfig")
         self.serverEngine = ServerSession()
         self.clientEngine = ClientSession(clientName: settings.screenName)
+        self.fileTransferDestination = defaults.string(forKey: "fileTransferDestination")
+            ?? Self.defaultFileTransferDirectory.path
         let addresses = MacOSNetworkInterfaces.ipAddresses()
         self.ipAddresses = addresses.isEmpty ? "Unknown" : addresses.joined(separator: ", ")
 
@@ -166,6 +170,8 @@ final class AppModel: ObservableObject {
     }
 
     var isActive: Bool { runState != .stopped }
+    var fileTransferEnabled: Bool { serverConfiguration.enableDragAndDrop }
+    var canSendFile: Bool { fileTransferEnabled && runState == .running }
 
     func persistMainSettings() {
         defaults.set(role.rawValue, forKey: "role")
@@ -190,9 +196,33 @@ final class AppModel: ObservableObject {
     }
 
     func applyServerConfiguration(_ configuration: ServerConfiguration) {
+        let fileTransferChanged = serverConfiguration.enableDragAndDrop != configuration.enableDragAndDrop
         serverConfiguration = configuration
         if let data = try? JSONEncoder().encode(configuration) {
             defaults.set(data, forKey: "serverConfiguration")
+        }
+        if fileTransferChanged {
+            if configuration.enableDragAndDrop, activeRole == .server {
+                reload()
+            } else {
+                refreshFileTransferReceiver()
+            }
+        }
+    }
+
+    func applyFileTransferSettings(enabled: Bool, destination: String) {
+        let path = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newDestination = path.isEmpty ? Self.defaultFileTransferDirectory.path : path
+        let destinationChanged = fileTransferDestination != newDestination
+        fileTransferDestination = newDestination
+        defaults.set(newDestination, forKey: "fileTransferDestination")
+
+        var configuration = serverConfiguration
+        configuration.enableDragAndDrop = enabled
+        if configuration != serverConfiguration {
+            applyServerConfiguration(configuration)
+        } else if destinationChanged {
+            refreshFileTransferReceiver()
         }
     }
 
@@ -215,6 +245,67 @@ final class AppModel: ObservableObject {
             try configurationText().write(to: url, atomically: true, encoding: .utf8)
         } catch {
             alertMessage = "Could not save configuration to file.\n\n\(error.localizedDescription)"
+        }
+    }
+
+    func chooseAndSendFile() {
+        guard fileTransferEnabled else {
+            alertMessage = "File transfer is disabled."
+            return
+        }
+        guard runState == .running, let activeRole else {
+            alertMessage = "File transfer requires an active InputLeap connection."
+            return
+        }
+        let host: String?
+        switch activeRole {
+        case .client:
+            let value = serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
+            host = value.isEmpty ? nil : value
+        case .server:
+            host = serverEngine.fileTransferPeerHost()
+        }
+        guard let host else {
+            alertMessage = "Switch to a connected client screen before sending a file."
+            return
+        }
+
+        let panel = NSOpenPanel()
+        panel.title = AppLocalization.text("Send File...", language: settings.language)
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let fileURL = panel.url else { return }
+
+        do {
+            let security = try makeFileTransferSecurity(for: activeRole)
+            let sender = try QUICFileTransferSender(
+                identity: security.identity,
+                trustedPeerCertificateSHA256: security.trustedFingerprints
+            )
+            appendLog("INFO", "Sending file \(fileURL.lastPathComponent) to \(host).")
+            Task {
+                do {
+                    try await sender.sendFile(at: fileURL, host: host)
+                    appendLog("INFO", "File sent: \(fileURL.lastPathComponent).")
+                } catch {
+                    alertMessage = error.localizedDescription
+                    appendLog("ERROR", "File transfer failed: \(error.localizedDescription)")
+                }
+            }
+        } catch {
+            alertMessage = error.localizedDescription
+            appendLog("ERROR", "File transfer unavailable: \(error.localizedDescription)")
+        }
+    }
+
+    func openReceivedFilesFolder() {
+        let url = fileTransferDestinationURL
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(url)
+        } catch {
+            alertMessage = error.localizedDescription
         }
     }
 
@@ -290,6 +381,8 @@ final class AppModel: ObservableObject {
 
     func stop() {
         guard let activeRole else { return }
+        fileTransferReceiver?.stop()
+        fileTransferReceiver = nil
         switch activeRole {
         case .server: serverEngine.stop()
         case .client: clientEngine.disconnect()
@@ -333,6 +426,8 @@ final class AppModel: ObservableObject {
 
         switch state {
         case .disconnected:
+            fileTransferReceiver?.stop()
+            fileTransferReceiver = nil
             activeRole = nil
             activeControlChannelUsesTLS = false
             controlChannelEncrypted = false
@@ -351,7 +446,10 @@ final class AppModel: ObservableObject {
             controlChannelEncrypted = activeControlChannelUsesTLS
             runState = .running
             statusText = "InputLeap is running."
+            refreshFileTransferReceiver()
         case .failed(let message):
+            fileTransferReceiver?.stop()
+            fileTransferReceiver = nil
             activeRole = nil
             activeControlChannelUsesTLS = false
             controlChannelEncrypted = false
@@ -374,11 +472,52 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func refreshFileTransferReceiver() {
+        fileTransferReceiver?.stop()
+        fileTransferReceiver = nil
+        guard let activeRole, fileTransferEnabled else { return }
+
+        do {
+            let destination = fileTransferDestinationURL
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+            let security = try makeFileTransferSecurity(for: activeRole)
+            let receiver = try QUICFileTransferReceiver(
+                destinationDirectory: destination,
+                identity: security.identity,
+                trustedPeerCertificateSHA256: security.trustedFingerprints
+            )
+            try receiver.start()
+            fileTransferReceiver = receiver
+            appendLog("INFO", "File transfer receiver is listening on port 24801.")
+        } catch {
+            appendLog("WARNING", "File transfer receiver unavailable: \(error.localizedDescription)")
+        }
+    }
+
+    private func makeFileTransferSecurity(
+        for role: AppRole
+    ) throws -> (identity: ControlTLSIdentity, trustedFingerprints: [Data]) {
+        let identity = try ControlTLSIdentity(
+            pemURL: sslDirectory.appendingPathComponent("InputLeap.pem")
+        )
+        let fileName = role == .client ? "TrustedServers.txt" : "TrustedClients.txt"
+        let fingerprints = try readInputLeapSHA256Fingerprints(
+            at: sslDirectory.appendingPathComponent("Fingerprints/\(fileName)")
+        )
+        return (identity, fingerprints)
+    }
+
+    private var fileTransferDestinationURL: URL {
+        URL(fileURLWithPath: (fileTransferDestination as NSString).expandingTildeInPath)
+    }
+
     private func makeControlTLSConfiguration(for role: AppRole) throws -> ControlTLSConfiguration {
         let identity = try ControlTLSIdentity(
             pemURL: sslDirectory.appendingPathComponent("InputLeap.pem")
         )
-        let requiresPeerAuthentication = role == .client || settings.requireClientCertificate
+        let requiresPeerAuthentication = role == .client
+            || settings.requireClientCertificate
+            || (role == .server && fileTransferEnabled)
         let trustedFingerprints: [Data]
         if requiresPeerAuthentication {
             let fileName = role == .client ? "TrustedServers.txt" : "TrustedClients.txt"
@@ -416,6 +555,11 @@ final class AppModel: ObservableObject {
     private static var defaultInputLeapSSLDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/InputLeap/SSL")
+    }
+
+    private static var defaultFileTransferDirectory: URL {
+        FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("InputLeap")
     }
 
     private static func confirmPeerTrust(_ fingerprint: Data) -> Bool {

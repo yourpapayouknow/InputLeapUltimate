@@ -66,6 +66,26 @@ private struct InputLeapCommands: Commands {
                 model.saveServerConfiguration()
             }
             .keyboardShortcut("s", modifiers: [.command, .option])
+            Divider()
+            Toggle(
+                AppLocalization.text("Enable file transfers", language: model.settings.language),
+                isOn: Binding(
+                    get: { model.fileTransferEnabled },
+                    set: {
+                        model.applyFileTransferSettings(
+                            enabled: $0,
+                            destination: model.fileTransferDestination
+                        )
+                    }
+                )
+            )
+            Button(AppLocalization.text("Send File...", language: model.settings.language)) {
+                model.chooseAndSendFile()
+            }
+            .disabled(!model.canSendFile)
+            Button(AppLocalization.text("Open Received Files Folder", language: model.settings.language)) {
+                model.openReceivedFilesFolder()
+            }
         }
         CommandGroup(after: .windowArrangement) {
             Button(AppLocalization.text("Show Log", language: model.settings.language)) {

@@ -29,6 +29,11 @@ func validatedQUICCertificateFingerprint(_ fingerprint: Data) throws -> Data {
     return fingerprint
 }
 
+func validatedQUICCertificateFingerprints(_ fingerprints: [Data]) throws -> [Data] {
+    guard !fingerprints.isEmpty else { throw QUICTransferError.invalidCertificateFingerprint }
+    return try fingerprints.map(validatedQUICCertificateFingerprint)
+}
+
 func constantTimeEqual(_ lhs: Data, _ rhs: Data) -> Bool {
     guard lhs.count == rhs.count else { return false }
     var difference: UInt8 = 0
@@ -40,12 +45,12 @@ func constantTimeEqual(_ lhs: Data, _ rhs: Data) -> Bool {
 
 func configureQUICMutualTLS(
     _ options: sec_protocol_options_t,
-    identity: SecIdentity,
-    trustedPeerCertificateSHA256: Data,
+    identity: ControlTLSIdentity,
+    trustedPeerCertificateSHA256: [Data],
     queue: DispatchQueue
 ) throws {
-    let expectedFingerprint = try validatedQUICCertificateFingerprint(trustedPeerCertificateSHA256)
-    guard let protocolIdentity = sec_identity_create(identity) else {
+    let expectedFingerprints = try validatedQUICCertificateFingerprints(trustedPeerCertificateSHA256)
+    guard let protocolIdentity = sec_identity_create(identity.identity) else {
         throw QUICTransferError.invalidIdentity
     }
 
@@ -56,7 +61,7 @@ func configureQUICMutualTLS(
             completion(false)
             return
         }
-        completion(constantTimeEqual(actualFingerprint, expectedFingerprint))
+        completion(expectedFingerprints.contains { constantTimeEqual(actualFingerprint, $0) })
     }, queue)
 }
 
@@ -116,12 +121,12 @@ public enum QUICFileMessage: Codable, Equatable, Sendable {
 public final class QUICFileTransferSender: @unchecked Sendable {
     private var connection: NWConnection?
     private let queue = DispatchQueue(label: "inputleap.quic.sender")
-    private let identity: SecIdentity
-    private let trustedPeerCertificateSHA256: Data
+    private let identity: ControlTLSIdentity
+    private let trustedPeerCertificateSHA256: [Data]
 
-    public init(identity: SecIdentity, trustedPeerCertificateSHA256: Data) throws {
+    public init(identity: ControlTLSIdentity, trustedPeerCertificateSHA256: [Data]) throws {
         self.identity = identity
-        self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprint(trustedPeerCertificateSHA256)
+        self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprints(trustedPeerCertificateSHA256)
     }
 
     public func sendFile(at fileURL: URL, host: String, port: UInt16 = 24801) async throws {
@@ -145,7 +150,9 @@ public final class QUICFileTransferSender: @unchecked Sendable {
             conn.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
+                    conn.stateUpdateHandler = nil
                     Task {
+                        defer { conn.cancel() }
                         do {
                             try await self.performFileTransfer(fileURL: fileURL, conn: conn)
                             continuation.resume()
@@ -154,6 +161,8 @@ public final class QUICFileTransferSender: @unchecked Sendable {
                         }
                     }
                 case .failed(let err):
+                    conn.stateUpdateHandler = nil
+                    conn.cancel()
                     continuation.resume(throwing: err)
                 default:
                     break
@@ -184,8 +193,13 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         let respData = try await receiveMessageData(from: conn)
         let resp = try JSONDecoder().decode(QUICFileMessage.self, from: respData)
 
-        guard case .accept = resp else {
-            throw NSError(domain: "QUICFileTransfer", code: 2, userInfo: [NSLocalizedDescriptionKey: "Transfer rejected by remote receiver"])
+        switch resp {
+        case .accept:
+            break
+        case .reject(let reason):
+            throw NSError(domain: "QUICFileTransfer", code: 2, userInfo: [NSLocalizedDescriptionKey: reason])
+        default:
+            throw QUICTransferError.invalidManifest
         }
 
         // Send file in 64 KiB chunks
@@ -201,7 +215,11 @@ public final class QUICFileTransferSender: @unchecked Sendable {
 
         let completeMsg = QUICFileMessage.complete(sha256: shaStr)
         try await sendMessage(completeMsg, over: conn)
-        conn.cancel()
+
+        let acknowledgementData = try await receiveMessageData(from: conn)
+        let acknowledgement = try JSONDecoder().decode(QUICFileMessage.self, from: acknowledgementData)
+        guard case .complete(let receivedSHA) = acknowledgement,
+              receivedSHA == shaStr else { throw QUICTransferError.checksumMismatch }
     }
 
     private func sendMessage(_ msg: QUICFileMessage, over conn: NWConnection) async throws {
@@ -261,19 +279,19 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     private let queue = DispatchQueue(label: "inputleap.quic.receiver")
     private let destinationDirectory: URL
     private let maximumFileSize: UInt64
-    private let identity: SecIdentity
-    private let trustedPeerCertificateSHA256: Data
+    private let identity: ControlTLSIdentity
+    private let trustedPeerCertificateSHA256: [Data]
 
     public init(
         destinationDirectory: URL = FileManager.default.temporaryDirectory,
         maximumFileSize: UInt64 = 10 * 1024 * 1024 * 1024,
-        identity: SecIdentity,
-        trustedPeerCertificateSHA256: Data
+        identity: ControlTLSIdentity,
+        trustedPeerCertificateSHA256: [Data]
     ) throws {
         self.destinationDirectory = destinationDirectory
         self.maximumFileSize = maximumFileSize
         self.identity = identity
-        self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprint(trustedPeerCertificateSHA256)
+        self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprints(trustedPeerCertificateSHA256)
     }
 
     public func start(port: UInt16 = 24801) throws {
@@ -306,11 +324,16 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     private func handleConnection(_ conn: NWConnection) {
         conn.stateUpdateHandler = { state in
             if case .ready = state {
+                conn.stateUpdateHandler = nil
                 Task {
                     defer { conn.cancel() }
                     do {
                         try await self.processIncomingTransfer(over: conn)
                     } catch {
+                        if let networkError = error as? NWError,
+                           case .posix(.ENOTCONN) = networkError {
+                            return
+                        }
                         print("QUIC transfer error: \(error)")
                     }
                 }
@@ -330,7 +353,6 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
               manifest.fileSize <= maximumFileSize else {
             let rejectMsg = QUICFileMessage.reject(reason: "Invalid offer")
             try await sendMessage(rejectMsg, over: conn)
-            conn.cancel()
             return
         }
 
@@ -339,7 +361,6 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         guard !safeFileName.isEmpty && safeFileName != ".." && safeFileName != "." else {
             let rejectMsg = QUICFileMessage.reject(reason: "Unsafe file name")
             try await sendMessage(rejectMsg, over: conn)
-            conn.cancel()
             return
         }
 
@@ -391,10 +412,11 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                     try FileManager.default.moveItem(at: tempURL, to: finalURL)
                     committed = true
                     print("[QUIC Receiver] File successfully received and verified: \(finalURL.path)")
+                    try? await sendMessage(.complete(sha256: actualSHA), over: conn)
+                    return
                 } else {
                     throw QUICTransferError.checksumMismatch
                 }
-                return
             case .cancel:
                 return
             default:

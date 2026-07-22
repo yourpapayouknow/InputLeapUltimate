@@ -125,6 +125,15 @@ public final class ServerSession: @unchecked Sendable {
         connections.values.forEach { send(message: message, to: $0) }
     }
 
+    public func fileTransferPeerHost() -> String? {
+        queue.sync {
+            let activeClient = activeScreenName.flatMap { client(named: $0) }
+            guard let client = activeClient ?? (connections.count == 1 ? connections.values.first : nil),
+                  case .hostPort(let host, _) = client.connection.endpoint else { return nil }
+            return String(describing: host)
+        }
+    }
+
     func routeCapturedInput(_ event: MacOSCapturedInputEvent) -> Bool {
         queue.sync { processCapturedInput(event) }
     }

@@ -186,6 +186,7 @@ struct CoreTests {
 
         #expect(serverReady == true, "Server should reach ready state after handshake")
         #expect(clientReady == true, "Client should reach ready state after handshake")
+        #expect(server.fileTransferPeerHost() == "127.0.0.1")
 
         client.disconnect()
         server.stop()

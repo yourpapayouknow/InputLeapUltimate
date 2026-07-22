@@ -23,6 +23,15 @@
 "Address:" = "地址：";
 "Enable SSL" = "启用 SSL";
 "Require client certificate" = "要求客户端证书";
+"File Transfer" = "文件传输";
+"Enable file transfers" = "启用文件传输";
+"Received files:" = "接收文件：";
+"Choose received files folder" = "选择接收文件夹";
+"Send File..." = "发送文件…";
+"Open Received Files Folder" = "打开接收文件夹";
+"File transfer is disabled." = "文件传输已禁用。";
+"File transfer requires an active InputLeap connection." = "文件传输需要有效的 InputLeap 连接。";
+"Switch to a connected client screen before sending a file." = "发送文件前请先切换到已连接的客户端屏幕。";
 "Logging" = "日志";
 "Logging level:" = "日志级别：";
 "Log to file:" = "记录到文件：";

@@ -63,6 +63,10 @@ struct QUICTests {
             try validatedQUICCertificateFingerprint(Data(repeating: 0, count: 31))
         }
         #expect(try validatedQUICCertificateFingerprint(Data(repeating: 0, count: 32)).count == 32)
+        #expect(throws: QUICTransferError.self) {
+            try validatedQUICCertificateFingerprints([])
+        }
+        #expect(try validatedQUICCertificateFingerprints([Data(repeating: 0, count: 32)]).count == 1)
         #expect(constantTimeEqual(Data([1, 2, 3]), Data([1, 2, 3])))
         #expect(!constantTimeEqual(Data([1, 2, 3]), Data([1, 2, 4])))
     }
@@ -71,5 +75,40 @@ struct QUICTests {
         let options = makeFileTransferQUICOptions()
 
         #expect(options.idleTimeout == 30_000)
+    }
+
+    @Test func testQUICFileTransferLoopback() async throws {
+        let pemURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
+        guard FileManager.default.fileExists(atPath: pemURL.path) else { return }
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let received = root.appendingPathComponent("received")
+        let source = root.appendingPathComponent("sample.txt")
+        try FileManager.default.createDirectory(at: received, withIntermediateDirectories: true)
+        try Data("InputLeap file transfer".utf8).write(to: source)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let identity = try ControlTLSIdentity(pemURL: pemURL)
+        let receiver = try QUICFileTransferReceiver(
+            destinationDirectory: received,
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256]
+        )
+        try receiver.start(port: 24_907)
+        defer { receiver.stop() }
+        try await Task.sleep(for: .milliseconds(100))
+
+        let sender = try QUICFileTransferSender(
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256]
+        )
+        try await sender.sendFile(at: source, host: "127.0.0.1", port: 24_907)
+
+        let destination = received.appendingPathComponent(source.lastPathComponent)
+        for _ in 0..<20 where !FileManager.default.fileExists(atPath: destination.path) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(try Data(contentsOf: destination) == Data(contentsOf: source))
     }
 }

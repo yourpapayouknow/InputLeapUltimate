@@ -5,11 +5,15 @@ struct SettingsDialogView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
     @State private var draft: AppSettings
+    @State private var fileTransferEnabled: Bool
+    @State private var fileTransferDestination: String
 
     init(model: AppModel, isPresented: Binding<Bool>) {
         self.model = model
         _isPresented = isPresented
         _draft = State(initialValue: model.settings)
+        _fileTransferEnabled = State(initialValue: model.fileTransferEnabled)
+        _fileTransferDestination = State(initialValue: model.fileTransferDestination)
     }
 
     var body: some View {
@@ -72,6 +76,24 @@ struct SettingsDialogView: View {
                 .padding(4)
             }
 
+            GroupBox("File Transfer") {
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
+                    GridRow {
+                        Toggle("Enable file transfers", isOn: $fileTransferEnabled)
+                            .toggleStyle(.checkbox)
+                            .gridCellColumns(2)
+                    }
+                    GridRow {
+                        Text("Received files:")
+                        HStack(spacing: 6) {
+                            TextField("", text: $fileTransferDestination)
+                            Button("Browse...") { chooseFileTransferFolder() }
+                        }
+                    }
+                }
+                .padding(4)
+            }
+
             GroupBox("Logging") {
                 Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
                     GridRow {
@@ -103,6 +125,10 @@ struct SettingsDialogView: View {
                 Button("OK") {
                     draft.port = min(max(draft.port, 0), 65_535)
                     model.applySettings(draft)
+                    model.applyFileTransferSettings(
+                        enabled: fileTransferEnabled,
+                        destination: fileTransferDestination
+                    )
                     isPresented = false
                 }
                 .keyboardShortcut(.defaultAction)
@@ -119,5 +145,17 @@ struct SettingsDialogView: View {
         panel.nameFieldStringValue = draft.logFile.isEmpty ? "input-leap.log" : URL(fileURLWithPath: draft.logFile).lastPathComponent
         guard panel.runModal() == .OK, let url = panel.url else { return }
         draft.logFile = url.path
+    }
+
+    private func chooseFileTransferFolder() {
+        let panel = NSOpenPanel()
+        panel.title = AppLocalization.text("Choose received files folder", language: draft.language)
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: (fileTransferDestination as NSString).expandingTildeInPath)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        fileTransferDestination = url.path
     }
 }

@@ -30,6 +30,21 @@ struct AppModelTests {
         #expect(restored.autoConfig)
     }
 
+    @Test @MainActor func testFileTransferSettingsPersist() {
+        let suite = "InputLeapAppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).path
+
+        let model = AppModel(defaults: defaults, accessibilityTrusted: { true }, serverInputCapture: nil)
+        model.applyFileTransferSettings(enabled: false, destination: destination)
+
+        let reloaded = AppModel(defaults: defaults, accessibilityTrusted: { true }, serverInputCapture: nil)
+        #expect(!reloaded.fileTransferEnabled)
+        #expect(reloaded.fileTransferDestination == destination)
+    }
+
     @Test @MainActor func testClientWithoutServerIPStaysStopped() {
         let suite = "InputLeapAppTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
