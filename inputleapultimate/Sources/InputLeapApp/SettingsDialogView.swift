@@ -13,11 +13,11 @@ struct SettingsDialogView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             GroupBox("General") {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 7) {
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
                     GridRow {
-                        Text("Language:").gridColumnAlignment(.trailing)
+                        Text("Language:")
                         Picker("", selection: $draft.language) {
                             Text("System Default").tag("System Default")
                             Text("English").tag("English")
@@ -49,9 +49,9 @@ struct SettingsDialogView: View {
             }
 
             GroupBox("Networking") {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 7) {
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
                     GridRow {
-                        Text("Port:").gridColumnAlignment(.trailing)
+                        Text("Port:")
                         TextField("", value: $draft.port, format: .number)
                     }
                     GridRow {
@@ -73,9 +73,9 @@ struct SettingsDialogView: View {
             }
 
             GroupBox("Logging") {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 7) {
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
                     GridRow {
-                        Text("Logging level:").gridColumnAlignment(.trailing)
+                        Text("Logging level:")
                         Picker("", selection: $draft.logLevel) {
                             ForEach(["Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2"], id: \.self) {
                                 Text(AppLocalization.text($0, language: draft.language)).tag($0)
@@ -86,7 +86,7 @@ struct SettingsDialogView: View {
                     GridRow {
                         Toggle("Log to file:", isOn: $draft.logToFile)
                             .toggleStyle(.checkbox)
-                        HStack(spacing: 8) {
+                        HStack(spacing: 6) {
                             TextField("", text: $draft.logFile)
                                 .disabled(!draft.logToFile)
                             Button("Browse...") { chooseLogFile() }
@@ -97,7 +97,7 @@ struct SettingsDialogView: View {
                 .padding(4)
             }
 
-            HStack {
+            HStack(spacing: 6) {
                 Spacer()
                 Button("Cancel") { isPresented = false }
                 Button("OK") {
@@ -108,7 +108,7 @@ struct SettingsDialogView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(12)
+        .padding(10)
         .frame(width: 400)
         .environment(\.locale, AppLocalization.locale(for: draft.language))
     }

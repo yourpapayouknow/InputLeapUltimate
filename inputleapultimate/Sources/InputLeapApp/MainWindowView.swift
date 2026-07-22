@@ -68,14 +68,15 @@ struct MainWindowView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             serverGroup
             clientGroup
             fingerprintSection
             bottomBar
         }
-        .padding(12)
+        .padding(10)
         .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
         .sheet(isPresented: $model.showServerConfig) {
             ServerConfigDialogView(model: model, isPresented: $model.showServerConfig)
         }
@@ -100,10 +101,9 @@ struct MainWindowView: View {
 
     private var serverGroup: some View {
         GroupBox {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("IP addresses:")
-                        .frame(width: 112, alignment: .trailing)
                     Text(model.ipAddresses)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -117,7 +117,7 @@ struct MainWindowView: View {
                 .padding(.leading, 22)
 
                 NativeRadioButton(title: "Use existing configuration:", selection: configType, value: .externalConfig)
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text("Configuration file:")
                     TextField("", text: $model.configFile)
                         .disabled(model.serverConfigType != .externalConfig)
@@ -138,10 +138,9 @@ struct MainWindowView: View {
 
     private var clientGroup: some View {
         GroupBox {
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 7) {
+            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
                 GridRow {
                     Text("Screen name:")
-                        .gridColumnAlignment(.trailing)
                     Text(model.settings.screenName)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -180,7 +179,7 @@ struct MainWindowView: View {
 
     private var fingerprintSection: some View {
         DisclosureGroup {
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
                 GridRow {
                     Text("SHA256:")
                     Text(model.sslFingerprint)
@@ -192,12 +191,12 @@ struct MainWindowView: View {
                         .gridCellColumns(2)
                 }
             }
-            .padding(8)
+            .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.background)
             .overlay(Rectangle().stroke(.separator))
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Text("SSL Fingerprint:")
                 Text(model.sslFingerprint)
                     .font(.system(.body, design: .monospaced))
@@ -208,7 +207,7 @@ struct MainWindowView: View {
     }
 
     private var bottomBar: some View {
-        HStack {
+        HStack(spacing: 6) {
             if model.runState == .running && model.controlChannelEncrypted {
                 Image(systemName: "lock.fill")
                     .accessibilityLabel("Secure connection")

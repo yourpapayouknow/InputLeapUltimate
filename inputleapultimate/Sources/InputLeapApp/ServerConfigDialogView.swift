@@ -25,7 +25,7 @@ struct ServerConfigDialogView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             TabView {
                 screensTab
                     .tabItem { Text("Screens and links") }
@@ -35,7 +35,7 @@ struct ServerConfigDialogView: View {
                     .tabItem { Text("Advanced server settings") }
             }
 
-            HStack {
+            HStack(spacing: 6) {
                 Spacer()
                 Button("Cancel") { isPresented = false }
                 Button("OK") {
@@ -45,7 +45,7 @@ struct ServerConfigDialogView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(10)
+        .padding(8)
         .frame(width: 816, height: 545)
         .alert(AppLocalization.text(editorTitle, language: model.settings.language), isPresented: editorPresented) {
             TextField("", text: $editorText)
@@ -56,9 +56,9 @@ struct ServerConfigDialogView: View {
     }
 
     private var screensTab: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             HStack {
-                VStack(spacing: 3) {
+                VStack(spacing: 2) {
                     Image(systemName: "trash")
                         .font(.system(size: 36))
                     Text("Trash").font(.caption)
@@ -78,7 +78,7 @@ struct ServerConfigDialogView: View {
                     .multilineTextAlignment(.center)
                 Spacer()
 
-                VStack(spacing: 3) {
+                VStack(spacing: 2) {
                     Image(systemName: "display")
                         .font(.system(size: 36))
                     Text("New Screen").font(.caption)
@@ -90,7 +90,7 @@ struct ServerConfigDialogView: View {
                 .draggable("new-screen")
             }
 
-            Grid(horizontalSpacing: 5, verticalSpacing: 5) {
+            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                 ForEach(0..<3, id: \.self) { row in
                     GridRow {
                         ForEach(0..<5, id: \.self) { column in
@@ -99,7 +99,7 @@ struct ServerConfigDialogView: View {
                     }
                 }
             }
-            .padding(8)
+            .padding(6)
             .frame(maxWidth: .infinity, minHeight: 273, maxHeight: 273)
             .background(Color(nsColor: .textBackgroundColor))
             .overlay(Rectangle().stroke(Color(nsColor: .separatorColor)))
@@ -108,19 +108,19 @@ struct ServerConfigDialogView: View {
                 .multilineTextAlignment(.center)
             Spacer(minLength: 0)
         }
-        .padding(8)
+        .padding(6)
     }
 
     private var hotkeysTab: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             GroupBox("Hotkeys") {
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: 6) {
                     List(selection: $selectedHotkey) {
                         ForEach(draft.hotkeys) { hotkey in
                             Text(hotkey.key).tag(hotkey.id)
                         }
                     }
-                    VStack {
+                    VStack(alignment: .leading, spacing: 4) {
                         Button("New") { begin(.newHotkey, text: "") }
                         Button("Edit") {
                             guard let id = selectedHotkey, let hotkey = draft.hotkeys.first(where: { $0.id == id }) else { return }
@@ -137,7 +137,7 @@ struct ServerConfigDialogView: View {
             }
 
             GroupBox("Actions") {
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: 6) {
                     List(selection: $selectedAction) {
                         if let hotkey = selectedHotkeyValue {
                             ForEach(hotkey.actions.indices, id: \.self) { index in
@@ -145,7 +145,7 @@ struct ServerConfigDialogView: View {
                             }
                         }
                     }
-                    VStack {
+                    VStack(alignment: .leading, spacing: 4) {
                         Button("New") {
                             guard let id = selectedHotkey else { return }
                             begin(.newAction(id), text: "")
@@ -166,15 +166,15 @@ struct ServerConfigDialogView: View {
                 .padding(4)
             }
         }
-        .padding(8)
+        .padding(6)
         .onChange(of: selectedHotkey) { _ in selectedAction = nil }
     }
 
     private var advancedTab: some View {
-        VStack(spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
+        VStack(spacing: 6) {
+            HStack(alignment: .top, spacing: 6) {
                 GroupBox("Switch") {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
                         timedOption("Switch after waiting", enabled: $draft.switchAfterWaiting, value: $draft.switchDelay)
                         timedOption("Switch on double tap within", enabled: $draft.switchOnDoubleTap, value: $draft.doubleTapDelay)
                         Text("Bump against the screen edge with the mouse pointer twice in quick succession.")
@@ -185,7 +185,7 @@ struct ServerConfigDialogView: View {
                 }
 
                 GroupBox("Options") {
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: 4) {
                         timedOption("Check clients every", enabled: $draft.checkClients, value: $draft.heartbeat)
                         Toggle("Use relative mouse moves", isOn: $draft.relativeMouseMoves).toggleStyle(.checkbox)
                         Toggle("Synchronize screen savers", isOn: $draft.synchronizeScreenSavers).toggleStyle(.checkbox)
@@ -193,7 +193,7 @@ struct ServerConfigDialogView: View {
                         Toggle("Ignore auto config clients", isOn: $draft.ignoreAutoConfigClients).toggleStyle(.checkbox)
                         Toggle("Enable drag and drop file transfers", isOn: $draft.enableDragAndDrop).toggleStyle(.checkbox)
                         Toggle("Enable clipboard sharing", isOn: $draft.enableClipboard).toggleStyle(.checkbox)
-                        HStack {
+                        HStack(spacing: 6) {
                             Text("Max Clipboard sharing size")
                             TextField("", value: $draft.clipboardSize, format: .number)
                                 .frame(width: 110)
@@ -205,18 +205,18 @@ struct ServerConfigDialogView: View {
             }
 
             GroupBox("Dead corners") {
-                VStack(spacing: 7) {
-                    HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
                         Toggle("Top-left", isOn: $draft.deadCornerTopLeft).toggleStyle(.checkbox)
                         Spacer()
                         Toggle("Top-right", isOn: $draft.deadCornerTopRight).toggleStyle(.checkbox)
                     }
-                    HStack {
+                    HStack(spacing: 6) {
                         Toggle("Bottom-left", isOn: $draft.deadCornerBottomLeft).toggleStyle(.checkbox)
                         Spacer()
                         Toggle("Bottom-right", isOn: $draft.deadCornerBottomRight).toggleStyle(.checkbox)
                     }
-                    HStack {
+                    HStack(spacing: 6) {
                         Spacer()
                         Text("Corner Size:")
                         TextField("", value: $draft.deadCornerSize, format: .number)
@@ -228,7 +228,7 @@ struct ServerConfigDialogView: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(8)
+        .padding(6)
     }
 
     @ViewBuilder
@@ -267,7 +267,7 @@ struct ServerConfigDialogView: View {
             Rectangle()
                 .stroke(name == nil ? Color(nsColor: .separatorColor) : Color.accentColor)
             if let name {
-                VStack(spacing: 3) {
+                VStack(spacing: 2) {
                     Image(systemName: "display")
                     Text(name).lineLimit(1)
                 }
@@ -277,7 +277,7 @@ struct ServerConfigDialogView: View {
     }
 
     private func timedOption(_ title: String, enabled: Binding<Bool>, value: Binding<Int>) -> some View {
-        HStack {
+        HStack(spacing: 6) {
             Toggle(AppLocalization.text(title, language: model.settings.language), isOn: enabled).toggleStyle(.checkbox)
             Spacer()
             TextField("", value: value, format: .number)
