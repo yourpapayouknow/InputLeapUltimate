@@ -78,7 +78,7 @@ struct SettingsDialogView: View {
                         Text("Logging level:").gridColumnAlignment(.trailing)
                         Picker("", selection: $draft.logLevel) {
                             ForEach(["Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2"], id: \.self) {
-                                Text($0).tag($0)
+                                Text(AppLocalization.text($0, language: draft.language)).tag($0)
                             }
                         }
                         .labelsHidden()
@@ -110,11 +110,12 @@ struct SettingsDialogView: View {
         }
         .padding(12)
         .frame(width: 400)
+        .environment(\.locale, AppLocalization.locale(for: draft.language))
     }
 
     private func chooseLogFile() {
         let panel = NSSavePanel()
-        panel.title = "Save log file to..."
+        panel.title = AppLocalization.text("Save log file to...", language: draft.language)
         panel.nameFieldStringValue = draft.logFile.isEmpty ? "input-leap.log" : URL(fileURLWithPath: draft.logFile).lastPathComponent
         guard panel.runModal() == .OK, let url = panel.url else { return }
         draft.logFile = url.path

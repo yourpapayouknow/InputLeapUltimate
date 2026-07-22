@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 private struct NativeRadioButton<Value: Hashable>: NSViewRepresentable {
+    @Environment(\.locale) private var locale
     let title: String
     @Binding var selection: Value
     let value: Value
@@ -9,13 +10,13 @@ private struct NativeRadioButton<Value: Hashable>: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(radioButtonWithTitle: title, target: context.coordinator, action: #selector(Coordinator.select))
+        let button = NSButton(radioButtonWithTitle: AppLocalization.text(title, locale: locale), target: context.coordinator, action: #selector(Coordinator.select))
         return button
     }
 
     func updateNSView(_ button: NSButton, context: Context) {
         context.coordinator.parent = self
-        button.title = title
+        button.title = AppLocalization.text(title, locale: locale)
         button.state = selection == value ? .on : .off
     }
 
@@ -93,7 +94,7 @@ struct MainWindowView: View {
         ) {
             Button("OK") { model.alertMessage = nil }
         } message: {
-            Text(model.alertMessage ?? "")
+            Text(AppLocalization.text(model.alertMessage ?? "", language: model.settings.language))
         }
     }
 
@@ -212,13 +213,13 @@ struct MainWindowView: View {
                 Image(systemName: "lock.fill")
                     .accessibilityLabel("Secure connection")
             }
-            Text(model.statusText)
+            Text(AppLocalization.text(model.statusText, language: model.settings.language))
             Spacer()
             Button("Reload") {
                 model.reload()
             }
             .disabled(!model.isActive)
-            Button(model.isActive ? "Stop" : "Start") {
+            Button(AppLocalization.text(model.isActive ? "Stop" : "Start", language: model.settings.language)) {
                 model.toggleStartStop()
             }
         }

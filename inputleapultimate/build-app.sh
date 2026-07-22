@@ -14,6 +14,8 @@ install -m 755 "$bin_dir/InputLeapApp" "$app/Contents/MacOS/InputLeapApp"
 install -m 644 App/Info.plist "$app/Contents/Info.plist"
 install -m 644 App/InputLeap.icns "$app/Contents/Resources/InputLeap.icns"
 ditto "$resource_bundle" "$app/$(basename "$resource_bundle")"
+ditto "$resource_bundle/en.lproj" "$app/Contents/Resources/en.lproj"
+ditto "$resource_bundle/zh-hans.lproj" "$app/Contents/Resources/zh-hans.lproj"
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 
 printf '%s\n' "$app"

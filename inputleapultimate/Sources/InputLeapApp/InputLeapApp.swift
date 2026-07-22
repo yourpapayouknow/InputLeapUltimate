@@ -9,6 +9,7 @@ struct InputLeapSwiftApp: App {
     var body: some Scene {
         WindowGroup("InputLeap", id: "main") {
             MainWindowView(model: model)
+                .environment(\.locale, AppLocalization.locale(for: model.settings.language))
         }
         .windowStyle(.titleBar)
         .windowResizability(.contentSize)
@@ -18,6 +19,7 @@ struct InputLeapSwiftApp: App {
 
         Window("Log - InputLeap", id: "log") {
             LogWindowView(model: model)
+                .environment(\.locale, AppLocalization.locale(for: model.settings.language))
         }
         .defaultSize(width: 800, height: 371)
 
@@ -35,6 +37,7 @@ struct InputLeapSwiftApp: App {
             )
         ) {
             TrayMenu(model: model)
+                .environment(\.locale, AppLocalization.locale(for: model.settings.language))
         }
         .menuBarExtraStyle(.menu)
     }
@@ -46,26 +49,26 @@ private struct InputLeapCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About InputLeap...") {
+            Button(AppLocalization.text("About InputLeap...", language: model.settings.language)) {
                 model.showAbout = true
                 model.showMainWindow()
             }
         }
         CommandGroup(replacing: .appSettings) {
-            Button("Change Settings...") {
+            Button(AppLocalization.text("Change Settings...", language: model.settings.language)) {
                 model.showSettings = true
                 model.showMainWindow()
             }
             .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF4FunctionKey)!)), modifiers: [])
         }
         CommandGroup(after: .newItem) {
-            Button("Save configuration") {
+            Button(AppLocalization.text("Save configuration", language: model.settings.language)) {
                 model.saveServerConfiguration()
             }
             .keyboardShortcut("s", modifiers: [.command, .option])
         }
         CommandGroup(after: .windowArrangement) {
-            Button("Show Log") {
+            Button(AppLocalization.text("Show Log", language: model.settings.language)) {
                 openWindow(id: "log")
             }
             .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [])
@@ -78,21 +81,21 @@ private struct TrayMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button(model.isActive ? "Stop" : "Start") {
+        Button(AppLocalization.text(model.isActive ? "Stop" : "Start", language: model.settings.language)) {
             model.toggleStartStop()
         }
-        Button("Show Log") {
+        Button(AppLocalization.text("Show Log", language: model.settings.language)) {
             openWindow(id: "log")
         }
         Divider()
-        Button("Hide") {
+        Button(AppLocalization.text("Hide", language: model.settings.language)) {
             model.hideMainWindow()
         }
-        Button("Show") {
+        Button(AppLocalization.text("Show", language: model.settings.language)) {
             model.showMainWindow()
         }
         Divider()
-        Button("Quit InputLeap") {
+        Button(AppLocalization.text("Quit InputLeap", language: model.settings.language)) {
             NSApp.terminate(nil)
         }
     }

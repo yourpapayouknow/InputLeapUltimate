@@ -4,6 +4,11 @@ import Testing
 @testable import InputLeapCore
 
 struct AppModelTests {
+    @Test func testSimplifiedChineseLocalization() {
+        #expect(AppLocalization.locale(for: "简体中文").identifier == "zh-Hans")
+        #expect(AppLocalization.text("General", language: "简体中文") == "通用")
+    }
+
     @Test @MainActor func testMainWindowSettingsPersist() {
         let suite = "InputLeapAppTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

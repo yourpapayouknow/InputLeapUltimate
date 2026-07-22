@@ -47,7 +47,7 @@ struct ServerConfigDialogView: View {
         }
         .padding(10)
         .frame(width: 816, height: 545)
-        .alert(editorTitle, isPresented: editorPresented) {
+        .alert(AppLocalization.text(editorTitle, language: model.settings.language), isPresented: editorPresented) {
             TextField("", text: $editorText)
             Button("Cancel", role: .cancel) { editor = nil }
             Button("OK") { commitEditor() }
@@ -278,7 +278,7 @@ struct ServerConfigDialogView: View {
 
     private func timedOption(_ title: String, enabled: Binding<Bool>, value: Binding<Int>) -> some View {
         HStack {
-            Toggle(title, isOn: enabled).toggleStyle(.checkbox)
+            Toggle(AppLocalization.text(title, language: model.settings.language), isOn: enabled).toggleStyle(.checkbox)
             Spacer()
             TextField("", value: value, format: .number)
                 .frame(width: 72)

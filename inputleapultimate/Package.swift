@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "inputleapultimate",
+    defaultLocalization: "en",
     platforms: [
         .macOS(.v13)
     ],

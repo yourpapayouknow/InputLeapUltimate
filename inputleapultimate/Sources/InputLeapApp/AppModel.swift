@@ -198,7 +198,7 @@ final class AppModel: ObservableObject {
 
     func chooseConfigFile() {
         let panel = NSOpenPanel()
-        panel.title = "Browse for a InputLeap config file"
+        panel.title = AppLocalization.text("Browse for a InputLeap config file", language: settings.language)
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         configFile = url.path
@@ -207,7 +207,7 @@ final class AppModel: ObservableObject {
 
     func saveServerConfiguration() {
         let panel = NSSavePanel()
-        panel.title = "Save configuration as..."
+        panel.title = AppLocalization.text("Save configuration as...", language: settings.language)
         panel.nameFieldStringValue = "input-leap.conf"
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
@@ -420,10 +420,12 @@ final class AppModel: ObservableObject {
 
     private static func confirmPeerTrust(_ fingerprint: Data) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Security question"
-        alert.informativeText = "The peer's certificate fingerprint is:\n\n\(formatInputLeapFingerprint(fingerprint))\n\nTrust this peer?"
-        alert.addButton(withTitle: "Trust")
-        alert.addButton(withTitle: "Cancel")
+        let language = UserDefaults.standard.data(forKey: "appSettings")
+            .flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0).language } ?? "System Default"
+        alert.messageText = AppLocalization.text("Security question", language: language)
+        alert.informativeText = "\(AppLocalization.text("The peer's certificate fingerprint is:", language: language))\n\n\(formatInputLeapFingerprint(fingerprint))\n\n\(AppLocalization.text("Trust this peer?", language: language))"
+        alert.addButton(withTitle: AppLocalization.text("Trust", language: language))
+        alert.addButton(withTitle: AppLocalization.text("Cancel", language: language))
         return alert.runModal() == .alertFirstButtonReturn
     }
 
