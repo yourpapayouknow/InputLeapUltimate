@@ -119,13 +119,20 @@ public final class MacOSPasteboardManager {
             let subData = payload.subdata(in: offset..<offset + Int(byteCount))
             offset += Int(byteCount)
 
-            if fmt == 2 && !subData.count.isMultiple(of: 2) {
-                return nil
+            let encoding: String.Encoding?
+            switch fmt {
+            case 1:
+                encoding = .ascii
+            case 2:
+                guard subData.count.isMultiple(of: 2) else { return nil }
+                encoding = .utf16BigEndian
+            case 3:
+                encoding = .utf8
+            default:
+                encoding = nil
             }
-            if fmt == 3 || fmt == 2 {
-                if let str = String(data: subData, encoding: fmt == 3 ? .utf8 : .utf16BigEndian) {
-                    return str
-                }
+            if let encoding, let string = String(data: subData, encoding: encoding) {
+                return string
             }
         }
         return nil

@@ -96,6 +96,17 @@ struct PlatformTests {
         #expect(MacOSPasteboardManager().unmarshallTextPayload(payload) == nil)
     }
 
+    @Test func testPasteboardDecodesLegacyASCII() {
+        let payload = Data([
+            0, 0, 0, 1,
+            0, 0, 0, 1,
+            0, 0, 0, 5,
+            72, 101, 108, 108, 111,
+        ])
+
+        #expect(MacOSPasteboardManager().unmarshallTextPayload(payload) == "Hello")
+    }
+
     @Test @MainActor func testFilePasteboardDetectionAndLazyResolution() throws {
         let pasteboard = NSPasteboard(
             name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
