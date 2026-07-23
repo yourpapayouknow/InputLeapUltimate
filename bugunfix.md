@@ -21,6 +21,10 @@
 | BUG-11 | 成立；当前缺少 F1-F12 与 ANSI 标点物理键映射 | 已修复，30/30 tests | `fix: complete macOS function and punctuation keys` |
 | BUG-12 | 部分描述修正：断线会回调且临时文件已有 defer；默认 idle timeout 约 49.7 天且 task 退出未关连接 | 已修复，31/31 tests | `fix: bound QUIC transfer idle time` |
 | BUG-13 | 成立；不仅未注入网格，服务端输入捕获与活动屏幕切换状态也尚未实现 | 已修复，34/34 tests | `feat: model server screen grid neighbors` + `feat: capture native macOS server input` + `fix: wire server grid edge switching` |
+| BUG-14 | `postMouseRelative` 增量坐标超出 65535 时强转 UInt16 导致 Fatal Error 崩溃 | 已修复，50/50 tests | `fix: clamp relative mouse coordinates` |
+| BUG-15 | `MacOSKeyMap` 缺失 Forward Delete、Home、End、PageUp、PageDown 按键映射 | 已修复，50/50 tests | `fix: complete macOS navigation key mapping` |
+| BUG-16 | `MacOSPasteboardManager` 缺少对 Legacy Standard ASCII (`fmt == 1`) 剪贴板格式解包支持 | 已修复，50/50 tests | `fix: decode legacy ASCII clipboard payloads` |
+
 
 ---
 
@@ -130,3 +134,24 @@
 ### [EXTRA-02] 控制通道 TLS 状态误报
 - **现象**: Client/Server 实际固定使用明文 TCP，但主窗口曾仅依据 “Enable SSL” 设置显示锁图标。
 - **修复记录**: Client/Server 已接入 Network.framework TLS，直接加载原版 `SSL/InputLeap.pem`，客户端固定校验 `TrustedServers.txt`，服务端按 “Require client certificate” 校验 `TrustedClients.txt`。首次遇到未知证书时显示原版式指纹确认，接受后按原版格式持久化；拒绝则中止握手。身份只导入进临时钥匙串，不污染用户默认钥匙串；证书缺失时 fail closed。锁图标仅在 TLS transport 实际 ready 后显示。
+
+### [BUG-14] `postMouseRelative` 增量坐标超出 65535 时强转 UInt16 导致 Fatal Error 崩溃
+- **文件与行号**: `Sources/InputLeapPlatform/MacOSInputInjector.swift` (`postMouseRelative`)
+- **现象**: `newX` / `newY` 相对增量计算后直接使用 `UInt16(max(0, newX))`，未防护值超过 `65535.0`。
+- **风险**: 当在多屏超高分辨率环境或高速移动产生较大位移增量时，传入的 `CGFloat` 超过 65535 导致 Swift 发生 `Fatal Error: Double/CGFloat value cannot be converted to UInt16` 异常崩溃。
+- **建议修复方向**: 使用 `UInt16(clamping: Int(newX))` 或 `UInt16(min(CGFloat(UInt16.max), max(0, newX)))` 钳位防护。
+- **修复记录**: 相对坐标在转换前统一钳位到 `0...UInt16.max`，并新增负值、正常值、超上界回归。
+
+### [BUG-15] `MacOSKeyMap` 缺失 Forward Delete、Home、End、PageUp、PageDown 按键映射
+- **文件与行号**: `Sources/InputLeapPlatform/MacOSKeyMap.swift` (`keyIDToCGKeyCode` / `cgKeyCodeToKeyID`)
+- **现象**: 键码映射 switch 表缺少 Forward Delete (`0xEF9F`), Home (`0xEF50`), End (`0xEF57`), PageUp (`0xEF55`), PageDown (`0xEF56`)。
+- **风险**: 远端用户按下 Fn+Delete 向前删除字符或使用 Home/End/PageUp/PageDown 进行编辑导航时，KeyID 返回 `nil` 被静默抛弃。
+- **建议修复方向**: 补齐 Carbon CGKeyCode 映射：Forward Delete (`0x75`), Home (`0x73`), End (`0x77`), PageUp (`0x74`), PageDown (`0x79`)。
+- **修复记录**: 五个按键的 InputLeap KeyID 与 Carbon CGKeyCode 双向映射均已补齐，并新增表驱动回归。
+
+### [BUG-16] `MacOSPasteboardManager` 缺少对 Legacy Standard ASCII (`fmt == 1`) 剪贴板格式解包支持
+- **文件与行号**: `Sources/InputLeapPlatform/MacOSPasteboardManager.swift` (`unmarshallTextPayload`)
+- **现象**: 剪贴板解包只匹配 `fmt == 3` (UTF-8) 与 `fmt == 2` (UTF-16)，未匹配原版老版本客户端发出的 `fmt == 1` (Standard ASCII)。
+- **风险**: 与老版本 InputLeap 节点通信时，发来的 ASCII 剪贴板会被静默忽略。
+- **建议修复方向**: 解包条件放宽为 `fmt == 3 || fmt == 2 || fmt == 1`，`fmt == 1` 采用 `.ascii` 或 `.utf8` 提取。
+- **修复记录**: 格式 1 现在使用 `.ascii` 解码，格式 2 的偶数字节校验和格式 3 的 UTF-8 解码保持不变。
