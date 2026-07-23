@@ -25,6 +25,7 @@ public enum Message: Equatable, Sendable {
     case setOptions(options: [UInt32])
     case fileTransfer(mark: UInt8, data: Data)
     case dragInfo(fileCount: UInt16, data: Data)
+    case fileClipboard(data: Data)
     case incompatible(major: UInt16, minor: UInt16)
     case busy
     case unknown
@@ -145,6 +146,8 @@ public enum Message: Equatable, Sendable {
             let count = try payloadReader.readUInt16()
             let data = try payloadReader.readData()
             return .dragInfo(fileCount: count, data: data)
+        case "DFCB":
+            return .fileClipboard(data: try payloadReader.readData())
         case "EICV":
             let major = try payloadReader.readUInt16()
             let minor = try payloadReader.readUInt16()
@@ -261,6 +264,9 @@ public enum Message: Equatable, Sendable {
         case .dragInfo(let fileCount, let data):
             writer.writeRawBytes(Data("DDRG".utf8))
             writer.writeUInt16(fileCount)
+            writer.writeData(data)
+        case .fileClipboard(let data):
+            writer.writeRawBytes(Data("DFCB".utf8))
             writer.writeData(data)
         case .incompatible(let major, let minor):
             writer.writeRawBytes(Data("EICV".utf8))
