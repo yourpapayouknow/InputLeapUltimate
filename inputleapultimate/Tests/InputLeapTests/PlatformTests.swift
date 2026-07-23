@@ -133,6 +133,40 @@ struct PlatformTests {
         #expect(resolutionCount == 1)
     }
 
+    @Test func testNativeFolderZIPRoundTripAndTraversalValidation() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = root.appendingPathComponent("Project", isDirectory: true)
+        let nested = source.appendingPathComponent("Sources", isDirectory: true)
+        let archive = root.appendingPathComponent("outgoing/Project.zip")
+        let extracted = root.appendingPathComponent("extracted", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data("folder payload".utf8).write(
+            to: nested.appendingPathComponent("main.txt")
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        #expect(!FileManager.default.fileExists(atPath: archive.path))
+        try MacOSFolderArchive.createZIP(from: source, at: archive)
+        #expect(FileManager.default.fileExists(atPath: archive.path))
+
+        let extractedFolder = try MacOSFolderArchive.extractZIP(
+            at: archive,
+            into: extracted,
+            expectedDirectoryName: source.lastPathComponent
+        )
+        #expect(
+            try Data(contentsOf: extractedFolder.appendingPathComponent("Sources/main.txt"))
+                == Data("folder payload".utf8)
+        )
+        #expect(throws: MacOSFolderArchiveError.invalidArchive) {
+            try MacOSFolderArchive.validateZIPEntries(
+                "Project/file.txt\n../escape.txt\n",
+                expectedDirectoryName: "Project"
+            )
+        }
+    }
+
     @Test func testNetworkInterfaceAddressesAreNumericAndUnique() {
         let addresses = MacOSNetworkInterfaces.ipAddresses()
         #expect(addresses == addresses.sorted())
