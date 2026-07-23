@@ -17,19 +17,25 @@ public enum FileClipboardItemKind: String, Equatable, Sendable {
     case directory
 }
 
+public enum FileClipboardArchiveFormat: String, Equatable, Sendable {
+    case zip
+}
+
 public struct FileClipboardItem: Equatable, Sendable {
     public let id: UUID
     public let name: String
     public let kind: FileClipboardItemKind
     public let size: UInt64
     public let modifiedAtMilliseconds: Int64?
+    public let archiveFormat: FileClipboardArchiveFormat?
 
     public init(
         id: UUID,
         name: String,
         kind: FileClipboardItemKind,
         size: UInt64,
-        modifiedAtMilliseconds: Int64? = nil
+        modifiedAtMilliseconds: Int64? = nil,
+        archiveFormat: FileClipboardArchiveFormat? = nil
     ) throws {
         guard !name.isEmpty,
               name != ".",
@@ -40,11 +46,15 @@ public struct FileClipboardItem: Equatable, Sendable {
               !name.contains("\0") else {
             throw FileClipboardProtocolError.invalidItemName
         }
+        guard (kind == .directory) == (archiveFormat == .zip) else {
+            throw FileClipboardProtocolError.invalidMessage
+        }
         self.id = id
         self.name = name
         self.kind = kind
         self.size = size
         self.modifiedAtMilliseconds = modifiedAtMilliseconds
+        self.archiveFormat = archiveFormat
     }
 }
 
@@ -163,6 +173,7 @@ private struct WireItem: Codable {
     let kind: String
     let size: UInt64
     let modifiedAtMilliseconds: Int64?
+    let archiveFormat: String?
 
     init(_ item: FileClipboardItem) {
         id = item.id
@@ -170,18 +181,29 @@ private struct WireItem: Codable {
         kind = item.kind.rawValue
         size = item.size
         modifiedAtMilliseconds = item.modifiedAtMilliseconds
+        archiveFormat = item.archiveFormat?.rawValue
     }
 
     func item() throws -> FileClipboardItem {
         guard let kind = FileClipboardItemKind(rawValue: kind) else {
             throw FileClipboardProtocolError.invalidMessage
         }
+        let parsedArchiveFormat: FileClipboardArchiveFormat?
+        if let archiveFormat {
+            guard let value = FileClipboardArchiveFormat(rawValue: archiveFormat) else {
+                throw FileClipboardProtocolError.invalidMessage
+            }
+            parsedArchiveFormat = value
+        } else {
+            parsedArchiveFormat = nil
+        }
         return try FileClipboardItem(
             id: id,
             name: name,
             kind: kind,
             size: size,
-            modifiedAtMilliseconds: modifiedAtMilliseconds
+            modifiedAtMilliseconds: modifiedAtMilliseconds,
+            archiveFormat: parsedArchiveFormat
         )
     }
 }

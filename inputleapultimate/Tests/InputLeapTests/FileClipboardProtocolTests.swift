@@ -39,4 +39,36 @@ struct FileClipboardProtocolTests {
             try FileClipboardItem(id: UUID(), name: #"C:\source.txt"#, kind: .file, size: 1)
         }
     }
+
+    @Test func testDirectoryOfferDeclaresPortableZIPPayload() throws {
+        let item = try FileClipboardItem(
+            id: UUID(),
+            name: "Project",
+            kind: .directory,
+            size: 0,
+            archiveFormat: .zip
+        )
+        let message = FileClipboardMessage.offer(
+            try FileClipboardOffer(id: UUID(), items: [item])
+        )
+
+        #expect(try FileClipboardMessage.decode(message.encode()) == message)
+        #expect(throws: FileClipboardProtocolError.invalidMessage) {
+            try FileClipboardItem(
+                id: UUID(),
+                name: "Missing archive format",
+                kind: .directory,
+                size: 0
+            )
+        }
+        #expect(throws: FileClipboardProtocolError.invalidMessage) {
+            try FileClipboardItem(
+                id: UUID(),
+                name: "Unexpected archive.txt",
+                kind: .file,
+                size: 1,
+                archiveFormat: .zip
+            )
+        }
+    }
 }
