@@ -165,6 +165,21 @@ struct PlatformTests {
                 expectedDirectoryName: "Project"
             )
         }
+        #expect(throws: MacOSFolderArchiveError.invalidArchive) {
+            try MacOSFolderArchive.validateZIPEntryAttributes(
+                "lrwxr-xr-x  3.0 unx 4 bx stor 24-Jul-24 01:00 Project/link"
+            )
+        }
+        try FileManager.default.createSymbolicLink(
+            at: source.appendingPathComponent("unsafe-link"),
+            withDestinationURL: URL(fileURLWithPath: "/tmp")
+        )
+        #expect(throws: MacOSFolderArchiveError.invalidSourceDirectory) {
+            try MacOSFolderArchive.createZIP(
+                from: source,
+                at: root.appendingPathComponent("outgoing/unsafe.zip")
+            )
+        }
     }
 
     @Test func testNetworkInterfaceAddressesAreNumericAndUnique() {

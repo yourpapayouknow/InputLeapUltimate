@@ -12,6 +12,17 @@ public enum MacOSFolderArchive {
         guard values.isDirectory == true else {
             throw MacOSFolderArchiveError.invalidSourceDirectory
         }
+        if let enumerator = FileManager.default.enumerator(
+            at: sourceDirectory,
+            includingPropertiesForKeys: [.isSymbolicLinkKey]
+        ) {
+            for case let url as URL in enumerator {
+                if try url.resourceValues(forKeys: [.isSymbolicLinkKey])
+                    .isSymbolicLink == true {
+                    throw MacOSFolderArchiveError.invalidSourceDirectory
+                }
+            }
+        }
 
         try FileManager.default.createDirectory(
             at: archiveURL.deletingLastPathComponent(),
@@ -36,6 +47,8 @@ public enum MacOSFolderArchive {
     ) throws -> URL {
         let listing = try run("/usr/bin/zipinfo", arguments: ["-1", archiveURL.path])
         try validateZIPEntries(listing, expectedDirectoryName: expectedDirectoryName)
+        let attributes = try run("/usr/bin/zipinfo", arguments: ["-s", archiveURL.path])
+        try validateZIPEntryAttributes(attributes)
 
         try FileManager.default.createDirectory(
             at: destinationDirectory,
@@ -76,6 +89,29 @@ public enum MacOSFolderArchive {
             else {
                 throw MacOSFolderArchiveError.invalidArchive
             }
+        }
+    }
+
+    static func validateZIPEntryAttributes(_ listing: String) throws {
+        let entryTypes = Set("-dlbcps?")
+        let entries = listing
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .compactMap { line -> Character? in
+                guard let attributes = line.split(
+                    maxSplits: 1,
+                    omittingEmptySubsequences: true,
+                    whereSeparator: \.isWhitespace
+                ).first,
+                attributes.count >= 7,
+                let type = attributes.first,
+                entryTypes.contains(type) else {
+                    return nil
+                }
+                return type
+            }
+        guard !entries.isEmpty,
+              entries.allSatisfy({ $0 == "-" || $0 == "d" }) else {
+            throw MacOSFolderArchiveError.invalidArchive
         }
     }
 
