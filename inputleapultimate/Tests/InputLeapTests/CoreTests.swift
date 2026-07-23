@@ -77,12 +77,13 @@ struct CoreTests {
         connection.start(queue: queue)
         #expect(ready.wait(timeout: .now() + 1) == .success)
 
-        #expect(try receiveMessage(from: connection, filter: filter) == .hello(major: 1, minor: 6))
+        #expect(try receiveMessage(from: connection, filter: filter) == .hello(major: 1, minor: 7))
         try send(.helloBack(major: 1, minor: 6, clientName: "client"), over: connection)
         #expect(try receiveMessage(from: connection, filter: filter) == .queryInfo)
         try send(.info(x: 0, y: 0, w: 100, h: 80, warp: 0, mx: 50, my: 40), over: connection)
         #expect(try receiveMessage(from: connection, filter: filter) == .infoAck)
         #expect(try receiveMessage(from: connection, filter: filter) == .setOptions(options: []))
+        #expect(server.fileClipboardPeer() == nil)
 
         let captured = server.routeCapturedInput(.mouseMoved(
             x: 1919,
@@ -190,6 +191,72 @@ struct CoreTests {
 
         client.disconnect()
         server.stop()
+    }
+
+    @Test func testClientServerRouteFileClipboardOnlyForVersion17() async throws {
+        let server = ServerSession()
+        let client = ClientSession(
+            clientName: "file-clipboard-client",
+            accessibilityTrusted: { true }
+        )
+        let offer = FileClipboardMessage.offer(
+            try FileClipboardOffer(
+                id: UUID(),
+                items: [
+                    try FileClipboardItem(
+                        id: UUID(),
+                        name: "source.txt",
+                        kind: .file,
+                        size: 12
+                    ),
+                ]
+            )
+        )
+        let (serverMessages, serverContinuation) =
+            AsyncStream<(FileClipboardMessage, ServerFileClipboardPeer)>.makeStream()
+        let (clientMessages, clientContinuation) =
+            AsyncStream<FileClipboardMessage>.makeStream()
+        var serverIterator = serverMessages.makeAsyncIterator()
+        var clientIterator = clientMessages.makeAsyncIterator()
+        server.onFileClipboardMessage = {
+            serverContinuation.yield(($0, $1))
+        }
+        client.onFileClipboardMessage = {
+            clientContinuation.yield($0)
+        }
+
+        let port: UInt16 = 24_903
+        try server.start(port: port)
+        defer {
+            client.disconnect()
+            server.stop()
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        client.connect(host: "127.0.0.1", port: port)
+
+        for _ in 0..<30 where !client.supportsFileClipboard() {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(client.supportsFileClipboard())
+        let peer = try #require(server.fileClipboardPeer())
+
+        try client.sendFileClipboard(offer)
+        let receivedOffer = await serverIterator.next()
+        #expect(receivedOffer?.0 == offer)
+        #expect(receivedOffer?.1 == peer)
+
+        guard case .offer(let payload) = offer else {
+            Issue.record("Expected file offer")
+            return
+        }
+        let request = FileClipboardMessage.request(
+            try FileClipboardRequest(
+                offerID: payload.id,
+                itemIDs: [payload.items[0].id]
+            )
+        )
+        try server.sendFileClipboard(request, to: peer)
+        #expect(await clientIterator.next() == request)
     }
 
     @Test func testServerKeepsTwoClientConnections() async throws {

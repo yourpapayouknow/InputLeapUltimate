@@ -84,6 +84,7 @@ public final class ClientSession: @unchecked Sendable {
     private var keepAliveTimeout: TimeInterval?
     private var accessibilityTimer: DispatchSourceTimer?
     private var shouldReconnect = false
+    private var negotiatedProtocolMinor: UInt16?
     private lazy var keepAliveMonitor = KeepAliveMonitor(queue: queue) { [weak self] in
         self?.handleKeepAliveTimeout()
     }
@@ -92,6 +93,7 @@ public final class ClientSession: @unchecked Sendable {
     public private(set) var options = ClientOptions()
     public var usesTLS: Bool { tlsConfiguration != nil }
     public var onStateChanged: ((SessionState) -> Void)?
+    public var onFileClipboardMessage: ((FileClipboardMessage) -> Void)?
 
     public init(
         clientName: String = "mac",
@@ -120,6 +122,7 @@ public final class ClientSession: @unchecked Sendable {
         connection?.cancel()
         filter.reset()
         keepAliveMonitor.cancel()
+        negotiatedProtocolMinor = nil
 
         let endpointHost = NWEndpoint.Host(endpoint.host)
         let endpointPort = NWEndpoint.Port(rawValue: endpoint.port) ?? 24800
@@ -165,7 +168,25 @@ public final class ClientSession: @unchecked Sendable {
         connection = nil
         conn?.cancel()
         filter.reset()
+        negotiatedProtocolMinor = nil
         updateState(.disconnected)
+    }
+
+    public func supportsFileClipboard() -> Bool {
+        queue.sync {
+            negotiatedProtocolMinor.map { $0 >= inputLeapProtocolMinorVersion } ?? false
+        }
+    }
+
+    public func sendFileClipboard(_ message: FileClipboardMessage) throws {
+        let data = try message.encode()
+        queue.async { [weak self] in
+            guard let self,
+                  self.negotiatedProtocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true else {
+                return
+            }
+            self.send(message: .fileClipboard(data: data))
+        }
     }
 
     private func updateState(_ newState: SessionState) {
@@ -219,6 +240,7 @@ public final class ClientSession: @unchecked Sendable {
         connection = nil
         conn.cancel()
         filter.reset()
+        negotiatedProtocolMinor = nil
 
         guard shouldReconnect else {
             updateState(.disconnected)
@@ -259,6 +281,7 @@ public final class ClientSession: @unchecked Sendable {
         connection = nil
         conn?.cancel()
         filter.reset()
+        negotiatedProtocolMinor = nil
         updateState(.failed(message))
     }
 
@@ -280,7 +303,15 @@ public final class ClientSession: @unchecked Sendable {
     private func handleMessage(_ msg: Message) {
         switch msg {
         case .hello(let major, let minor):
-            send(message: .helloBack(major: major, minor: minor, clientName: clientName))
+            let negotiatedMinor = min(minor, inputLeapProtocolMinorVersion)
+            negotiatedProtocolMinor = major == inputLeapProtocolMajorVersion
+                ? negotiatedMinor
+                : nil
+            send(message: .helloBack(
+                major: inputLeapProtocolMajorVersion,
+                minor: negotiatedMinor,
+                clientName: clientName
+            ))
         case .queryInfo:
             let bounds = MacOSInputCapture.desktopBounds()
             send(message: .info(
@@ -338,6 +369,12 @@ public final class ClientSession: @unchecked Sendable {
             if let text = pasteboard.unmarshallTextPayload(data) {
                 pasteboard.setText(text)
             }
+        case .fileClipboard(let data):
+            guard negotiatedProtocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true,
+                  let message = try? FileClipboardMessage.decode(data) else {
+                return
+            }
+            onFileClipboardMessage?(message)
         default:
             break
         }

@@ -3,6 +3,11 @@ import Network
 import InputLeapProtocol
 import InputLeapPlatform
 
+public struct ServerFileClipboardPeer: Hashable, Sendable {
+    fileprivate let connectionID: UUID
+    public let host: String
+}
+
 public final class ServerSession: @unchecked Sendable {
     private final class ClientConnection: @unchecked Sendable {
         let connection: NWConnection
@@ -10,6 +15,7 @@ public final class ServerSession: @unchecked Sendable {
         var name: String?
         var width: Int32 = 1_920
         var height: Int32 = 1_080
+        var protocolMinor: UInt16?
 
         init(_ connection: NWConnection) {
             self.connection = connection
@@ -31,6 +37,7 @@ public final class ServerSession: @unchecked Sendable {
     public private(set) var state: SessionState = .disconnected
     public var usesTLS: Bool { tlsConfiguration != nil }
     public var onStateChanged: ((SessionState) -> Void)?
+    public var onFileClipboardMessage: ((FileClipboardMessage, ServerFileClipboardPeer) -> Void)?
 
     public init(
         tlsConfiguration: ControlTLSConfiguration? = nil,
@@ -117,7 +124,13 @@ public final class ServerSession: @unchecked Sendable {
     }
 
     private func startHandshake(_ client: ClientConnection) {
-        send(message: .hello(major: 1, minor: 6), to: client)
+        send(
+            message: .hello(
+                major: inputLeapProtocolMajorVersion,
+                minor: inputLeapProtocolMinorVersion
+            ),
+            to: client
+        )
         updateState(.handshaking)
     }
 
@@ -131,6 +144,35 @@ public final class ServerSession: @unchecked Sendable {
             guard let client = activeClient ?? (connections.count == 1 ? connections.values.first : nil),
                   case .hostPort(let host, _) = client.connection.endpoint else { return nil }
             return String(describing: host)
+        }
+    }
+
+    public func fileClipboardPeer() -> ServerFileClipboardPeer? {
+        queue.sync {
+            let activeClient = activeScreenName.flatMap { client(named: $0) }
+            guard let client = activeClient ?? (connections.count == 1 ? connections.values.first : nil),
+                  client.protocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true,
+                  let id = connections.first(where: { $0.value === client })?.key,
+                  case .hostPort(let host, _) = client.connection.endpoint else { return nil }
+            return ServerFileClipboardPeer(
+                connectionID: id,
+                host: String(describing: host)
+            )
+        }
+    }
+
+    public func sendFileClipboard(
+        _ message: FileClipboardMessage,
+        to peer: ServerFileClipboardPeer
+    ) throws {
+        let data = try message.encode()
+        queue.async { [weak self] in
+            guard let self,
+                  let client = self.connections[peer.connectionID],
+                  client.protocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true else {
+                return
+            }
+            self.send(message: .fileClipboard(data: data), to: client)
         }
     }
 
@@ -166,7 +208,7 @@ public final class ServerSession: @unchecked Sendable {
             do {
                 guard let payload = try client.filter.popNextPacket() else { break }
                 let message = try Message.decode(payload: payload)
-                handleMessage(message, from: client)
+                handleMessage(message, from: client, id: id)
             } catch {
                 print("Server parse error: \(error)")
                 removeConnection(id)
@@ -176,10 +218,13 @@ public final class ServerSession: @unchecked Sendable {
         return true
     }
 
-    private func handleMessage(_ msg: Message, from client: ClientConnection) {
+    private func handleMessage(_ msg: Message, from client: ClientConnection, id: UUID) {
         switch msg {
-        case .helloBack(_, _, let clientName):
+        case .helloBack(let major, let minor, let clientName):
             client.name = clientName
+            client.protocolMinor = major == inputLeapProtocolMajorVersion
+                ? min(minor, inputLeapProtocolMinorVersion)
+                : nil
             send(message: .queryInfo, to: client)
         case .info(_, _, let width, let height, _, _, _):
             client.width = max(1, Int32(width))
@@ -187,6 +232,19 @@ public final class ServerSession: @unchecked Sendable {
             send(message: .infoAck, to: client)
             send(message: .setOptions(options: []), to: client)
             updateState(.ready)
+        case .fileClipboard(let data):
+            guard client.protocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true,
+                  let message = try? FileClipboardMessage.decode(data),
+                  case .hostPort(let host, _) = client.connection.endpoint else {
+                return
+            }
+            onFileClipboardMessage?(
+                message,
+                ServerFileClipboardPeer(
+                    connectionID: id,
+                    host: String(describing: host)
+                )
+            )
         default:
             break
         }
