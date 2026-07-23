@@ -225,7 +225,7 @@ struct CoreTests {
             clientContinuation.yield($0)
         }
 
-        let port: UInt16 = 24_903
+        let port: UInt16 = 24_910
         try server.start(port: port)
         defer {
             client.disconnect()
