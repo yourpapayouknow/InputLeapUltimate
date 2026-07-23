@@ -81,6 +81,7 @@ public struct FileClipboardRequest: Equatable, Sendable {
 public enum FileClipboardMessage: Equatable, Sendable {
     case offer(FileClipboardOffer)
     case request(FileClipboardRequest)
+    case cancel(FileClipboardRequest)
 
     private static let maximumEncodedSize = 256 * 1_024
 
@@ -99,6 +100,14 @@ public enum FileClipboardMessage: Equatable, Sendable {
             wire = WireMessage(
                 version: fileClipboardProtocolVersion,
                 type: "request",
+                offerID: request.offerID,
+                items: nil,
+                itemIDs: request.itemIDs
+            )
+        case .cancel(let request):
+            wire = WireMessage(
+                version: fileClipboardProtocolVersion,
+                type: "cancel",
                 offerID: request.offerID,
                 items: nil,
                 itemIDs: request.itemIDs
@@ -128,11 +137,12 @@ public enum FileClipboardMessage: Equatable, Sendable {
             }
             let items = try wireItems.map { try $0.item() }
             return .offer(try FileClipboardOffer(id: wire.offerID, items: items))
-        case "request":
+        case "request", "cancel":
             guard wire.items == nil, let itemIDs = wire.itemIDs else {
                 throw FileClipboardProtocolError.invalidMessage
             }
-            return .request(try FileClipboardRequest(offerID: wire.offerID, itemIDs: itemIDs))
+            let request = try FileClipboardRequest(offerID: wire.offerID, itemIDs: itemIDs)
+            return wire.type == "request" ? .request(request) : .cancel(request)
         default:
             throw FileClipboardProtocolError.invalidMessage
         }

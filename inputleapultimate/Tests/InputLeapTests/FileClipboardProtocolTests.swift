@@ -19,9 +19,13 @@ struct FileClipboardProtocolTests {
         let request = FileClipboardMessage.request(
             try FileClipboardRequest(offerID: offerID, itemIDs: [itemID])
         )
+        let cancel = FileClipboardMessage.cancel(
+            try FileClipboardRequest(offerID: offerID, itemIDs: [itemID])
+        )
 
         #expect(try FileClipboardMessage.decode(offer.encode()) == offer)
         #expect(try FileClipboardMessage.decode(request.encode()) == request)
+        #expect(try FileClipboardMessage.decode(cancel.encode()) == cancel)
 
         let framed = Message.fileClipboard(data: try offer.encode()).encodeFramed()
         let filter = PacketStreamFilter()

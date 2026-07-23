@@ -646,6 +646,8 @@ final class AppModel: ObservableObject {
             receiveRemoteFileOffer(offer, from: route)
         case .request(let request):
             sendRequestedFiles(request, to: route)
+        case .cancel:
+            break
         }
     }
 
