@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AppKit
 import CoreGraphics
 @testable import InputLeapPlatform
 
@@ -72,6 +73,32 @@ struct PlatformTests {
         ])
 
         #expect(MacOSPasteboardManager().unmarshallTextPayload(payload) == nil)
+    }
+
+    @Test @MainActor func testFilePasteboardDetectionAndLazyResolution() throws {
+        let pasteboard = NSPasteboard(
+            name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
+        )
+        pasteboard.clearContents()
+        defer { pasteboard.releaseGlobally() }
+
+        let sourceURL = URL(fileURLWithPath: "/tmp/source.txt")
+        #expect(pasteboard.writeObjects([sourceURL as NSURL]))
+        let manager = MacOSPasteboardManager(pasteboard: pasteboard)
+        #expect(manager.getCurrentFileURLs() == [sourceURL])
+
+        var resolutionCount = 0
+        let receivedURL = URL(fileURLWithPath: "/tmp/received.txt")
+        #expect(manager.setLazyFileURLs([{
+            resolutionCount += 1
+            return receivedURL
+        }]))
+        #expect(resolutionCount == 0)
+        #expect(manager.getCurrentFileURLs().isEmpty)
+
+        let item = try #require(pasteboard.pasteboardItems?.first)
+        #expect(item.string(forType: .fileURL) == receivedURL.absoluteString)
+        #expect(resolutionCount == 1)
     }
 
     @Test func testNetworkInterfaceAddressesAreNumericAndUnique() {
