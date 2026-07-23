@@ -55,6 +55,12 @@ struct PlatformTests {
         #expect(injector.currentModifierFlags.isEmpty)
     }
 
+    @Test func testRelativeMouseCoordinatesStayInProtocolRange() {
+        #expect(inputLeapCoordinate(-1) == 0)
+        #expect(inputLeapCoordinate(123) == 123)
+        #expect(inputLeapCoordinate(70_000) == UInt16.max)
+    }
+
     @Test func testPasteboardPayloadMarshalling() {
         let manager = MacOSPasteboardManager()
         let testString = "Hello InputLeap Swift!"

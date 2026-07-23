@@ -2,6 +2,10 @@ import Foundation
 import CoreGraphics
 import AppKit
 
+func inputLeapCoordinate(_ value: CGFloat) -> UInt16 {
+    UInt16(min(max(0, value), CGFloat(UInt16.max)))
+}
+
 public final class MacOSInputInjector {
     private var currentMousePosition: CGPoint
     private(set) var currentModifierFlags = CGEventFlags()
@@ -21,7 +25,7 @@ public final class MacOSInputInjector {
     public func postMouseRelative(dx: Int16, dy: Int16) {
         let newX = currentMousePosition.x + CGFloat(dx)
         let newY = currentMousePosition.y + CGFloat(dy)
-        postMouseMove(x: UInt16(max(0, newX)), y: UInt16(max(0, newY)))
+        postMouseMove(x: inputLeapCoordinate(newX), y: inputLeapCoordinate(newY))
     }
 
     public func postMouseDown(button: UInt8) {
