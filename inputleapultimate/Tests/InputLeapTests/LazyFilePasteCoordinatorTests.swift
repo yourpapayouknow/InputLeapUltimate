@@ -187,6 +187,7 @@ struct LazyFilePasteCoordinatorTests {
         let nested = source.appendingPathComponent("Sources", isDirectory: true)
         let archive = root.appendingPathComponent("outgoing/Project.zip")
         let received = root.appendingPathComponent("received", isDirectory: true)
+        let incomingCache = root.appendingPathComponent("incoming-cache", isDirectory: true)
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: received, withIntermediateDirectories: true)
         try Data("created after paste".utf8).write(
@@ -198,6 +199,7 @@ struct LazyFilePasteCoordinatorTests {
         let coordinator = LazyFilePasteCoordinator()
         let receiver = try QUICFileTransferReceiver(
             destinationDirectory: received,
+            delayedCacheDirectory: incomingCache,
             identity: identity,
             trustedPeerCertificateSHA256: [identity.certificateSHA256],
             onFileReceived: { transferID, archiveURL in
@@ -269,7 +271,8 @@ struct LazyFilePasteCoordinatorTests {
 
         let expectedFolder = quicTransferDestinationDirectory(
             base: received,
-            transferID: itemID
+            transferID: itemID,
+            delayedCacheDirectory: incomingCache
         )
         .appendingPathComponent("expanded/Project", isDirectory: true)
         let item = try #require(pasteboard.pasteboardItems?.first)

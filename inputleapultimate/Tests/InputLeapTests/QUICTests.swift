@@ -67,6 +67,7 @@ struct QUICTests {
 
     @Test func testLazyTransfersUsePerTransferCacheDirectories() {
         let base = URL(fileURLWithPath: "/tmp/received", isDirectory: true)
+        let cache = URL(fileURLWithPath: "/tmp/cache", isDirectory: true)
         let transferID = UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF")!
 
         #expect(quicTransferDestinationDirectory(base: base, transferID: nil) == base)
@@ -75,6 +76,13 @@ struct QUICTests {
                 == base
                     .appendingPathComponent(".inputleap-cache", isDirectory: true)
                     .appendingPathComponent(transferID.uuidString, isDirectory: true)
+        )
+        #expect(
+            quicTransferDestinationDirectory(
+                base: base,
+                transferID: transferID,
+                delayedCacheDirectory: cache
+            ) == cache.appendingPathComponent(transferID.uuidString, isDirectory: true)
         )
     }
 

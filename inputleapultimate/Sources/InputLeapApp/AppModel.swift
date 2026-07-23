@@ -547,6 +547,7 @@ final class AppModel: ObservableObject {
             let security = try makeFileTransferSecurity(for: activeRole)
             let receiver = try QUICFileTransferReceiver(
                 destinationDirectory: destination,
+                delayedCacheDirectory: Self.incomingFileTransferCacheDirectory,
                 identity: security.identity,
                 trustedPeerCertificateSHA256: security.trustedFingerprints,
                 onFileReceived: { [lazyFilePasteCoordinator] transferID, url in
@@ -908,6 +909,11 @@ final class AppModel: ObservableObject {
     private static var outgoingFileTransferCacheDirectory: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
             .appendingPathComponent("InputLeap/Outgoing", isDirectory: true)
+    }
+
+    private static var incomingFileTransferCacheDirectory: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("InputLeap/Incoming", isDirectory: true)
     }
 
     private static func confirmPeerTrust(_ fingerprint: Data) -> Bool {

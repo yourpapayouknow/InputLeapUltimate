@@ -84,10 +84,14 @@ func nextQUICReceivedSize(offset: UInt64, dataCount: Int, receivedSize: UInt64, 
     return nextSize
 }
 
-func quicTransferDestinationDirectory(base: URL, transferID: UUID?) -> URL {
+func quicTransferDestinationDirectory(
+    base: URL,
+    transferID: UUID?,
+    delayedCacheDirectory: URL? = nil
+) -> URL {
     guard let transferID else { return base }
-    return base
-        .appendingPathComponent(".inputleap-cache", isDirectory: true)
+    return (delayedCacheDirectory
+            ?? base.appendingPathComponent(".inputleap-cache", isDirectory: true))
         .appendingPathComponent(transferID.uuidString, isDirectory: true)
 }
 
@@ -307,6 +311,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "inputleap.quic.receiver")
     private let destinationDirectory: URL
+    private let delayedCacheDirectory: URL?
     private let maximumFileSize: UInt64
     private let identity: ControlTLSIdentity
     private let trustedPeerCertificateSHA256: [Data]
@@ -314,12 +319,14 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
 
     public init(
         destinationDirectory: URL = FileManager.default.temporaryDirectory,
+        delayedCacheDirectory: URL? = nil,
         maximumFileSize: UInt64 = 10 * 1024 * 1024 * 1024,
         identity: ControlTLSIdentity,
         trustedPeerCertificateSHA256: [Data],
         onFileReceived: @escaping @Sendable (UUID?, URL) -> Void = { _, _ in }
     ) throws {
         self.destinationDirectory = destinationDirectory
+        self.delayedCacheDirectory = delayedCacheDirectory
         self.maximumFileSize = maximumFileSize
         self.identity = identity
         self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprints(trustedPeerCertificateSHA256)
@@ -398,7 +405,8 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
 
         let transferDirectory = quicTransferDestinationDirectory(
             base: destinationDirectory,
-            transferID: manifest.transferID
+            transferID: manifest.transferID,
+            delayedCacheDirectory: delayedCacheDirectory
         )
         try FileManager.default.createDirectory(
             at: transferDirectory,
