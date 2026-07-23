@@ -38,6 +38,7 @@ public final class ServerSession: @unchecked Sendable {
     public var usesTLS: Bool { tlsConfiguration != nil }
     public var onStateChanged: ((SessionState) -> Void)?
     public var onFileClipboardMessage: ((FileClipboardMessage, ServerFileClipboardPeer) -> Void)?
+    public var onFileClipboardPeerDisconnected: ((ServerFileClipboardPeer) -> Void)?
 
     public init(
         tlsConfiguration: ControlTLSConfiguration? = nil,
@@ -252,6 +253,15 @@ public final class ServerSession: @unchecked Sendable {
 
     private func removeConnection(_ id: UUID) {
         guard let client = connections.removeValue(forKey: id) else { return }
+        if client.protocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true,
+           case .hostPort(let host, _) = client.connection.endpoint {
+            onFileClipboardPeerDisconnected?(
+                ServerFileClipboardPeer(
+                    connectionID: id,
+                    host: String(describing: host)
+                )
+            )
+        }
         client.connection.cancel()
         if let name = client.name, isActiveScreen(name) {
             returnToLocalScreen()

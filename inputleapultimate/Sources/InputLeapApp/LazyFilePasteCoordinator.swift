@@ -41,6 +41,16 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
         condition.unlock()
     }
 
+    func cancel(_ request: FileClipboardRequest) {
+        condition.lock()
+        for itemID in request.itemIDs
+        where entries[itemID]?.offerID == request.offerID {
+            entries.removeValue(forKey: itemID)
+        }
+        condition.broadcast()
+        condition.unlock()
+    }
+
     func cancelAll() {
         condition.lock()
         entries.removeAll()
@@ -69,16 +79,8 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
         }
 
         condition.lock()
-        let deadline = Date(timeIntervalSinceNow: 35)
         while let current = entries[itemID], current.receivedURL == nil {
-            guard condition.wait(until: deadline) else {
-                if var current = entries[itemID], current.receivedURL == nil {
-                    current.requested = false
-                    entries[itemID] = current
-                }
-                condition.unlock()
-                return nil
-            }
+            condition.wait()
         }
         let url = entries[itemID]?.receivedURL
         condition.unlock()

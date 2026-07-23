@@ -216,13 +216,19 @@ struct CoreTests {
             AsyncStream<(FileClipboardMessage, ServerFileClipboardPeer)>.makeStream()
         let (clientMessages, clientContinuation) =
             AsyncStream<FileClipboardMessage>.makeStream()
+        let (peerDisconnects, peerDisconnectContinuation) =
+            AsyncStream<ServerFileClipboardPeer>.makeStream()
         var serverIterator = serverMessages.makeAsyncIterator()
         var clientIterator = clientMessages.makeAsyncIterator()
+        var peerDisconnectIterator = peerDisconnects.makeAsyncIterator()
         server.onFileClipboardMessage = {
             serverContinuation.yield(($0, $1))
         }
         client.onFileClipboardMessage = {
             clientContinuation.yield($0)
+        }
+        server.onFileClipboardPeerDisconnected = {
+            peerDisconnectContinuation.yield($0)
         }
 
         let port: UInt16 = 24_910
@@ -257,6 +263,18 @@ struct CoreTests {
         )
         try server.sendFileClipboard(request, to: peer)
         #expect(await clientIterator.next() == request)
+
+        let cancel = FileClipboardMessage.cancel(
+            try FileClipboardRequest(
+                offerID: payload.id,
+                itemIDs: [payload.items[0].id]
+            )
+        )
+        try server.sendFileClipboard(cancel, to: peer)
+        #expect(await clientIterator.next() == cancel)
+
+        client.disconnect()
+        #expect(await peerDisconnectIterator.next() == peer)
     }
 
     @Test func testServerKeepsTwoClientConnections() async throws {

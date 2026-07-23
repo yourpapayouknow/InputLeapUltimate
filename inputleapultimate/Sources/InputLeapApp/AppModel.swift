@@ -488,10 +488,20 @@ final class AppModel: ObservableObject {
     }
 
     private func configureClientEngineCallback() {
+        let lazyFilePasteCoordinator = lazyFilePasteCoordinator
         clientEngine.onStateChanged = { [weak self] state in
+            switch state {
+            case .disconnected, .connecting, .failed:
+                lazyFilePasteCoordinator.cancelAll()
+            default:
+                break
+            }
             Task { @MainActor in self?.handleSessionState(state, source: .client) }
         }
         clientEngine.onFileClipboardMessage = { [weak self] message in
+            if case .cancel(let request) = message {
+                lazyFilePasteCoordinator.cancel(request)
+            }
             Task { @MainActor in
                 guard let self else { return }
                 let host = self.serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -501,13 +511,26 @@ final class AppModel: ObservableObject {
     }
 
     private func configureServerEngineCallback() {
+        let lazyFilePasteCoordinator = lazyFilePasteCoordinator
         serverEngine.onStateChanged = { [weak self] state in
+            switch state {
+            case .disconnected, .connecting, .failed:
+                lazyFilePasteCoordinator.cancelAll()
+            default:
+                break
+            }
             Task { @MainActor in self?.handleSessionState(state, source: .server) }
         }
         serverEngine.onFileClipboardMessage = { [weak self] message, peer in
+            if case .cancel(let request) = message {
+                lazyFilePasteCoordinator.cancel(request)
+            }
             Task { @MainActor in
                 self?.handleFileClipboardMessage(message, from: .server(peer))
             }
+        }
+        serverEngine.onFileClipboardPeerDisconnected = { _ in
+            lazyFilePasteCoordinator.cancelAll()
         }
     }
 
@@ -646,8 +669,8 @@ final class AppModel: ObservableObject {
             receiveRemoteFileOffer(offer, from: route)
         case .request(let request):
             sendRequestedFiles(request, to: route)
-        case .cancel:
-            break
+        case .cancel(let request):
+            lazyFilePasteCoordinator.cancel(request)
         }
     }
 
@@ -698,15 +721,22 @@ final class AppModel: ObservableObject {
             security = try makeFileTransferSecurity(for: activeRole)
         } catch {
             appendLog("ERROR", "Delayed file paste unavailable: \(error.localizedDescription)")
+            for itemID in request.itemIDs {
+                cancelDelayedPaste(request: request, itemID: itemID, to: route)
+            }
             return
         }
 
         for itemID in request.itemIDs {
-            guard let fileURL = localOffer.files[itemID],
-                  let sender = try? QUICFileTransferSender(
-                      identity: security.identity,
-                      trustedPeerCertificateSHA256: security.trustedFingerprints
-                  ) else {
+            guard let fileURL = localOffer.files[itemID] else { continue }
+            let sender: QUICFileTransferSender
+            do {
+                sender = try QUICFileTransferSender(
+                    identity: security.identity,
+                    trustedPeerCertificateSHA256: security.trustedFingerprints
+                )
+            } catch {
+                cancelDelayedPaste(request: request, itemID: itemID, to: route)
                 continue
             }
             appendLog("INFO", "Delayed paste requested: \(fileURL.lastPathComponent).")
@@ -723,8 +753,28 @@ final class AppModel: ObservableObject {
                         "ERROR",
                         "Delayed paste failed for \(fileURL.lastPathComponent): \(error.localizedDescription)"
                     )
+                    cancelDelayedPaste(request: request, itemID: itemID, to: route)
                 }
             }
+        }
+    }
+
+    private func cancelDelayedPaste(
+        request: FileClipboardRequest,
+        itemID: UUID,
+        to route: FileClipboardRoute
+    ) {
+        guard let cancel = try? FileClipboardRequest(
+            offerID: request.offerID,
+            itemIDs: [itemID]
+        ) else {
+            return
+        }
+        switch route {
+        case .client:
+            try? clientEngine.sendFileClipboard(.cancel(cancel))
+        case .server(let peer):
+            try? serverEngine.sendFileClipboard(.cancel(cancel), to: peer)
         }
     }
 
