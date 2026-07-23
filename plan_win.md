@@ -1,0 +1,300 @@
+# InputLeap Windows 11 原生端实施计划
+
+> 基线日期：2026-07-24  
+> 目标：以 WinUI 3 构建 Windows 11 原生客户端/服务端，并与当前 macOS 原生端保持协议、功能、操作逻辑和文件延迟粘贴对称。
+
+## 1. macOS 基线与 Windows 开工门槛
+
+当前 macOS 基线已经满足 Windows 端开工条件：
+
+- `bugunfix.md` 中 BUG-01～BUG-16 与 EXTRA-01～02 均已完成核验或修复。
+- Swift 全量测试 50/50 通过，Debug App 与 Release 均可构建。
+- 控制通道、TLS 指纹信任、客户端恢复、多客户端、屏幕网格、输入捕获/注入、文本剪贴板、传统文件发送和延迟文件粘贴均已有回归。
+- 文件夹延迟粘贴已经完成：复制时只发布元数据；目标粘贴后才请求；源端此时创建 ZIP；目标端写入应用缓存、校验、解压，再向 Finder 提供文件夹 URL。
+
+这表示“当前已知问题关闭”，不等于免除 Windows/macOS 真机互通验收。Windows 端每个里程碑仍必须通过本计划第 8 节的双向矩阵。
+
+## 2. 技术基线
+
+### 2.1 推荐栈
+
+- UI：WinUI 3 + Windows App SDK 2.2 稳定通道。
+- 语言/runtime：C# + .NET 10 LTS。
+- 首期分发：unpackaged、self-contained；功能稳定后再增加 MSIX。
+- 架构：先 x64，协议和平台测试通过后补 ARM64。
+- 最低系统：Windows 11；不在首期承诺 Windows 10。
+
+选择 C# 是为了直接使用 `System.Net.Quic`、`SslStream`、`System.IO.Compression` 和 .NET 测试工具；输入、剪贴板与托盘等缺口通过最小 Win32/COM interop 补齐。不要为了复用 Swift 源码引入跨语言桥接层。
+
+截至基线日期，微软将 Windows App SDK 2.2 列为最新稳定版；WinUI 3 官方支持 C# 和 C++。.NET 10 是有效支持中的 LTS 版本：
+
+- [Windows App SDK 当前稳定版本](https://learn.microsoft.com/en-us/windows/apps/whats-new/whats-new-for-developers)
+- [Windows App SDK/WinUI 3 平台与语言](https://learn.microsoft.com/en-us/windows/apps/develop/platform/)
+- [.NET 官方支持策略](https://dotnet.microsoft.com/en-us/platform/support/policy)
+
+版本号必须集中固定在项目文件和 `Directory.Packages.props`，开工时再次确认稳定补丁，不跟随 preview/experimental 通道。
+
+### 2.2 UI 开工前置
+
+当前仓库没有获批的 Windows `DESIGN.md`。开始写 XAML 前必须：
+
+1. 以 Windows 上正在运行的原版 InputLeap 和版本匹配源码为 UI/行为 oracle。
+2. 完成 design-md 的八项固定访谈：Overview、Colors、Typography、Layout、Elevation & Depth、Shapes、Components、Do's and Don'ts。
+3. 创建并 lint `DESIGN.md`。
+4. 固定主窗口的紧凑竖版初始尺寸、最小尺寸、间距、菜单层级、语言切换和各状态截图。
+
+不得从 macOS SwiftUI 的像素样式机械复制到 Windows；需要复制信息架构和操作结果，同时使用 Windows 11 原生控件、字体、焦点、快捷键和无障碍语义。
+
+## 3. 可复用部分
+
+这里的“复用”分为两类：
+
+- 直接复用：线协议、常量、JSON/二进制 fixture、状态转换与验收用例。
+- 对称移植：Swift 实现作为行为 oracle，在 C# 中用平台标准库重写；不共享 Swift 二进制。
+
+| 能力 | macOS oracle | Windows 端复用方式 |
+|---|---|---|
+| InputLeap 线协议 | `InputLeapProtocol/Protocol.swift`、`Message.swift`、`ProtocolUtil.swift` | 保持消息 ID、字段宽度、字节序和 v1.7 协商完全一致 |
+| 帧解析与上限 | `PacketStreamFilter.swift` | 移植增量解析、非法长度断线、缓冲隔离；复用畸形帧 fixture |
+| 文件剪贴板契约 | `FileClipboardProtocol.swift` | 原样实现 `offer/request/cancel`、UUID、256 项限制、ZIP 目录声明和名称校验 |
+| 客户端状态机 | `ClientSession.swift` | 对称实现握手、CALV、flatline、自动重连、DSOP 与剪贴板能力协商 |
+| 服务端状态机 | `ServerSession.swift` | 对称实现多连接隔离、屏幕 enter/leave、输入路由与文件剪贴板 peer |
+| 屏幕布局 | `ServerScreenLayout.swift` | 直接移植大小写不敏感的 5×3 邻接算法与测试向量 |
+| TLS 信任模型 | `ControlTLS.swift` | 保持 PEM 身份、SHA-256 指纹格式、首次信任、TrustedServers/Clients 语义 |
+| QUIC 文件协议 | `QUICFileTransfer.swift` | 保持 ALPN、manifest、64 KiB chunk、1 MiB 消息上限、30 秒 idle、流式 SHA-256 与 transfer ID |
+| 延迟粘贴协调 | `LazyFilePasteCoordinator.swift` | 移植“首次取数据只发一次请求、等待匹配 transfer ID、完成/取消/失败唤醒” |
+| 线协议 oracle | `WireOracleTests.swift` 及其他 Swift tests | 导出为语言无关 fixture，C# 必须逐字节通过 |
+| 设置与文案语义 | `AppModel.swift`、`Resources/*.lproj` | 复用字段、默认值、菜单动作和中英文含义，不复制 SwiftUI 代码 |
+
+## 4. Windows 对称平台适配
+
+### 4.1 窗口、菜单与系统集成
+
+- 使用 WinUI 3 XAML 构建紧凑竖版主窗口。
+- 使用 `AppWindow` 控制初始尺寸、最小尺寸、窗口位置、标题和图标。
+- 菜单必须覆盖 macOS 已有入口：InputLeap、File、Edit、Server、Window、Help，并保留 File → Send File… 传统显式文件发送。
+- 设置窗口必须覆盖常规、网络、TLS、日志、文件传输目录与启用开关。
+- 托盘使用 Win32 `Shell_NotifyIcon` 最小 interop；不要为一个托盘图标引入 UI 框架。
+- 本地化使用 `.resw`，至少 `en-US` 与 `zh-Hans`；切换语言后立即重建资源绑定并验证不崩溃。
+- Windows 11 高 DPI、多显示器、键盘导航、AccessKey、Narrator 与高对比度必须进入 UI 回归。
+
+官方窗口与本地化参考：
+
+- [AppWindow 窗口管理](https://learn.microsoft.com/en-us/windows/apps/develop/ui/manage-app-windows)
+- [WinUI 3 本地化](https://learn.microsoft.com/en-us/windows/apps/winui/winui3/localize-winui3-app)
+
+### 4.2 控制通道与 TLS
+
+- TCP 控制通道使用 `TcpClient`/`TcpListener`。
+- TLS 使用 `SslStream`，不得先明文 ready 再仅在 UI 显示锁图标。
+- 从现有 PEM 读取证书和私钥并构造 `X509Certificate2`；不要静默写入系统根证书存储。
+- 客户端固定校验 TrustedServers 指纹；服务端按设置校验 TrustedClients 指纹。
+- 首次未知指纹只能通过主线程确认对话框进入信任库；拒绝必须 fail closed。
+- 指纹比较使用固定时间比较；日志不得打印私钥或完整认证材料。
+
+参考：[SslStream](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream?view=net-10.0)
+
+### 4.3 输入捕获与注入
+
+服务端捕获：
+
+- 在独立消息循环线程安装 `WH_KEYBOARD_LL` 与 `WH_MOUSE_LL`。
+- hook 回调只做最小事件复制并立即 `CallNextHookEx`，协议发送放到队列。
+- 正确区分本机活动屏幕与远端活动屏幕，避免把注入事件重新捕获形成回路。
+- 边缘切屏必须使用虚拟桌面坐标与每显示器 DPI，验证负坐标显示器。
+
+客户端注入：
+
+- 使用 `SendInput` 注入键盘、移动、按键和滚轮。
+- 绝对鼠标使用 `MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK`，坐标统一钳位到 0…65535。
+- 补齐左右修饰键、Forward Delete、Home、End、PageUp、PageDown、F1～F12、标点和扩展键。
+- 离开屏幕、断线或失败时释放所有按下的修饰键。
+- 明确处理 UIPI：普通权限进程不能向更高完整性进程注入；UI 必须显示真实失败状态，不能继续显示“可控制”。
+
+官方限制：
+
+- [SetWindowsHookEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowshookexw)
+- [SendInput 与 UIPI](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+
+### 4.4 文本剪贴板
+
+- 使用 `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` 监控变化，并以 change token 防止回声。
+- Windows 本地优先读取/写入 `CF_UNICODETEXT`。
+- InputLeap 网络 payload 继续兼容格式 1 ASCII、格式 2 UTF-16BE、格式 3 UTF-8。
+- 所有长度、奇数 UTF-16、最大剪贴板尺寸与未知格式均复用 macOS 测试边界。
+
+### 4.5 文件与文件夹延迟粘贴
+
+#### Windows 作为复制源
+
+1. 从系统剪贴板读取 `CF_HDROP`，只解析文件/目录路径和元数据。
+2. 发送 DFCB `offer`；此时不读文件内容、不压缩目录、不建立 QUIC 文件连接。
+3. 收到匹配 `request` 后：
+   - 普通文件直接流式发送；
+   - 目录才在 `%LOCALAPPDATA%\InputLeap\Cache\Outgoing\<transferId>` 创建 ZIP；
+   - ZIP 必须只含一个与 offer 名称相同的顶层目录；
+   - 拒绝 reparse point/符号链接和不安全路径；
+   - QUIC 成功、失败或取消后立即删除 Outgoing 临时目录。
+
+目录压缩使用 `System.IO.Compression`，不引入第三方库。
+
+#### Windows 作为粘贴目标
+
+1. 收到 DFCB `offer` 后，在专用 STA 线程创建 COM `IDataObject` 并调用 `OleSetClipboard`。
+2. 对 Explorer 提供延迟 `CF_HDROP`；不要在收到 offer 时立即请求文件。
+3. 只有 Explorer 粘贴并调用 `IDataObject.GetData(CF_HDROP)` 时才发送 DFCB `request`。
+4. 普通文件接收到 `%LOCALAPPDATA%\InputLeap\Cache\Incoming\<transferId>` 后返回其完整路径。
+5. 目录 ZIP 完成哈希校验后：
+   - 解压前验证唯一顶层目录、拒绝绝对路径、`..`、reparse point/符号链接；
+   - 解压到该 transfer ID 的缓存目录；
+   - `CF_HDROP` 返回解压后目录路径；
+   - Explorer 自己将该目录复制到用户实际选择的粘贴位置。
+6. 剪贴板所有权丢失、连接断开或 cancel 时唤醒所有等待者；不得留下永久阻塞的 STA/COM 调用。
+7. Incoming 缓存至少保留到 Explorer 完成读取；失去剪贴板所有权后清理，启动时再清理陈旧残留。
+
+`OleSetClipboard` 原生提供延迟呈现；长传输需要实现 `IDataObjectAsyncCapability` 并在首个里程碑就用 Explorer 真机验证，避免在 COM STA 上长时间假死。`CF_HDROP` 的数据必须是现存文件/目录的完整路径：
+
+- [OleSetClipboard 延迟呈现](https://learn.microsoft.com/en-us/windows/win32/api/ole2/nf-ole2-olesetclipboard)
+- [CF_HDROP 文件系统对象格式](https://learn.microsoft.com/en-us/windows/win32/shell/clipboard)
+- [IDataObjectAsyncCapability](https://learn.microsoft.com/en-us/windows/win32/api/shldisp/nn-shldisp-idataobjectasynccapability)
+- [.NET ZIP 安全解压边界](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfileextensions.extracttodirectory?view=net-10.0)
+
+不要用“监听 Ctrl+V”代替剪贴板延迟呈现：右键粘贴、Explorer 菜单粘贴和其他 Shell 目标同样必须触发。
+
+### 4.6 QUIC
+
+- 使用 .NET 10 的 `System.Net.Quic`；该 API 从 .NET 9 起已稳定，Windows 端底层使用 MsQuic。
+- ALPN 固定为 `inputleap-file`。
+- 同一份证书身份和 SHA-256 pinning 用于 QUIC 双向认证。
+- manifest 与消息枚举必须和 Swift 编码互通。
+- 单文件流式读写、64 KiB chunk、严格 offset、最大尺寸、30 秒 idle、临时文件原子提交和失败清理必须对称。
+- QUIC 不可用时只禁用文件传输并给出明确状态，不影响已建立的键鼠控制通道。
+
+参考：[.NET QUIC 支持](https://learn.microsoft.com/en-us/dotnet/fundamentals/networking/quic/quic-overview)
+
+## 5. 建议解决方案结构
+
+```text
+InputLeap.Windows.sln
+├─ src/
+│  ├─ InputLeap.Protocol/       # 消息、帧、DFCB 契约，无 Win32 依赖
+│  ├─ InputLeap.Core/           # client/server 状态机、TLS、QUIC、布局
+│  ├─ InputLeap.Windows/        # Win32/COM 输入、剪贴板、缓存、证书适配
+│  └─ InputLeap.WinUI/          # WinUI 3 页面、窗口、菜单、资源与 AppModel
+└─ tests/
+   ├─ InputLeap.Protocol.Tests/
+   ├─ InputLeap.Core.Tests/
+   ├─ InputLeap.Windows.Tests/
+   └─ fixtures/                 # 与 Swift 共用的线协议 fixture
+```
+
+不要预先创建接口/工厂体系。只有 Protocol、Core、Windows adapter、WinUI 四个实际边界；每个边界先以具体实现完成，再在出现第二个真实实现时抽象。
+
+## 6. 分阶段实施与提交规则
+
+每个编号项是一个可独立回滚的提交；对应测试必须和实现同提交。
+
+### Phase 0：oracle 与工程基线
+
+1. 固定 Windows 原版 InputLeap 版本、截图、菜单、默认值和行为清单。
+2. 完成 `DESIGN.md` 访谈、创建和 lint。
+3. 创建 C#/.NET 10、WinUI 3、Windows App SDK 2.2 solution，固定 SDK。
+
+验收：空应用可在 Windows 11 x64 启动，窗口/菜单壳与 oracle 的信息架构一致。
+
+### Phase 1：协议
+
+1. 移植数值读写、消息模型和 packet filter。
+2. 导入 Swift wire fixtures。
+3. 移植 DFCB offer/request/cancel 与 ZIP 目录约束。
+
+验收：C# 生成的帧可被 Swift 解码，Swift fixture 可被 C# 逐字节解析。
+
+### Phase 2：控制通道
+
+1. 客户端握手、状态、CALV、flatline、重连。
+2. 服务端多客户端隔离和版本能力。
+3. `SslStream` 双向认证、指纹信任和首次确认。
+4. DSOP、屏幕尺寸与 5×3 邻接布局。
+
+验收：Mac server ↔ Windows client、Windows server ↔ Mac client 都达到 ready；非法帧、失联和未信任证书均 fail closed。
+
+### Phase 3：输入
+
+1. Windows 键码双向表。
+2. `SendInput` 注入与 modifier 释放。
+3. 低级键鼠 hook 与屏幕边缘切换。
+4. 多显示器、负坐标、DPI 与 UIPI 状态。
+
+验收：第 8 节输入矩阵双向通过，无重复捕获、卡键或坐标溢出。
+
+### Phase 4：剪贴板与文件
+
+1. 文本剪贴板三格式互通。
+2. 保留传统“Send File…”单文件入口。
+3. QUIC mTLS、流式传输和 transfer ID 缓存。
+4. OLE 延迟 `CF_HDROP` 单/多文件。
+5. 请求触发的目录 ZIP、传输、验证、解压和 Explorer 粘贴。
+6. cancel、断线、源消失、缓存清理和异常恢复。
+
+验收：没有粘贴动作就没有文件数据或 ZIP；Explorer 右键粘贴、菜单粘贴、Ctrl+V 均只触发一次请求。
+
+### Phase 5：WinUI 3 完整 UI
+
+1. 主窗口、角色选择、启动/停止和真实状态。
+2. Server Configuration 网格与热键。
+3. Settings、日志、About、菜单、托盘。
+4. 文件传输开关/目录设置。
+5. en-US/zh-Hans 运行时切换。
+6. 高 DPI、键盘、Narrator、高对比度。
+
+验收：逐窗口与 oracle 截图/操作清单比对；语言切换不退出、文本左对齐且垂直间距紧凑一致。
+
+### Phase 6：发布与互通封板
+
+1. x64/ARM64 self-contained 构建。
+2. Windows Defender Firewall 首次监听说明和规则验证。
+3. 可选 MSIX 构建，复测 hook、OLE、证书和后台行为。
+4. 完成 Windows ↔ macOS 双向长时测试和故障注入。
+
+验收：第 8 节全部通过，建立 Windows 对应 `bugunfix.md`，无未评估高风险项。
+
+## 7. 一改动一提交约束
+
+- 一个提交只解决一个缺陷或一个可独立验收的功能。
+- 测试与其实现同提交，不使用后续“补测试”隐藏不完整改动。
+- UI 布局、协议、输入、TLS、QUIC、文件夹粘贴不得混在同一提交。
+- 每个提交前运行目标测试；每个 Phase 结束运行全套测试和 Release 构建。
+- 不提交证书私钥、用户指纹库、缓存文件或本机路径。
+- 不修改 macOS 协议行为来迁就未完成的 Windows 实现；需要协议升级时先增加跨语言 fixture 和版本协商。
+
+## 8. 最终对称验收矩阵
+
+| 类别 | Mac → Windows | Windows → Mac | 必须验证 |
+|---|---:|---:|---|
+| Client/server ready | ✓ | ✓ | TLS/非 TLS 设置结果、真实锁状态 |
+| 首次证书信任/拒绝 | ✓ | ✓ | 接受持久化、拒绝 fail closed |
+| 自动重连/flatline | ✓ | ✓ | 拔网、进程崩溃、静默黑洞 |
+| 鼠标移动/按键/滚轮 | ✓ | ✓ | 多显示器、负坐标、DPI |
+| 修饰键拖拽 | ✓ | ✓ | Shift/Ctrl/Alt/Super，无卡键 |
+| 导航/功能/标点键 | ✓ | ✓ | Delete/Home/End/Page/F1～F12 |
+| 文本剪贴板 | ✓ | ✓ | ASCII、UTF-8、UTF-16BE、大小上限 |
+| 传统 Send File | ✓ | ✓ | 不经过剪贴板，目标目录设置生效 |
+| 延迟单文件 | ✓ | ✓ | 不粘贴不传；粘贴后 hash 一致 |
+| 延迟多文件 | ✓ | ✓ | 顺序、同名、部分失败、cancel |
+| 延迟文件夹 | ✓ | ✓ | 嵌套、Unicode、空目录、只在请求后 ZIP |
+| ZIP 安全 | ✓ | ✓ | `..`、绝对路径、额外顶层、符号链接/reparse point |
+| Explorer/Finder 操作 | ✓ | ✓ | 快捷键、右键菜单、菜单栏粘贴 |
+| UI/语言 | N/A | Windows | 紧凑竖版、菜单、zh-Hans、不崩溃 |
+| 长时稳定性 | ✓ | ✓ | 8 小时、重复切屏、重复剪贴板、缓存可控 |
+
+## 9. 完成定义
+
+Windows 原生端只有同时满足以下条件才可称为“功能全部 OK”：
+
+1. 所有协议和安全边界都有可运行测试。
+2. Debug/Release、x64/ARM64 均构建成功。
+3. Windows 11 真机上完成 Explorer、输入、托盘、语言和 DPI 验收。
+4. macOS ↔ Windows 双向矩阵全部通过。
+5. 已知问题全部进入 Windows `bugunfix.md` 并逐项评估，没有“待核验”被当作完成。
+6. 每项改动均有独立提交，可按功能逐项回滚。
