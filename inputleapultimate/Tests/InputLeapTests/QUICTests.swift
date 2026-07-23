@@ -65,6 +65,19 @@ struct QUICTests {
         #expect(safeResults[3] == "normal.png")
     }
 
+    @Test func testLazyTransfersUsePerTransferCacheDirectories() {
+        let base = URL(fileURLWithPath: "/tmp/received", isDirectory: true)
+        let transferID = UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF")!
+
+        #expect(quicTransferDestinationDirectory(base: base, transferID: nil) == base)
+        #expect(
+            quicTransferDestinationDirectory(base: base, transferID: transferID)
+                == base
+                    .appendingPathComponent(".inputleap-cache", isDirectory: true)
+                    .appendingPathComponent(transferID.uuidString, isDirectory: true)
+        )
+    }
+
     @Test func testQUICTransferBounds() throws {
         #expect(try validatedQUICMessageLength(Data([0, 0, 0, 16])) == 16)
         #expect(throws: QUICTransferError.self) {
@@ -136,7 +149,10 @@ struct QUICTests {
             transferID: transferID
         )
 
-        let destination = received.appendingPathComponent(source.lastPathComponent)
+        let destination = quicTransferDestinationDirectory(
+            base: received,
+            transferID: transferID
+        ).appendingPathComponent(source.lastPathComponent)
         let completion = await completionIterator.next()
         #expect(completion?.0 == transferID)
         #expect(completion?.1 == destination)

@@ -164,7 +164,10 @@ struct LazyFilePasteCoordinatorTests {
         defer { pasteboard.releaseGlobally() }
         let manager = MacOSPasteboardManager(pasteboard: pasteboard)
         #expect(manager.setLazyFileURLs(resolvers))
-        let destination = received.appendingPathComponent(source.lastPathComponent)
+        let destination = quicTransferDestinationDirectory(
+            base: received,
+            transferID: itemID
+        ).appendingPathComponent(source.lastPathComponent)
         #expect(!FileManager.default.fileExists(atPath: destination.path))
 
         try Data("content read only after paste".utf8).write(to: source)

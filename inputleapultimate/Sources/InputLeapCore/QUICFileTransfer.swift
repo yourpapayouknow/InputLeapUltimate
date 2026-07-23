@@ -84,6 +84,13 @@ func nextQUICReceivedSize(offset: UInt64, dataCount: Int, receivedSize: UInt64, 
     return nextSize
 }
 
+func quicTransferDestinationDirectory(base: URL, transferID: UUID?) -> URL {
+    guard let transferID else { return base }
+    return base
+        .appendingPathComponent(".inputleap-cache", isDirectory: true)
+        .appendingPathComponent(transferID.uuidString, isDirectory: true)
+}
+
 func sha256Hex(ofFileAt url: URL, chunkSize: Int = 1024 * 1024) throws -> String {
     let handle = try FileHandle(forReadingFrom: url)
     defer { try? handle.close() }
@@ -389,13 +396,22 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
             return
         }
 
+        let transferDirectory = quicTransferDestinationDirectory(
+            base: destinationDirectory,
+            transferID: manifest.transferID
+        )
+        try FileManager.default.createDirectory(
+            at: transferDirectory,
+            withIntermediateDirectories: true
+        )
+
         // Accept transfer
         let acceptMsg = QUICFileMessage.accept
         try await sendMessage(acceptMsg, over: conn)
 
         // Temporary file
-        let tempURL = destinationDirectory.appendingPathComponent(".inputleap_tmp_\(UUID().uuidString)")
-        let finalURL = destinationDirectory.appendingPathComponent(safeFileName)
+        let tempURL = transferDirectory.appendingPathComponent(".inputleap_tmp_\(UUID().uuidString)")
+        let finalURL = transferDirectory.appendingPathComponent(safeFileName)
 
         guard FileManager.default.createFile(atPath: tempURL.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown)
