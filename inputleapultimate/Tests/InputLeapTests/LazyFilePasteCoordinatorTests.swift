@@ -175,4 +175,109 @@ struct LazyFilePasteCoordinatorTests {
         #expect(item.string(forType: .fileURL) == destination.absoluteString)
         #expect(try Data(contentsOf: destination) == Data(contentsOf: source))
     }
+
+    @Test @MainActor func testFolderZIPIsCreatedOnlyAfterPasteThenExtracted() async throws {
+        let pemURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
+        guard FileManager.default.fileExists(atPath: pemURL.path) else { return }
+
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let source = root.appendingPathComponent("Project", isDirectory: true)
+        let nested = source.appendingPathComponent("Sources", isDirectory: true)
+        let archive = root.appendingPathComponent("outgoing/Project.zip")
+        let received = root.appendingPathComponent("received", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: received, withIntermediateDirectories: true)
+        try Data("created after paste".utf8).write(
+            to: nested.appendingPathComponent("main.txt")
+        )
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let identity = try ControlTLSIdentity(pemURL: pemURL)
+        let coordinator = LazyFilePasteCoordinator()
+        let receiver = try QUICFileTransferReceiver(
+            destinationDirectory: received,
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256],
+            onFileReceived: { transferID, archiveURL in
+                guard let transferID,
+                      let item = coordinator.item(for: transferID) else {
+                    return
+                }
+                Task.detached {
+                    do {
+                        let extracted = try MacOSFolderArchive.extractZIP(
+                            at: archiveURL,
+                            into: archiveURL.deletingLastPathComponent()
+                                .appendingPathComponent("expanded", isDirectory: true),
+                            expectedDirectoryName: item.name
+                        )
+                        coordinator.complete(transferID: transferID, url: extracted)
+                    } catch {
+                        coordinator.fail(transferID: transferID)
+                    }
+                }
+            }
+        )
+        try receiver.start(port: 24_910)
+        defer { receiver.stop() }
+        try await Task.sleep(for: .milliseconds(100))
+
+        let sender = try QUICFileTransferSender(
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256]
+        )
+        let itemID = UUID()
+        let offer = try FileClipboardOffer(
+            id: UUID(),
+            items: [
+                try FileClipboardItem(
+                    id: itemID,
+                    name: source.lastPathComponent,
+                    kind: .directory,
+                    size: 0,
+                    archiveFormat: .zip
+                ),
+            ]
+        )
+        let resolvers = coordinator.install(offer: offer) { request in
+            guard request.itemIDs == [itemID] else { return }
+            Task.detached {
+                do {
+                    try MacOSFolderArchive.createZIP(from: source, at: archive)
+                    try await sender.sendFile(
+                        at: archive,
+                        host: "127.0.0.1",
+                        port: 24_910,
+                        transferID: itemID
+                    )
+                } catch {
+                    coordinator.fail(transferID: itemID)
+                }
+            }
+        }
+
+        let pasteboard = NSPasteboard(
+            name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
+        )
+        pasteboard.clearContents()
+        defer { pasteboard.releaseGlobally() }
+        let manager = MacOSPasteboardManager(pasteboard: pasteboard)
+        #expect(manager.setLazyFileURLs(resolvers))
+        #expect(!FileManager.default.fileExists(atPath: archive.path))
+
+        let expectedFolder = quicTransferDestinationDirectory(
+            base: received,
+            transferID: itemID
+        )
+        .appendingPathComponent("expanded/Project", isDirectory: true)
+        let item = try #require(pasteboard.pasteboardItems?.first)
+        #expect(item.string(forType: .fileURL) == expectedFolder.absoluteString)
+        #expect(FileManager.default.fileExists(atPath: archive.path))
+        #expect(
+            try Data(contentsOf: expectedFolder.appendingPathComponent("Sources/main.txt"))
+                == Data("created after paste".utf8)
+        )
+    }
 }

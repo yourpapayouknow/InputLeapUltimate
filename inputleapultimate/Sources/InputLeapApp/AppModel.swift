@@ -111,6 +111,7 @@ final class AppModel: ObservableObject {
     private struct LocalFileOffer {
         let route: FileClipboardRoute
         let files: [UUID: URL]
+        let items: [UUID: FileClipboardItem]
     }
 
     @Published var role: AppRole
@@ -549,7 +550,28 @@ final class AppModel: ObservableObject {
                 identity: security.identity,
                 trustedPeerCertificateSHA256: security.trustedFingerprints,
                 onFileReceived: { [lazyFilePasteCoordinator] transferID, url in
-                    lazyFilePasteCoordinator.complete(transferID: transferID, url: url)
+                    guard let transferID,
+                          let item = lazyFilePasteCoordinator.item(for: transferID),
+                          item.kind == .directory else {
+                        lazyFilePasteCoordinator.complete(transferID: transferID, url: url)
+                        return
+                    }
+                    Task.detached {
+                        do {
+                            let extractedURL = try MacOSFolderArchive.extractZIP(
+                                at: url,
+                                into: url.deletingLastPathComponent()
+                                    .appendingPathComponent("expanded", isDirectory: true),
+                                expectedDirectoryName: item.name
+                            )
+                            lazyFilePasteCoordinator.complete(
+                                transferID: transferID,
+                                url: extractedURL
+                            )
+                        } catch {
+                            lazyFilePasteCoordinator.fail(transferID: transferID)
+                        }
+                    }
                 }
             )
             try receiver.start()
@@ -597,8 +619,21 @@ final class AppModel: ObservableObject {
 
         for url in urls {
             guard let values = try? url.resourceValues(
-                forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
-            ), values.isRegularFile == true else {
+                forKeys: [
+                    .isRegularFileKey,
+                    .isDirectoryKey,
+                    .fileSizeKey,
+                    .contentModificationDateKey,
+                ]
+            ) else {
+                continue
+            }
+            let kind: FileClipboardItemKind
+            if values.isRegularFile == true {
+                kind = .file
+            } else if values.isDirectory == true {
+                kind = .directory
+            } else {
                 continue
             }
 
@@ -606,11 +641,12 @@ final class AppModel: ObservableObject {
             guard let item = try? FileClipboardItem(
                 id: itemID,
                 name: url.lastPathComponent,
-                kind: .file,
-                size: UInt64(max(0, values.fileSize ?? 0)),
+                kind: kind,
+                size: kind == .file ? UInt64(max(0, values.fileSize ?? 0)) : 0,
                 modifiedAtMilliseconds: values.contentModificationDate.map {
                     Int64($0.timeIntervalSince1970 * 1_000)
-                }
+                },
+                archiveFormat: kind == .directory ? .zip : nil
             ) else {
                 continue
             }
@@ -632,9 +668,13 @@ final class AppModel: ObservableObject {
                 try serverEngine.sendFileClipboard(.offer(offer), to: peer)
             }
             localFileOffers = [
-                offer.id: LocalFileOffer(route: route, files: files),
+                offer.id: LocalFileOffer(
+                    route: route,
+                    files: files,
+                    items: Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+                ),
             ]
-            appendLog("INFO", "Shared \(items.count) file(s) for delayed paste.")
+            appendLog("INFO", "Shared \(items.count) item(s) for delayed paste.")
         } catch {
             appendLog("WARNING", "Could not share copied files: \(error.localizedDescription)")
         }
@@ -678,23 +718,17 @@ final class AppModel: ObservableObject {
         _ offer: FileClipboardOffer,
         from route: FileClipboardRoute
     ) {
-        let fileItems = offer.items.filter { $0.kind == .file }
-        guard !fileItems.isEmpty,
-              let supportedOffer = try? FileClipboardOffer(id: offer.id, items: fileItems) else {
-            return
-        }
-
         localFileOffers.removeAll()
         let resolvers: [() -> URL?]
         switch route {
         case .client:
             let clientEngine = clientEngine
-            resolvers = lazyFilePasteCoordinator.install(offer: supportedOffer) {
+            resolvers = lazyFilePasteCoordinator.install(offer: offer) {
                 try? clientEngine.sendFileClipboard(.request($0))
             }
         case .server(let peer):
             let serverEngine = serverEngine
-            resolvers = lazyFilePasteCoordinator.install(offer: supportedOffer) {
+            resolvers = lazyFilePasteCoordinator.install(offer: offer) {
                 try? serverEngine.sendFileClipboard(.request($0), to: peer)
             }
         }
@@ -703,7 +737,7 @@ final class AppModel: ObservableObject {
             lazyFilePasteCoordinator.cancelAll()
             return
         }
-        appendLog("INFO", "Received \(fileItems.count) file(s) for delayed paste.")
+        appendLog("INFO", "Received \(offer.items.count) item(s) for delayed paste.")
     }
 
     private func sendRequestedFiles(
@@ -728,7 +762,10 @@ final class AppModel: ObservableObject {
         }
 
         for itemID in request.itemIDs {
-            guard let fileURL = localOffer.files[itemID] else { continue }
+            guard let fileURL = localOffer.files[itemID],
+                  let item = localOffer.items[itemID] else {
+                continue
+            }
             let sender: QUICFileTransferSender
             do {
                 sender = try QUICFileTransferSender(
@@ -741,9 +778,31 @@ final class AppModel: ObservableObject {
             }
             appendLog("INFO", "Delayed paste requested: \(fileURL.lastPathComponent).")
             Task {
+                var stagingDirectory: URL?
+                defer {
+                    if let stagingDirectory {
+                        try? FileManager.default.removeItem(at: stagingDirectory)
+                    }
+                }
                 do {
+                    let transferURL: URL
+                    if item.kind == .directory {
+                        let directory = Self.outgoingFileTransferCacheDirectory
+                            .appendingPathComponent(itemID.uuidString, isDirectory: true)
+                        let archiveURL = directory.appendingPathComponent("\(item.name).zip")
+                        stagingDirectory = directory
+                        transferURL = try await Task.detached {
+                            try MacOSFolderArchive.createZIP(
+                                from: fileURL,
+                                at: archiveURL
+                            )
+                            return archiveURL
+                        }.value
+                    } else {
+                        transferURL = fileURL
+                    }
                     try await sender.sendFile(
-                        at: fileURL,
+                        at: transferURL,
                         host: route.host,
                         transferID: itemID
                     )
@@ -844,6 +903,11 @@ final class AppModel: ObservableObject {
     private static var defaultFileTransferDirectory: URL {
         FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
             .appendingPathComponent("InputLeap")
+    }
+
+    private static var outgoingFileTransferCacheDirectory: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("InputLeap/Outgoing", isDirectory: true)
     }
 
     private static func confirmPeerTrust(_ fingerprint: Data) -> Bool {

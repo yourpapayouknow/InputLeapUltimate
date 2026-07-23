@@ -4,6 +4,7 @@ import InputLeapProtocol
 final class LazyFilePasteCoordinator: @unchecked Sendable {
     private struct Entry {
         let offerID: UUID
+        let item: FileClipboardItem
         let sendRequest: @Sendable (FileClipboardRequest) -> Void
         var requested = false
         var receivedURL: URL?
@@ -19,7 +20,10 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
         condition.lock()
         entries = Dictionary(
             uniqueKeysWithValues: offer.items.map {
-                ($0.id, Entry(offerID: offer.id, sendRequest: sendRequest))
+                (
+                    $0.id,
+                    Entry(offerID: offer.id, item: $0, sendRequest: sendRequest)
+                )
             }
         )
         condition.broadcast()
@@ -38,6 +42,20 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
             entries[transferID] = entry
             condition.broadcast()
         }
+        condition.unlock()
+    }
+
+    func item(for transferID: UUID) -> FileClipboardItem? {
+        condition.lock()
+        let item = entries[transferID]?.item
+        condition.unlock()
+        return item
+    }
+
+    func fail(transferID: UUID) {
+        condition.lock()
+        entries.removeValue(forKey: transferID)
+        condition.broadcast()
         condition.unlock()
     }
 
