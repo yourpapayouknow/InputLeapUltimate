@@ -62,6 +62,11 @@ public struct MacOSKeyMap {
         case 0xEF52: return 0x7E // Up Arrow
         case 0xEF53: return 0x7C // Right Arrow
         case 0xEF54: return 0x7D // Down Arrow
+        case 0xEF9F: return 0x75 // Forward Delete
+        case 0xEF50: return 0x73 // Home
+        case 0xEF57: return 0x77 // End
+        case 0xEF55: return 0x74 // Page Up
+        case 0xEF56: return 0x79 // Page Down
         case 0xEFBE: return 0x7A // F1
         case 0xEFBF: return 0x78 // F2
         case 0xEFC0: return 0x63 // F3
@@ -165,6 +170,11 @@ public struct MacOSKeyMap {
         case 0x7E: return 0xEF52 // Up Arrow
         case 0x7C: return 0xEF53 // Right Arrow
         case 0x7D: return 0xEF54 // Down Arrow
+        case 0x75: return 0xEF9F // Forward Delete
+        case 0x73: return 0xEF50 // Home
+        case 0x77: return 0xEF57 // End
+        case 0x74: return 0xEF55 // Page Up
+        case 0x79: return 0xEF56 // Page Down
         case 0x7A: return 0xEFBE // F1
         case 0x78: return 0xEFBF // F2
         case 0x63: return 0xEFC0 // F3

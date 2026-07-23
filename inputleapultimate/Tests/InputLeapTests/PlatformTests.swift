@@ -36,6 +36,21 @@ struct PlatformTests {
         }
     }
 
+    @Test func testNavigationKeyMappingInBothDirections() {
+        let navigationKeys: [UInt16: CGKeyCode] = [
+            0xef9f: 0x75,
+            0xef50: 0x73,
+            0xef57: 0x77,
+            0xef55: 0x74,
+            0xef56: 0x79,
+        ]
+
+        for (keyID, keyCode) in navigationKeys {
+            #expect(MacOSKeyMap.keyIDToCGKeyCode(keyID) == keyCode)
+            #expect(MacOSKeyMap.cgKeyCodeToKeyID(keyCode) == keyID)
+        }
+    }
+
     @Test func testCapturedKeyAndModifierMapping() {
         #expect(MacOSKeyMap.cgKeyCodeToKeyID(0x00) == 0x0061)
         #expect(MacOSKeyMap.cgKeyCodeToKeyID(0x29) == 0x003b)
