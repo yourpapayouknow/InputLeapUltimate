@@ -100,12 +100,20 @@ public struct FileManifest: Codable, Equatable, Sendable {
     public let relativePath: String
     public let fileSize: UInt64
     public let sha256: String
+    public let transferID: UUID?
 
-    public init(fileName: String, relativePath: String, fileSize: UInt64, sha256: String) {
+    public init(
+        fileName: String,
+        relativePath: String,
+        fileSize: UInt64,
+        sha256: String,
+        transferID: UUID? = nil
+    ) {
         self.fileName = fileName
         self.relativePath = relativePath
         self.fileSize = fileSize
         self.sha256 = sha256
+        self.transferID = transferID
     }
 }
 
@@ -129,7 +137,12 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprints(trustedPeerCertificateSHA256)
     }
 
-    public func sendFile(at fileURL: URL, host: String, port: UInt16 = 24801) async throws {
+    public func sendFile(
+        at fileURL: URL,
+        host: String,
+        port: UInt16 = 24801,
+        transferID: UUID? = nil
+    ) async throws {
         let quicOptions = makeFileTransferQUICOptions()
         let secOptions = quicOptions.securityProtocolOptions
         try configureQUICMutualTLS(
@@ -154,7 +167,11 @@ public final class QUICFileTransferSender: @unchecked Sendable {
                     Task {
                         defer { conn.cancel() }
                         do {
-                            try await self.performFileTransfer(fileURL: fileURL, conn: conn)
+                            try await self.performFileTransfer(
+                                fileURL: fileURL,
+                                transferID: transferID,
+                                conn: conn
+                            )
                             continuation.resume()
                         } catch {
                             continuation.resume(throwing: error)
@@ -172,7 +189,11 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         }
     }
 
-    private func performFileTransfer(fileURL: URL, conn: NWConnection) async throws {
+    private func performFileTransfer(
+        fileURL: URL,
+        transferID: UUID?,
+        conn: NWConnection
+    ) async throws {
         let resourceValues = try fileURL.resourceValues(forKeys: [.fileSizeKey])
         guard let fileSize = resourceValues.fileSize else {
             throw CocoaError(.fileReadUnknown)
@@ -183,7 +204,8 @@ public final class QUICFileTransferSender: @unchecked Sendable {
             fileName: fileURL.lastPathComponent,
             relativePath: fileURL.lastPathComponent,
             fileSize: UInt64(fileSize),
-            sha256: shaStr
+            sha256: shaStr,
+            transferID: transferID
         )
 
         let offerMsg = QUICFileMessage.offer(manifest: [manifest])
@@ -281,17 +303,20 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     private let maximumFileSize: UInt64
     private let identity: ControlTLSIdentity
     private let trustedPeerCertificateSHA256: [Data]
+    private let onFileReceived: @Sendable (UUID?, URL) -> Void
 
     public init(
         destinationDirectory: URL = FileManager.default.temporaryDirectory,
         maximumFileSize: UInt64 = 10 * 1024 * 1024 * 1024,
         identity: ControlTLSIdentity,
-        trustedPeerCertificateSHA256: [Data]
+        trustedPeerCertificateSHA256: [Data],
+        onFileReceived: @escaping @Sendable (UUID?, URL) -> Void = { _, _ in }
     ) throws {
         self.destinationDirectory = destinationDirectory
         self.maximumFileSize = maximumFileSize
         self.identity = identity
         self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprints(trustedPeerCertificateSHA256)
+        self.onFileReceived = onFileReceived
     }
 
     public func start(port: UInt16 = 24801) throws {
@@ -411,6 +436,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                     try? FileManager.default.removeItem(at: finalURL)
                     try FileManager.default.moveItem(at: tempURL, to: finalURL)
                     committed = true
+                    onFileReceived(manifest.transferID, finalURL)
                     print("[QUIC Receiver] File successfully received and verified: \(finalURL.path)")
                     try? await sendMessage(.complete(sha256: actualSHA), over: conn)
                     return

@@ -6,7 +6,14 @@ import Network
 
 struct QUICTests {
     @Test func testFileMessageEncodingDecoding() throws {
-        let manifest = FileManifest(fileName: "test.txt", relativePath: "test.txt", fileSize: 1024, sha256: "abcd1234ef")
+        let transferID = UUID()
+        let manifest = FileManifest(
+            fileName: "test.txt",
+            relativePath: "test.txt",
+            fileSize: 1024,
+            sha256: "abcd1234ef",
+            transferID: transferID
+        )
         let offerMsg = QUICFileMessage.offer(manifest: [manifest])
 
         let encoder = JSONEncoder()
@@ -16,6 +23,18 @@ struct QUICTests {
         let decodedMsg = try decoder.decode(QUICFileMessage.self, from: data)
 
         #expect(decodedMsg == offerMsg)
+
+        let legacyData = Data(
+            #"{"fileName":"test.txt","fileSize":1024,"relativePath":"test.txt","sha256":"abcd1234ef"}"#.utf8
+        )
+        #expect(try decoder.decode(FileManifest.self, from: legacyData).transferID == nil)
+        let manualManifest = FileManifest(
+            fileName: "test.txt",
+            relativePath: "test.txt",
+            fileSize: 1024,
+            sha256: "abcd1234ef"
+        )
+        #expect(!String(decoding: try encoder.encode(manualManifest), as: UTF8.self).contains("transferID"))
     }
 
     @Test func testSHA256Integrity() {
@@ -90,10 +109,16 @@ struct QUICTests {
         defer { try? FileManager.default.removeItem(at: root) }
 
         let identity = try ControlTLSIdentity(pemURL: pemURL)
+        let (completionStream, completionContinuation) =
+            AsyncStream<(UUID?, URL)>.makeStream()
+        var completionIterator = completionStream.makeAsyncIterator()
         let receiver = try QUICFileTransferReceiver(
             destinationDirectory: received,
             identity: identity,
-            trustedPeerCertificateSHA256: [identity.certificateSHA256]
+            trustedPeerCertificateSHA256: [identity.certificateSHA256],
+            onFileReceived: { transferID, url in
+                completionContinuation.yield((transferID, url))
+            }
         )
         try receiver.start(port: 24_907)
         defer { receiver.stop() }
@@ -103,9 +128,18 @@ struct QUICTests {
             identity: identity,
             trustedPeerCertificateSHA256: [identity.certificateSHA256]
         )
-        try await sender.sendFile(at: source, host: "127.0.0.1", port: 24_907)
+        let transferID = UUID()
+        try await sender.sendFile(
+            at: source,
+            host: "127.0.0.1",
+            port: 24_907,
+            transferID: transferID
+        )
 
         let destination = received.appendingPathComponent(source.lastPathComponent)
+        let completion = await completionIterator.next()
+        #expect(completion?.0 == transferID)
+        #expect(completion?.1 == destination)
         for _ in 0..<20 where !FileManager.default.fileExists(atPath: destination.path) {
             try await Task.sleep(for: .milliseconds(50))
         }
