@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import InputLeapCore
 import InputLeapPlatform
+import InputLeapProtocol
 
 enum AppRole: String, Codable {
     case server
@@ -95,6 +96,23 @@ struct ServerConfiguration: Codable, Equatable {
 
 @MainActor
 final class AppModel: ObservableObject {
+    private enum FileClipboardRoute: Equatable {
+        case client(host: String)
+        case server(ServerFileClipboardPeer)
+
+        var host: String {
+            switch self {
+            case .client(let host): host
+            case .server(let peer): peer.host
+            }
+        }
+    }
+
+    private struct LocalFileOffer {
+        let route: FileClipboardRoute
+        let files: [UUID: URL]
+    }
+
     @Published var role: AppRole
     @Published var serverConfigType: ServerConfigType
     @Published var configFile: String
@@ -121,9 +139,13 @@ final class AppModel: ObservableObject {
     private let sslDirectory: URL
     private let confirmPeerTrust: @MainActor @Sendable (Data) -> Bool
     private let serverInputCapture: MacOSInputCapture?
+    private let pasteboardManager: MacOSPasteboardManager
+    private let lazyFilePasteCoordinator = LazyFilePasteCoordinator()
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
     private var fileTransferReceiver: QUICFileTransferReceiver?
+    private var fileClipboardMonitorTask: Task<Void, Never>?
+    private var localFileOffers: [UUID: LocalFileOffer] = [:]
     private var activeRole: AppRole?
     private var activeControlChannelUsesTLS = false
 
@@ -132,13 +154,15 @@ final class AppModel: ObservableObject {
         accessibilityTrusted: @escaping () -> Bool = PlatformUtils.requestAccessibilityPermissions,
         sslDirectory: URL = AppModel.defaultInputLeapSSLDirectory,
         confirmPeerTrust: @escaping @MainActor @Sendable (Data) -> Bool = AppModel.confirmPeerTrust,
-        serverInputCapture: MacOSInputCapture? = MacOSInputCapture()
+        serverInputCapture: MacOSInputCapture? = MacOSInputCapture(),
+        pasteboardManager: MacOSPasteboardManager = MacOSPasteboardManager()
     ) {
         self.defaults = defaults
         self.accessibilityTrusted = accessibilityTrusted
         self.sslDirectory = sslDirectory
         self.confirmPeerTrust = confirmPeerTrust
         self.serverInputCapture = serverInputCapture
+        self.pasteboardManager = pasteboardManager
 
         let decoder = JSONDecoder()
         let savedSettings = defaults.data(forKey: "appSettings").flatMap { try? decoder.decode(AppSettings.self, from: $0) }
@@ -381,6 +405,7 @@ final class AppModel: ObservableObject {
 
     func stop() {
         guard let activeRole else { return }
+        stopFileClipboardMonitoring()
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
         switch activeRole {
@@ -426,6 +451,7 @@ final class AppModel: ObservableObject {
 
         switch state {
         case .disconnected:
+            stopFileClipboardMonitoring()
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
             activeRole = nil
@@ -448,6 +474,7 @@ final class AppModel: ObservableObject {
             statusText = "InputLeap is running."
             refreshFileTransferReceiver()
         case .failed(let message):
+            stopFileClipboardMonitoring()
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
             activeRole = nil
@@ -464,15 +491,28 @@ final class AppModel: ObservableObject {
         clientEngine.onStateChanged = { [weak self] state in
             Task { @MainActor in self?.handleSessionState(state, source: .client) }
         }
+        clientEngine.onFileClipboardMessage = { [weak self] message in
+            Task { @MainActor in
+                guard let self else { return }
+                let host = self.serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
+                self.handleFileClipboardMessage(message, from: .client(host: host))
+            }
+        }
     }
 
     private func configureServerEngineCallback() {
         serverEngine.onStateChanged = { [weak self] state in
             Task { @MainActor in self?.handleSessionState(state, source: .server) }
         }
+        serverEngine.onFileClipboardMessage = { [weak self] message, peer in
+            Task { @MainActor in
+                self?.handleFileClipboardMessage(message, from: .server(peer))
+            }
+        }
     }
 
     private func refreshFileTransferReceiver() {
+        stopFileClipboardMonitoring()
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
         guard let activeRole, fileTransferEnabled else { return }
@@ -484,13 +524,205 @@ final class AppModel: ObservableObject {
             let receiver = try QUICFileTransferReceiver(
                 destinationDirectory: destination,
                 identity: security.identity,
-                trustedPeerCertificateSHA256: security.trustedFingerprints
+                trustedPeerCertificateSHA256: security.trustedFingerprints,
+                onFileReceived: { [lazyFilePasteCoordinator] transferID, url in
+                    lazyFilePasteCoordinator.complete(transferID: transferID, url: url)
+                }
             )
             try receiver.start()
             fileTransferReceiver = receiver
+            startFileClipboardMonitoring()
             appendLog("INFO", "File transfer receiver is listening on port 24801.")
         } catch {
             appendLog("WARNING", "File transfer receiver unavailable: \(error.localizedDescription)")
+        }
+    }
+
+    private func startFileClipboardMonitoring() {
+        fileClipboardMonitorTask?.cancel()
+        fileClipboardMonitorTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled else { return }
+                self?.pollFileClipboard()
+            }
+        }
+    }
+
+    private func stopFileClipboardMonitoring() {
+        fileClipboardMonitorTask?.cancel()
+        fileClipboardMonitorTask = nil
+        localFileOffers.removeAll()
+        lazyFilePasteCoordinator.cancelAll()
+    }
+
+    private func pollFileClipboard() {
+        guard fileTransferEnabled,
+              runState == .running,
+              pasteboardManager.hasChanged() else {
+            return
+        }
+
+        localFileOffers.removeAll()
+        lazyFilePasteCoordinator.cancelAll()
+        advertiseCopiedFiles(pasteboardManager.getCurrentFileURLs())
+    }
+
+    private func advertiseCopiedFiles(_ urls: [URL]) {
+        var files: [UUID: URL] = [:]
+        var items: [FileClipboardItem] = []
+
+        for url in urls {
+            guard let values = try? url.resourceValues(
+                forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+            ), values.isRegularFile == true else {
+                continue
+            }
+
+            let itemID = UUID()
+            guard let item = try? FileClipboardItem(
+                id: itemID,
+                name: url.lastPathComponent,
+                kind: .file,
+                size: UInt64(max(0, values.fileSize ?? 0)),
+                modifiedAtMilliseconds: values.contentModificationDate.map {
+                    Int64($0.timeIntervalSince1970 * 1_000)
+                }
+            ) else {
+                continue
+            }
+            items.append(item)
+            files[itemID] = url
+        }
+
+        guard !items.isEmpty,
+              let offer = try? FileClipboardOffer(id: UUID(), items: items),
+              let route = currentFileClipboardRoute() else {
+            return
+        }
+
+        do {
+            switch route {
+            case .client:
+                try clientEngine.sendFileClipboard(.offer(offer))
+            case .server(let peer):
+                try serverEngine.sendFileClipboard(.offer(offer), to: peer)
+            }
+            localFileOffers = [
+                offer.id: LocalFileOffer(route: route, files: files),
+            ]
+            appendLog("INFO", "Shared \(items.count) file(s) for delayed paste.")
+        } catch {
+            appendLog("WARNING", "Could not share copied files: \(error.localizedDescription)")
+        }
+    }
+
+    private func currentFileClipboardRoute() -> FileClipboardRoute? {
+        guard let activeRole else { return nil }
+        switch activeRole {
+        case .client:
+            let host = serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !host.isEmpty, clientEngine.supportsFileClipboard() else { return nil }
+            return .client(host: host)
+        case .server:
+            return serverEngine.fileClipboardPeer().map(FileClipboardRoute.server)
+        }
+    }
+
+    private func handleFileClipboardMessage(
+        _ message: FileClipboardMessage,
+        from route: FileClipboardRoute
+    ) {
+        guard fileTransferEnabled, runState == .running else { return }
+        switch (activeRole, route) {
+        case (.some(.client), .client), (.some(.server), .server):
+            break
+        default:
+            return
+        }
+
+        switch message {
+        case .offer(let offer):
+            receiveRemoteFileOffer(offer, from: route)
+        case .request(let request):
+            sendRequestedFiles(request, to: route)
+        }
+    }
+
+    private func receiveRemoteFileOffer(
+        _ offer: FileClipboardOffer,
+        from route: FileClipboardRoute
+    ) {
+        let fileItems = offer.items.filter { $0.kind == .file }
+        guard !fileItems.isEmpty,
+              let supportedOffer = try? FileClipboardOffer(id: offer.id, items: fileItems) else {
+            return
+        }
+
+        localFileOffers.removeAll()
+        let resolvers: [() -> URL?]
+        switch route {
+        case .client:
+            let clientEngine = clientEngine
+            resolvers = lazyFilePasteCoordinator.install(offer: supportedOffer) {
+                try? clientEngine.sendFileClipboard(.request($0))
+            }
+        case .server(let peer):
+            let serverEngine = serverEngine
+            resolvers = lazyFilePasteCoordinator.install(offer: supportedOffer) {
+                try? serverEngine.sendFileClipboard(.request($0), to: peer)
+            }
+        }
+
+        guard pasteboardManager.setLazyFileURLs(resolvers) else {
+            lazyFilePasteCoordinator.cancelAll()
+            return
+        }
+        appendLog("INFO", "Received \(fileItems.count) file(s) for delayed paste.")
+    }
+
+    private func sendRequestedFiles(
+        _ request: FileClipboardRequest,
+        to route: FileClipboardRoute
+    ) {
+        guard let localOffer = localFileOffers[request.offerID],
+              localOffer.route == route,
+              let activeRole else {
+            return
+        }
+
+        let security: (identity: ControlTLSIdentity, trustedFingerprints: [Data])
+        do {
+            security = try makeFileTransferSecurity(for: activeRole)
+        } catch {
+            appendLog("ERROR", "Delayed file paste unavailable: \(error.localizedDescription)")
+            return
+        }
+
+        for itemID in request.itemIDs {
+            guard let fileURL = localOffer.files[itemID],
+                  let sender = try? QUICFileTransferSender(
+                      identity: security.identity,
+                      trustedPeerCertificateSHA256: security.trustedFingerprints
+                  ) else {
+                continue
+            }
+            appendLog("INFO", "Delayed paste requested: \(fileURL.lastPathComponent).")
+            Task {
+                do {
+                    try await sender.sendFile(
+                        at: fileURL,
+                        host: route.host,
+                        transferID: itemID
+                    )
+                    appendLog("INFO", "Delayed paste sent: \(fileURL.lastPathComponent).")
+                } catch {
+                    appendLog(
+                        "ERROR",
+                        "Delayed paste failed for \(fileURL.lastPathComponent): \(error.localizedDescription)"
+                    )
+                }
+            }
         }
     }
 

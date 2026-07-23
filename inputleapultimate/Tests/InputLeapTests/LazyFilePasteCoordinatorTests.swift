@@ -1,0 +1,142 @@
+import Foundation
+import AppKit
+import Testing
+@testable import InputLeapApp
+@testable import InputLeapCore
+@testable import InputLeapPlatform
+@testable import InputLeapProtocol
+
+struct LazyFilePasteCoordinatorTests {
+    private final class ResolverBox: @unchecked Sendable {
+        let resolver: () -> URL?
+        var result: URL?
+
+        init(resolver: @escaping () -> URL?) {
+            self.resolver = resolver
+        }
+    }
+
+    private final class RequestBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: FileClipboardRequest?
+
+        func set(_ request: FileClipboardRequest) {
+            lock.withLock { value = request }
+        }
+
+        func get() -> FileClipboardRequest? {
+            lock.withLock { value }
+        }
+    }
+
+    @Test func testResolutionRequestsThenWaitsForMatchingTransfer() throws {
+        let coordinator = LazyFilePasteCoordinator()
+        let offerID = UUID()
+        let itemID = UUID()
+        let offer = try FileClipboardOffer(
+            id: offerID,
+            items: [
+                try FileClipboardItem(
+                    id: itemID,
+                    name: "source.txt",
+                    kind: .file,
+                    size: 12
+                ),
+            ]
+        )
+        let requestBox = RequestBox()
+        let requestSent = DispatchSemaphore(value: 0)
+        let resolvers = coordinator.install(offer: offer) {
+            requestBox.set($0)
+            requestSent.signal()
+        }
+
+        #expect(requestSent.wait(timeout: .now() + 0.02) == .timedOut)
+        let resolverBox = ResolverBox(resolver: try #require(resolvers.first))
+        let resolutionFinished = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            resolverBox.result = resolverBox.resolver()
+            resolutionFinished.signal()
+        }
+
+        #expect(requestSent.wait(timeout: .now() + 1) == .success)
+        #expect(requestBox.get()?.offerID == offerID)
+        #expect(requestBox.get()?.itemIDs == [itemID])
+        #expect(resolutionFinished.wait(timeout: .now() + 0.02) == .timedOut)
+
+        let receivedURL = URL(fileURLWithPath: "/tmp/received.txt")
+        coordinator.complete(transferID: itemID, url: receivedURL)
+        #expect(resolutionFinished.wait(timeout: .now() + 1) == .success)
+        #expect(resolverBox.result == receivedURL)
+    }
+
+    @Test @MainActor func testPasteboardResolutionTriggersRealQUICTransfer() async throws {
+        let pemURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
+        guard FileManager.default.fileExists(atPath: pemURL.path) else { return }
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let received = root.appendingPathComponent("received")
+        let source = root.appendingPathComponent("delayed.txt")
+        try FileManager.default.createDirectory(at: received, withIntermediateDirectories: true)
+        try Data("before paste".utf8).write(to: source)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let identity = try ControlTLSIdentity(pemURL: pemURL)
+        let coordinator = LazyFilePasteCoordinator()
+        let receiver = try QUICFileTransferReceiver(
+            destinationDirectory: received,
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256],
+            onFileReceived: {
+                coordinator.complete(transferID: $0, url: $1)
+            }
+        )
+        try receiver.start(port: 24_909)
+        defer { receiver.stop() }
+        try await Task.sleep(for: .milliseconds(100))
+
+        let sender = try QUICFileTransferSender(
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256]
+        )
+        let itemID = UUID()
+        let offer = try FileClipboardOffer(
+            id: UUID(),
+            items: [
+                try FileClipboardItem(
+                    id: itemID,
+                    name: source.lastPathComponent,
+                    kind: .file,
+                    size: UInt64(try Data(contentsOf: source).count)
+                ),
+            ]
+        )
+        let resolvers = coordinator.install(offer: offer) { request in
+            guard request.itemIDs == [itemID] else { return }
+            Task.detached {
+                try await sender.sendFile(
+                    at: source,
+                    host: "127.0.0.1",
+                    port: 24_909,
+                    transferID: itemID
+                )
+            }
+        }
+
+        let pasteboard = NSPasteboard(
+            name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
+        )
+        pasteboard.clearContents()
+        defer { pasteboard.releaseGlobally() }
+        let manager = MacOSPasteboardManager(pasteboard: pasteboard)
+        #expect(manager.setLazyFileURLs(resolvers))
+        let destination = received.appendingPathComponent(source.lastPathComponent)
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+
+        try Data("content read only after paste".utf8).write(to: source)
+        let item = try #require(pasteboard.pasteboardItems?.first)
+        #expect(item.string(forType: .fileURL) == destination.absoluteString)
+        #expect(try Data(contentsOf: destination) == Data(contentsOf: source))
+    }
+}
