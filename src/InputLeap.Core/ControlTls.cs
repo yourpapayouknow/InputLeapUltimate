@@ -1,0 +1,53 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+namespace InputLeap.Core;
+
+public sealed class ControlTlsConfiguration
+{
+    public ControlTlsConfiguration(X509Certificate2 identity, IReadOnlyList<byte[]> trustedFingerprints, bool requiresPeerAuthentication, Func<byte[], bool>? trustUnrecognizedPeer = null)
+    {
+        if (trustedFingerprints.Any(x => x.Length != 32)) throw new ArgumentException("Trusted fingerprints must be SHA-256.", nameof(trustedFingerprints));
+        if (requiresPeerAuthentication && trustedFingerprints.Count == 0 && trustUnrecognizedPeer is null) throw new InvalidOperationException("No trusted peer certificate is configured.");
+        Identity = identity; TrustedFingerprints = trustedFingerprints; RequiresPeerAuthentication = requiresPeerAuthentication; TrustUnrecognizedPeer = trustUnrecognizedPeer;
+    }
+    public X509Certificate2 Identity { get; }
+    public IReadOnlyList<byte[]> TrustedFingerprints { get; }
+    public bool RequiresPeerAuthentication { get; }
+    public Func<byte[], bool>? TrustUnrecognizedPeer { get; }
+    public byte[] LocalFingerprint => SHA256.HashData(Identity.RawData);
+
+    public bool Trusts(X509Certificate? certificate)
+    {
+        if (!RequiresPeerAuthentication) return true;
+        if (certificate is null) return false;
+        var actual = SHA256.HashData(certificate.GetRawCertData());
+        return TrustedFingerprints.Any(x => CryptographicOperations.FixedTimeEquals(actual, x)) || TrustUnrecognizedPeer?.Invoke(actual) == true;
+    }
+    public static ControlTlsConfiguration FromPem(string pemPath, IReadOnlyList<byte[]> trustedFingerprints, bool requiresPeerAuthentication, Func<byte[], bool>? trustUnrecognizedPeer = null) => new(X509Certificate2.CreateFromPemFile(pemPath), trustedFingerprints, requiresPeerAuthentication, trustUnrecognizedPeer);
+}
+
+public static class InputLeapFingerprints
+{
+    public static IReadOnlyList<byte[]> Read(string path)
+    {
+        var fingerprints = File.ReadLines(path).Select(line => line.Split(':', 3)).Where(parts => parts.Length == 3 && parts[0] == "v2" && parts[1] == "sha256").Select(parts => TryParse(parts[2])).Where(x => x is not null).Cast<byte[]>().ToArray();
+        return fingerprints.Length == 0 ? throw new InvalidDataException("No valid SHA-256 fingerprint.") : fingerprints;
+    }
+    public static void Trust(string path, byte[] fingerprint)
+    {
+        if (fingerprint.Length != 32) throw new ArgumentException("Fingerprint must be SHA-256.", nameof(fingerprint));
+        var line = $"v2:sha256:{Convert.ToHexStringLower(fingerprint)}";
+        var existing = File.Exists(path) ? File.ReadAllLines(path) : [];
+        if (existing.Contains(line, StringComparer.Ordinal)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.AppendAllText(path, line + Environment.NewLine);
+    }
+    public static string Format(byte[] fingerprint) => fingerprint.Length == 32 ? Convert.ToHexString(fingerprint).Chunk(2).Select(x => new string(x)).Aggregate((a, b) => a + ":" + b) : throw new ArgumentException("Fingerprint must be SHA-256.");
+    private static byte[]? TryParse(string value)
+    {
+        if (value.Length != 64) return null;
+        try { return Convert.FromHexString(value); }
+        catch (FormatException) { return null; }
+    }
+}
