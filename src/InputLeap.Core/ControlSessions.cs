@@ -17,6 +17,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     public ClientOptions Options { get; private set; } = new();
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
+    public event Action<Message>? InputReceived;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
     public async Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
@@ -64,6 +65,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP": ClipboardReceived?.Invoke(message); break;
+            case "DKDN" or "DKRP" or "DKUP" or "DMDN" or "DMUP" or "DMRM" or "DMWM" or "COUT": InputReceived?.Invoke(message); break;
         }
     }
 

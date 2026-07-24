@@ -10,6 +10,7 @@ public sealed partial class MainPage : Page
 {
     private readonly ControlServer _server = new();
     private readonly ControlClient _client = new(Environment.MachineName);
+    private readonly RemoteInputApplier _remoteInput = new(new WindowsInputInjector());
     private NativeClipboardListener? _clipboard;
     private uint _clipboardSequence;
 
@@ -20,6 +21,7 @@ public sealed partial class MainPage : Page
         _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _server.ClipboardReceived += ApplyRemoteClipboard;
         _client.ClipboardReceived += ApplyRemoteClipboard;
+        _client.InputReceived += ApplyRemoteInput;
     }
 
     public void AttachClipboardListener(nint window)
@@ -48,6 +50,11 @@ public sealed partial class MainPage : Page
     {
         var text = ControlMessages.TryReadClipboard(message, out var data) ? TextClipboardCodec.Decode(data) : null;
         if (text is not null) DispatcherQueue.TryEnqueue(() => _clipboard?.TrySetRemoteText(text));
+    }
+
+    private void ApplyRemoteInput(Message message)
+    {
+        if (!_remoteInput.Apply(message)) DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed));
     }
 
     private async void StartButton_Click(object sender, RoutedEventArgs e)
