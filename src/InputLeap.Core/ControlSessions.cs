@@ -79,7 +79,13 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
 
 public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 {
-    private sealed record Peer(TcpClient Client, Stream Stream, SemaphoreSlim SendGate);
+    private sealed class Peer(TcpClient client, Stream stream)
+    {
+        public TcpClient Client { get; } = client;
+        public Stream Stream { get; } = stream;
+        public SemaphoreSlim SendGate { get; } = new(1, 1);
+        public string? Name { get; set; }
+    }
 
     private readonly Dictionary<Guid, Peer> _clients = [];
     private TcpListener? _listener;
@@ -87,6 +93,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public SessionState State { get; private set; } = SessionState.Disconnected;
     public int Port => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? 0;
     public int ClientCount { get { lock (_clients) return _clients.Count; } }
+    public IReadOnlyList<string> ClientNames { get { lock (_clients) return _clients.Values.Where(peer => peer.Name is not null).Select(peer => peer.Name!).ToArray(); } }
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
@@ -109,6 +116,13 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         await Task.WhenAll(peers.Select(peer => SendAsync(peer, message, cancellationToken)));
     }
 
+    public async Task<bool> SendToClientAsync(string name, Message message, CancellationToken cancellationToken = default)
+    {
+        Peer? peer; lock (_clients) peer = _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (peer is null) return false;
+        await SendAsync(peer, message, cancellationToken); return true;
+    }
+
     private async Task AcceptAsync(CancellationToken token)
     {
         try { while (!token.IsCancellationRequested) { var client = await _listener!.AcceptTcpClientAsync(token); _ = ReceiveAsync(client, token); } }
@@ -122,7 +136,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         try
         {
             Stream stream = client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateServerAsync(stream, tls, token);
-            peer = new Peer(client, stream, new SemaphoreSlim(1, 1)); lock (_clients) _clients[id] = peer;
+            peer = new Peer(client, stream); lock (_clients) _clients[id] = peer;
             var filter = new PacketStreamFilter(); var buffer = new byte[4096]; SetState(SessionState.Handshaking); await SendAsync(peer, ControlWire.Hello(), token);
             while (!token.IsCancellationRequested)
             {
@@ -143,8 +157,10 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     {
         switch (message.Code)
         {
-            case Message.HandshakeCode when ControlWire.ReadHello(message).Name is not null:
-                await SendAsync(peer, ControlWire.QueryInfo(), token); break;
+            case Message.HandshakeCode:
+                var hello = ControlWire.ReadHello(message);
+                if (hello.Name is null || hello.Major != ControlWire.Major) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                peer.Name = hello.Name; await SendAsync(peer, ControlWire.QueryInfo(), token); break;
             case "DINF":
                 _ = ControlWire.ReadInfo(message); await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _):
