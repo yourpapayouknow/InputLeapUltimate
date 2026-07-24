@@ -1,0 +1,28 @@
+using InputLeap.Core;
+
+namespace InputLeap.Core.Tests;
+
+[TestClass]
+public sealed class CoreLogicTests
+{
+    [TestMethod]
+    public void LayoutUsesCaseInsensitiveFiveByThreeNeighbors()
+    {
+        var layout = new ServerScreenLayout("server", [[null, null, "up", null, null], [null, "left", "server", "right", null], [null, null, "down", null, null]]);
+        Assert.AreEqual("left", layout.Neighbor("SERVER", ScreenDirection.Left));
+        Assert.AreEqual("right", layout.Neighbor("server", ScreenDirection.Right));
+        Assert.AreEqual("up", layout.Neighbor("server", ScreenDirection.Up));
+        Assert.AreEqual("down", layout.Neighbor("server", ScreenDirection.Down));
+        Assert.IsNull(layout.Neighbor("left", ScreenDirection.Left));
+    }
+
+    [TestMethod]
+    public void OptionsRejectOddWireValuesAndExposeLimits()
+    {
+        Assert.Throws<ArgumentException>(() => new ClientOptions([ClientOptions.Heartbeat]));
+        var options = new ClientOptions([ClientOptions.Heartbeat, 3000, ClientOptions.ClipboardSharing, 1, ClientOptions.ClipboardSharingSize, 1_048_576]);
+        Assert.AreEqual(TimeSpan.FromSeconds(3), options.HeartbeatRate);
+        Assert.IsTrue(options.ClipboardSharingEnabled);
+        Assert.AreEqual(1_048_576, options.MaximumClipboardSize);
+    }
+}
