@@ -19,6 +19,8 @@ public sealed class RemoteInputApplier(WindowsInputInjector injector)
                     injector.KeyUp(up); return true;
                 case "DMDN": injector.MouseDown(Button(reader.ReadUInt8())); return true;
                 case "DMUP": injector.MouseUp(Button(reader.ReadUInt8())); return true;
+                case "DMMV":
+                    var bounds = VirtualDesktopBounds.Current; injector.MoveAbsolute(reader.ReadUInt16(), reader.ReadUInt16(), bounds.X, bounds.Y, bounds.Width, bounds.Height); return true;
                 case "DMRM": injector.MoveRelative(reader.ReadInt16(), reader.ReadInt16()); return true;
                 case "DMWM": _ = reader.ReadInt16(); injector.MouseWheel(reader.ReadInt16()); return true;
                 case "COUT": injector.ReleaseModifiers(); return true;

@@ -65,7 +65,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP": ClipboardReceived?.Invoke(message); break;
-            case "DKDN" or "DKRP" or "DKUP" or "DMDN" or "DMUP" or "DMRM" or "DMWM" or "COUT": InputReceived?.Invoke(message); break;
+            case "DKDN" or "DKRP" or "DKUP" or "DMDN" or "DMUP" or "DMMV" or "DMRM" or "DMWM" or "COUT": InputReceived?.Invoke(message); break;
         }
     }
 
