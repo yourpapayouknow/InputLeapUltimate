@@ -1,0 +1,62 @@
+using System.Runtime.InteropServices;
+
+namespace InputLeap.Windows;
+
+/// <summary>Window-message clipboard listener with one-shot remote echo suppression.</summary>
+public sealed class NativeClipboardListener : IDisposable
+{
+    private const uint WmClipboardUpdate = 0x031D;
+    private readonly nint _window;
+    private readonly GCHandle _handle;
+    private bool _attached;
+    private readonly ClipboardEchoGuard _echoGuard = new();
+
+    public NativeClipboardListener(nint window)
+    {
+        _window = window;
+        _handle = GCHandle.Alloc(this);
+    }
+
+    public event Action<string>? TextChanged;
+
+    public bool Attach()
+    {
+        if (_attached) return true;
+        if (!SetWindowSubclass(_window, SubclassProcedure, 1, GCHandle.ToIntPtr(_handle))) return false;
+        if (AddClipboardFormatListener(_window)) { _attached = true; return true; }
+        RemoveWindowSubclass(_window, SubclassProcedure, 1); return false;
+    }
+
+    public bool TrySetRemoteText(string text)
+    {
+        _echoGuard.MarkRemote(text);
+        if (WindowsTextClipboard.SetText(text)) return true;
+        _echoGuard.ClearPending();
+        return false;
+    }
+
+    public void Dispose()
+    {
+        if (_attached) { RemoveClipboardFormatListener(_window); RemoveWindowSubclass(_window, SubclassProcedure, 1); _attached = false; }
+        if (_handle.IsAllocated) _handle.Free();
+    }
+
+    private static nint WindowProcedure(nint window, uint message, nuint wParam, nint lParam, nuint id, nint reference)
+    {
+        if (message == WmClipboardUpdate && GCHandle.FromIntPtr(reference).Target is NativeClipboardListener listener)
+        {
+            var text = WindowsTextClipboard.GetText();
+            if (text is not null && listener._echoGuard.ShouldPublish(text)) listener.TextChanged?.Invoke(text);
+        }
+        return DefSubclassProc(window, message, wParam, lParam);
+    }
+
+    private delegate nint SubclassProc(nint window, uint message, nuint wParam, nint lParam, nuint id, nint reference);
+    private static readonly SubclassProc SubclassProcedure = WindowProcedure;
+
+    [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool AddClipboardFormatListener(nint window);
+    [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool RemoveClipboardFormatListener(nint window);
+    [DllImport("comctl32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowSubclass(nint window, SubclassProc procedure, nuint id, nint reference);
+    [DllImport("comctl32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool RemoveWindowSubclass(nint window, SubclassProc procedure, nuint id);
+    [DllImport("comctl32.dll")] private static extern nint DefSubclassProc(nint window, uint message, nuint wParam, nint lParam);
+}

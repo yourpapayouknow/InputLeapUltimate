@@ -7,6 +7,8 @@ public sealed class ClipboardEchoGuard
 
     public void MarkRemote(string text) => _pendingRemoteText = text;
 
+    public void ClearPending() => _pendingRemoteText = null;
+
     public bool ShouldPublish(string text)
     {
         if (!string.Equals(_pendingRemoteText, text, StringComparison.Ordinal))

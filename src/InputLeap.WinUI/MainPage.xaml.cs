@@ -1,4 +1,6 @@
 using InputLeap.Core;
+using InputLeap.Protocol;
+using InputLeap.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -8,12 +10,43 @@ public sealed partial class MainPage : Page
 {
     private readonly ControlServer _server = new();
     private readonly ControlClient _client = new(Environment.MachineName);
+    private NativeClipboardListener? _clipboard;
 
     public MainPage()
     {
         InitializeComponent();
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
+        _server.ClipboardReceived += ApplyRemoteClipboard;
+        _client.ClipboardReceived += ApplyRemoteClipboard;
+    }
+
+    public void AttachClipboardListener(nint window)
+    {
+        _clipboard = new NativeClipboardListener(window);
+        _clipboard.TextChanged += SendClipboardAsync;
+        _clipboard.Attach();
+    }
+
+    public void DetachClipboardListener() => _clipboard?.Dispose();
+
+    private async void SendClipboardAsync(string text)
+    {
+        var message = new Message("DCLP", TextClipboardCodec.Encode(text));
+        try
+        {
+            if (RoleSelection.SelectedIndex == 0 && _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready)
+                await _server.BroadcastAsync(message);
+            else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready)
+                await _client.SendAsync(message);
+        }
+        catch { UpdateState(SessionState.Failed); }
+    }
+
+    private void ApplyRemoteClipboard(Message message)
+    {
+        var text = TextClipboardCodec.Decode(message.Body);
+        if (text is not null) DispatcherQueue.TryEnqueue(() => _clipboard?.TrySetRemoteText(text));
     }
 
     private async void StartButton_Click(object sender, RoutedEventArgs e)
@@ -29,7 +62,8 @@ public sealed partial class MainPage : Page
         StatusBar.Title = state.ToString();
         StatusBar.Message = state switch
         {
-            SessionState.Connecting => "Listening for InputLeap clients on port 24800.",
+            SessionState.Connecting when RoleSelection.SelectedIndex == 0 => "Listening for InputLeap clients on port 24800.",
+            SessionState.Connecting => "Connecting to the InputLeap server.",
             SessionState.Handshaking => "Negotiating InputLeap control channel.",
             SessionState.Ready => "InputLeap control channel is ready.",
             SessionState.Failed => "InputLeap could not start or connect.",

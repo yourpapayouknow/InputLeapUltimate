@@ -14,5 +14,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
   </ItemGroup>
-  <ItemGroup><ProjectReference Include="..\InputLeap.Core\InputLeap.Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\InputLeap.Core\InputLeap.Core.csproj" />
+    <ProjectReference Include="..\InputLeap.Windows\InputLeap.Windows.csproj" />
+  </ItemGroup>
 </Project>
