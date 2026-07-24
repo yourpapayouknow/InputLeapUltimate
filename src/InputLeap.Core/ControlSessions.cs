@@ -62,6 +62,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case Message.HandshakeCode: await SendAsync(ControlWire.HelloBack(name), stream, token); break;
             case "QINF": await SendAsync(ControlWire.Info(1920, 1080), stream, token); break;
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
+            case "DCLP" when !ControlMessages.TryReadClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP": ClipboardReceived?.Invoke(message); break;
         }
     }
@@ -132,7 +133,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         finally
         {
             lock (_clients) _clients.Remove(id); client.Dispose(); peer?.SendGate.Dispose();
-            if (!token.IsCancellationRequested && ClientCount == 0) SetState(SessionState.Connecting);
+            if (!token.IsCancellationRequested && ClientCount == 0 && State != SessionState.Failed) SetState(SessionState.Connecting);
         }
     }
 
@@ -144,6 +145,8 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 await SendAsync(peer, ControlWire.QueryInfo(), token); break;
             case "DINF":
                 _ = ControlWire.ReadInfo(message); await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
+            case "DCLP" when !ControlMessages.TryReadClipboard(message, out _):
+                throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP":
                 ClipboardReceived?.Invoke(message); await BroadcastExceptAsync(sourceId, message, token); break;
         }
