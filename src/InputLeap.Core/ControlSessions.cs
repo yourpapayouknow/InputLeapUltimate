@@ -13,6 +13,9 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     private TcpClient? _client;
     private CancellationTokenSource? _cancel;
     private Stream? _stream;
+    private string? _host;
+    private int _port;
+    private int _reconnecting;
     public SessionState State { get; private set; } = SessionState.Disconnected;
     public ClientOptions Options { get; private set; } = new();
     public event Action<SessionState>? StateChanged;
@@ -23,7 +26,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
 
     public async Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
     {
-        await DisconnectAsync(); _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _client = new TcpClient(); SetState(SessionState.Connecting);
+        await DisconnectAsync(); _host = host; _port = port; _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _client = new TcpClient(); SetState(SessionState.Connecting);
         try
         {
             await _client.ConnectAsync(host, port, _cancel.Token); SetState(SessionState.Handshaking);
@@ -51,10 +54,10 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 var read = await stream.ReadAsync(buffer, token); if (read == 0) break; filter.Append(buffer.AsSpan(0, read));
                 while (filter.PopNextPacket() is { } payload) await HandleAsync(Message.Decode(payload), stream, token);
             }
-            if (!token.IsCancellationRequested) SetState(SessionState.Disconnected);
+            if (!token.IsCancellationRequested) { SetState(SessionState.Disconnected); _ = ReconnectAsync(token); }
         }
         catch when (token.IsCancellationRequested) { }
-        catch { SetState(SessionState.Failed); }
+        catch { if (!token.IsCancellationRequested) { SetState(SessionState.Failed); _ = ReconnectAsync(token); } }
     }
 
     private async Task HandleAsync(Message message, Stream stream, CancellationToken token)
@@ -77,6 +80,26 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
         await _sendGate.WaitAsync(token);
         try { await stream.WriteAsync(message.EncodeFramed(), token); }
         finally { _sendGate.Release(); }
+    }
+
+    private async Task ReconnectAsync(CancellationToken token)
+    {
+        if (Interlocked.Exchange(ref _reconnecting, 1) != 0 || _host is null) return;
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), token); var client = new TcpClient(); SetState(SessionState.Connecting); await client.ConnectAsync(_host, _port, token);
+                    Stream stream = client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateClientAsync(stream, _host, tls, token);
+                    _client?.Dispose(); _client = client; _stream = stream; SetState(SessionState.Handshaking); _ = ReceiveAsync(stream, token); return;
+                }
+                catch (OperationCanceledException) { return; }
+                catch { SetState(SessionState.Failed); }
+            }
+        }
+        finally { Interlocked.Exchange(ref _reconnecting, 0); }
     }
 }
 
