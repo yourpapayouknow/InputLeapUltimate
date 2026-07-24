@@ -32,6 +32,18 @@ public sealed class TlsStreamTests
             await clientTls.WriteAsync(new byte[] { 42 }); var echo = new byte[1]; await clientTls.ReadExactlyAsync(echo); Assert.AreEqual((byte)42, echo[0]); Assert.IsNull(await serverTask); listener.Stop();
         }
     }
+
+    [TestMethod]
+    public async Task PinnedTlsControlSessionsReachReady()
+    {
+        using var serverCert = Certificate("control-server"); using var clientCert = Certificate("control-client");
+        var server = new ControlServer(new ControlTlsConfiguration(serverCert, [SHA256.HashData(clientCert.RawData)], true));
+        var client = new ControlClient("tls-client", new ControlTlsConfiguration(clientCert, [SHA256.HashData(serverCert.RawData)], true));
+        var port = Random.Shared.Next(40001, 50000); await server.StartAsync(port); await client.ConnectAsync("127.0.0.1", port);
+        for (var i = 0; i < 50 && (server.State != SessionState.Ready || client.State != SessionState.Ready); i++) await Task.Delay(50);
+        Assert.AreEqual(SessionState.Ready, server.State); Assert.AreEqual(SessionState.Ready, client.State);
+        await client.DisconnectAsync(); await server.StopAsync();
+    }
     private static X509Certificate2 Certificate(string name)
     {
         using var key = RSA.Create(2048); var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);

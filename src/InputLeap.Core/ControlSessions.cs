@@ -1,12 +1,13 @@
 using System.Net;
 using System.Net.Sockets;
+using System.IO;
 using InputLeap.Protocol;
 
 namespace InputLeap.Core;
 
 public enum SessionState { Disconnected, Connecting, Handshaking, Ready, Failed }
 
-public sealed class ControlClient(string name)
+public sealed class ControlClient(string name, ControlTlsConfiguration? tls = null)
 {
     private TcpClient? _client;
     private CancellationTokenSource? _cancel;
@@ -18,11 +19,11 @@ public sealed class ControlClient(string name)
     public async Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
     {
         await DisconnectAsync(); _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _client = new TcpClient(); SetState(SessionState.Connecting);
-        try { await _client.ConnectAsync(host, port, _cancel.Token); SetState(SessionState.Handshaking); _ = ReceiveAsync(_client.GetStream(), _cancel.Token); }
+        try { await _client.ConnectAsync(host, port, _cancel.Token); SetState(SessionState.Handshaking); Stream stream = _client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateClientAsync(stream, host, tls, _cancel.Token); _ = ReceiveAsync(stream, _cancel.Token); }
         catch { SetState(SessionState.Failed); throw; }
     }
     public Task DisconnectAsync() { _cancel?.Cancel(); _client?.Dispose(); _client = null; SetState(SessionState.Disconnected); return Task.CompletedTask; }
-    private async Task ReceiveAsync(NetworkStream stream, CancellationToken token)
+    private async Task ReceiveAsync(Stream stream, CancellationToken token)
     {
         var filter = new PacketStreamFilter(); var buffer = new byte[4096];
         try
@@ -37,7 +38,7 @@ public sealed class ControlClient(string name)
         catch when (token.IsCancellationRequested) { }
         catch { SetState(SessionState.Failed); }
     }
-    private async Task HandleAsync(Message message, NetworkStream stream, CancellationToken token)
+    private async Task HandleAsync(Message message, Stream stream, CancellationToken token)
     {
         switch (message.Code)
         {
@@ -46,10 +47,10 @@ public sealed class ControlClient(string name)
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
         }
     }
-    internal static Task SendAsync(Message message, NetworkStream stream, CancellationToken token) => stream.WriteAsync(message.EncodeFramed(), token).AsTask();
+    internal static Task SendAsync(Message message, Stream stream, CancellationToken token) => stream.WriteAsync(message.EncodeFramed(), token).AsTask();
 }
 
-public sealed class ControlServer
+public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 {
     private readonly Dictionary<Guid, TcpClient> _clients = [];
     private TcpListener? _listener; private CancellationTokenSource? _cancel;
@@ -70,7 +71,7 @@ public sealed class ControlServer
     }
     private async Task ReceiveAsync(TcpClient client, CancellationToken token)
     {
-        var id = Guid.NewGuid(); lock (_clients) _clients[id] = client; var stream = client.GetStream(); var filter = new PacketStreamFilter(); var buffer = new byte[4096];
+        var id = Guid.NewGuid(); lock (_clients) _clients[id] = client; Stream stream = client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateServerAsync(stream, tls, token); var filter = new PacketStreamFilter(); var buffer = new byte[4096];
         try
         {
             SetState(SessionState.Handshaking); await ControlClient.SendAsync(ControlWire.Hello(), stream, token);
@@ -83,7 +84,7 @@ public sealed class ControlServer
         catch when (token.IsCancellationRequested) { } catch { SetState(SessionState.Failed); }
         finally { lock (_clients) _clients.Remove(id); client.Dispose(); if (!token.IsCancellationRequested && ClientCount == 0) SetState(SessionState.Connecting); }
     }
-    private async Task HandleAsync(Message message, NetworkStream stream, CancellationToken token)
+    private async Task HandleAsync(Message message, Stream stream, CancellationToken token)
     {
         switch (message.Code)
         {
