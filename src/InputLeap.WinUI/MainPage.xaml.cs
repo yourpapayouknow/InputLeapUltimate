@@ -19,7 +19,7 @@ public sealed partial class MainPage : Page
     private async void StartButton_Click(object sender, RoutedEventArgs e)
     {
         if (RoleSelection.SelectedIndex == 0) await _server.StartAsync(24800);
-        else UpdateState(SessionState.Failed);
+        else await _client.ConnectAsync(ServerHost.Text.Trim(), 24800);
     }
 
     private async void StopButton_Click(object sender, RoutedEventArgs e) { await _client.DisconnectAsync(); await _server.StopAsync(); }
