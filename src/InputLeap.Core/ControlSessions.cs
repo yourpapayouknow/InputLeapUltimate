@@ -1,6 +1,6 @@
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
-using System.IO;
 using InputLeap.Protocol;
 
 namespace InputLeap.Core;
@@ -9,20 +9,36 @@ public enum SessionState { Disconnected, Connecting, Handshaking, Ready, Failed 
 
 public sealed class ControlClient(string name, ControlTlsConfiguration? tls = null)
 {
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
     private TcpClient? _client;
     private CancellationTokenSource? _cancel;
+    private Stream? _stream;
     public SessionState State { get; private set; } = SessionState.Disconnected;
     public ClientOptions Options { get; private set; } = new();
     public event Action<SessionState>? StateChanged;
+    public event Action<Message>? ClipboardReceived;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
     public async Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
     {
         await DisconnectAsync(); _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _client = new TcpClient(); SetState(SessionState.Connecting);
-        try { await _client.ConnectAsync(host, port, _cancel.Token); SetState(SessionState.Handshaking); Stream stream = _client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateClientAsync(stream, host, tls, _cancel.Token); _ = ReceiveAsync(stream, _cancel.Token); }
+        try
+        {
+            await _client.ConnectAsync(host, port, _cancel.Token); SetState(SessionState.Handshaking);
+            Stream stream = _client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateClientAsync(stream, host, tls, _cancel.Token);
+            _stream = stream; _ = ReceiveAsync(stream, _cancel.Token);
+        }
         catch { SetState(SessionState.Failed); throw; }
     }
-    public Task DisconnectAsync() { _cancel?.Cancel(); _client?.Dispose(); _client = null; SetState(SessionState.Disconnected); return Task.CompletedTask; }
+
+    public Task SendAsync(Message message, CancellationToken cancellationToken = default)
+        => _stream is null ? Task.FromException(new InvalidOperationException("Control session is not connected.")) : SendAsync(message, _stream, cancellationToken);
+
+    public Task DisconnectAsync()
+    {
+        _cancel?.Cancel(); _stream = null; _client?.Dispose(); _client = null; SetState(SessionState.Disconnected); return Task.CompletedTask;
+    }
+
     private async Task ReceiveAsync(Stream stream, CancellationToken token)
     {
         var filter = new PacketStreamFilter(); var buffer = new byte[4096];
@@ -38,6 +54,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
         catch when (token.IsCancellationRequested) { }
         catch { SetState(SessionState.Failed); }
     }
+
     private async Task HandleAsync(Message message, Stream stream, CancellationToken token)
     {
         switch (message.Code)
@@ -45,51 +62,103 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case Message.HandshakeCode: await SendAsync(ControlWire.HelloBack(name), stream, token); break;
             case "QINF": await SendAsync(ControlWire.Info(1920, 1080), stream, token); break;
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
+            case "DCLP": ClipboardReceived?.Invoke(message); break;
         }
     }
-    internal static Task SendAsync(Message message, Stream stream, CancellationToken token) => stream.WriteAsync(message.EncodeFramed(), token).AsTask();
+
+    private async Task SendAsync(Message message, Stream stream, CancellationToken token)
+    {
+        await _sendGate.WaitAsync(token);
+        try { await stream.WriteAsync(message.EncodeFramed(), token); }
+        finally { _sendGate.Release(); }
+    }
 }
 
 public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 {
-    private readonly Dictionary<Guid, TcpClient> _clients = [];
-    private TcpListener? _listener; private CancellationTokenSource? _cancel;
+    private sealed record Peer(TcpClient Client, Stream Stream, SemaphoreSlim SendGate);
+
+    private readonly Dictionary<Guid, Peer> _clients = [];
+    private TcpListener? _listener;
+    private CancellationTokenSource? _cancel;
     public SessionState State { get; private set; } = SessionState.Disconnected;
+    public int Port => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? 0;
     public int ClientCount { get { lock (_clients) return _clients.Count; } }
     public event Action<SessionState>? StateChanged;
+    public event Action<Message>? ClipboardReceived;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
     public Task StartAsync(int port, CancellationToken cancellationToken = default)
     {
-        _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _listener = new TcpListener(IPAddress.Loopback, port); _listener.Start(); SetState(SessionState.Connecting); _ = AcceptAsync(_cancel.Token); return Task.CompletedTask;
+        _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _listener = new TcpListener(IPAddress.Any, port); _listener.Start(); SetState(SessionState.Connecting); _ = AcceptAsync(_cancel.Token); return Task.CompletedTask;
     }
-    public Task StopAsync() { _cancel?.Cancel(); _listener?.Stop(); lock (_clients) { foreach (var client in _clients.Values) client.Dispose(); _clients.Clear(); } SetState(SessionState.Disconnected); return Task.CompletedTask; }
+
+    public Task StopAsync()
+    {
+        _cancel?.Cancel(); _listener?.Stop(); lock (_clients) { foreach (var peer in _clients.Values) peer.Client.Dispose(); _clients.Clear(); }
+        SetState(SessionState.Disconnected); return Task.CompletedTask;
+    }
+
+    public async Task BroadcastAsync(Message message, CancellationToken cancellationToken = default)
+    {
+        Peer[] peers; lock (_clients) peers = _clients.Values.ToArray();
+        await Task.WhenAll(peers.Select(peer => SendAsync(peer, message, cancellationToken)));
+    }
+
     private async Task AcceptAsync(CancellationToken token)
     {
         try { while (!token.IsCancellationRequested) { var client = await _listener!.AcceptTcpClientAsync(token); _ = ReceiveAsync(client, token); } }
-        catch when (token.IsCancellationRequested) { } catch { SetState(SessionState.Failed); }
+        catch when (token.IsCancellationRequested) { }
+        catch { SetState(SessionState.Failed); }
     }
+
     private async Task ReceiveAsync(TcpClient client, CancellationToken token)
     {
-        var id = Guid.NewGuid(); lock (_clients) _clients[id] = client; Stream stream = client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateServerAsync(stream, tls, token); var filter = new PacketStreamFilter(); var buffer = new byte[4096];
+        var id = Guid.NewGuid(); Peer? peer = null;
         try
         {
-            SetState(SessionState.Handshaking); await ControlClient.SendAsync(ControlWire.Hello(), stream, token);
+            Stream stream = client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateServerAsync(stream, tls, token);
+            peer = new Peer(client, stream, new SemaphoreSlim(1, 1)); lock (_clients) _clients[id] = peer;
+            var filter = new PacketStreamFilter(); var buffer = new byte[4096]; SetState(SessionState.Handshaking); await SendAsync(peer, ControlWire.Hello(), token);
             while (!token.IsCancellationRequested)
             {
                 var read = await stream.ReadAsync(buffer, token); if (read == 0) break; filter.Append(buffer.AsSpan(0, read));
-                while (filter.PopNextPacket() is { } payload) await HandleAsync(Message.Decode(payload), stream, token);
+                while (filter.PopNextPacket() is { } payload) await HandleAsync(id, Message.Decode(payload), peer, token);
             }
         }
-        catch when (token.IsCancellationRequested) { } catch { SetState(SessionState.Failed); }
-        finally { lock (_clients) _clients.Remove(id); client.Dispose(); if (!token.IsCancellationRequested && ClientCount == 0) SetState(SessionState.Connecting); }
+        catch when (token.IsCancellationRequested) { }
+        catch { SetState(SessionState.Failed); }
+        finally
+        {
+            lock (_clients) _clients.Remove(id); client.Dispose(); peer?.SendGate.Dispose();
+            if (!token.IsCancellationRequested && ClientCount == 0) SetState(SessionState.Connecting);
+        }
     }
-    private async Task HandleAsync(Message message, Stream stream, CancellationToken token)
+
+    private async Task HandleAsync(Guid sourceId, Message message, Peer peer, CancellationToken token)
     {
         switch (message.Code)
         {
-            case Message.HandshakeCode when ControlWire.ReadHello(message).Name is not null: await ControlClient.SendAsync(ControlWire.QueryInfo(), stream, token); break;
-            case "DINF": _ = ControlWire.ReadInfo(message); await ControlClient.SendAsync(ControlWire.InfoAck(), stream, token); await ControlClient.SendAsync(ControlWire.SetOptions([]), stream, token); SetState(SessionState.Ready); break;
+            case Message.HandshakeCode when ControlWire.ReadHello(message).Name is not null:
+                await SendAsync(peer, ControlWire.QueryInfo(), token); break;
+            case "DINF":
+                _ = ControlWire.ReadInfo(message); await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
+            case "DCLP":
+                ClipboardReceived?.Invoke(message); await BroadcastExceptAsync(sourceId, message, token); break;
         }
+    }
+
+    private async Task BroadcastExceptAsync(Guid sourceId, Message message, CancellationToken token)
+    {
+        Peer[] peers; lock (_clients) peers = _clients.Where(pair => pair.Key != sourceId).Select(pair => pair.Value).ToArray();
+        await Task.WhenAll(peers.Select(peer => SendAsync(peer, message, token)));
+    }
+
+    private static async Task SendAsync(Peer peer, Message message, CancellationToken token)
+    {
+        await peer.SendGate.WaitAsync(token);
+        try { await peer.Stream.WriteAsync(message.EncodeFramed(), token); }
+        finally { peer.SendGate.Release(); }
     }
 }

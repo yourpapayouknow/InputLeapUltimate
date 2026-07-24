@@ -8,8 +8,8 @@ public sealed class ControlSessionTests
     [TestMethod]
     public async Task LoopbackHandshakeReachesReadyOnBothSides()
     {
-        var port = Random.Shared.Next(30000, 40000); var server = new ControlServer(); var client = new ControlClient("windows-test");
-        await server.StartAsync(port); await client.ConnectAsync("127.0.0.1", port);
+        var server = new ControlServer(); var client = new ControlClient("windows-test");
+        await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port);
         await WaitForAsync(() => server.State == SessionState.Ready && client.State == SessionState.Ready);
         Assert.AreEqual(1, server.ClientCount); await client.DisconnectAsync(); await server.StopAsync();
     }
