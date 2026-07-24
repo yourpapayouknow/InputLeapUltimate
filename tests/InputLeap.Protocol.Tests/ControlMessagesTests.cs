@@ -19,4 +19,12 @@ public sealed class ControlMessagesTests
     {
         Assert.IsFalse(ControlMessages.TryReadClipboard(new Message("DCLP", [0, 0, 0]), out _));
     }
+
+    [TestMethod]
+    public void FileClipboardUsesLengthPrefixedPayload()
+    {
+        var message = ControlMessages.FileClipboard([1, 2]);
+        CollectionAssert.AreEqual(new byte[] { 0x44, 0x46, 0x43, 0x42, 0, 0, 0, 2, 1, 2 }, message.EncodePayload());
+        Assert.IsTrue(ControlMessages.TryReadFileClipboard(message, out var data)); CollectionAssert.AreEqual(new byte[] { 1, 2 }, data);
+    }
 }

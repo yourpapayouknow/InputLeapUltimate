@@ -17,6 +17,10 @@ public static class ControlMessages
     {
         var writer = new ProtocolWriter(); writer.WriteUInt8(id); writer.WriteUInt32(sequence); writer.WriteUInt8(mark); writer.WriteData(data); return new Message("DCLP", writer.Data);
     }
+    public static Message FileClipboard(byte[] data)
+    {
+        var writer = new ProtocolWriter(); writer.WriteData(data); return new Message("DFCB", writer.Data);
+    }
     public static bool TryReadClipboard(Message message, out byte[] data)
     {
         data = [];
@@ -27,6 +31,19 @@ public static class ControlMessages
             return reader.BytesRemaining == 0;
         }
         catch (ProtocolException) { return false; }
+    }
+    public static bool TryReadFileClipboard(Message message, out byte[] data)
+    {
+        data = [];
+        if (message.Code != "DFCB") return false;
+        try { var reader = new ProtocolReader(message.Body); data = reader.ReadData(); return reader.BytesRemaining == 0; }
+        catch (ProtocolException) { return false; }
+    }
+    public static bool TryDecodeFileClipboard(Message message, out FileClipboardMessage? fileClipboard)
+    {
+        fileClipboard = null;
+        try { if (!TryReadFileClipboard(message, out var data)) return false; fileClipboard = FileClipboardMessage.Decode(data); return true; }
+        catch (FileClipboardException) { return false; }
     }
 
     private static Message Key(string code, ushort key, ushort mask, ushort button)

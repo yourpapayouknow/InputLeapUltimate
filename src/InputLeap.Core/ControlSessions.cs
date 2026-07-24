@@ -17,6 +17,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     public ClientOptions Options { get; private set; } = new();
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
+    public event Action<Message>? FileClipboardReceived;
     public event Action<Message>? InputReceived;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
@@ -65,6 +66,8 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP": ClipboardReceived?.Invoke(message); break;
+            case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+            case "DFCB": FileClipboardReceived?.Invoke(message); break;
             case "DKDN" or "DKRP" or "DKUP" or "DMDN" or "DMUP" or "DMMV" or "DMRM" or "DMWM" or "COUT": InputReceived?.Invoke(message); break;
         }
     }
@@ -96,6 +99,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public IReadOnlyList<string> ClientNames { get { lock (_clients) return _clients.Values.Where(peer => peer.Name is not null).Select(peer => peer.Name!).ToArray(); } }
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
+    public event Action<Message>? FileClipboardReceived;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
     public Task StartAsync(int port, CancellationToken cancellationToken = default)
@@ -167,6 +171,10 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP":
                 ClipboardReceived?.Invoke(message); await BroadcastExceptAsync(sourceId, message, token); break;
+            case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _):
+                throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+            case "DFCB":
+                FileClipboardReceived?.Invoke(message); await BroadcastExceptAsync(sourceId, message, token); break;
         }
     }
 
