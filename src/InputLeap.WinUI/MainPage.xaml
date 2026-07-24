@@ -22,11 +22,19 @@
             <TextBlock Text="Share this computer's keyboard and pointer with other devices." />
         </StackPanel>
         <StackPanel Grid.Row="2" Spacing="8" VerticalAlignment="Top">
-            <RadioButtons x:Name="RoleSelection" Header="Role" SelectedIndex="0">
+            <RadioButtons x:Name="RoleSelection" Header="Role" SelectedIndex="0" SelectionChanged="SettingsChanged">
                 <x:String>Server — share this computer's input</x:String>
                 <x:String>Client — receive input from another computer</x:String>
             </RadioButtons>
-            <TextBox x:Name="ServerHost" Header="Server host" Text="127.0.0.1" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="120" /></Grid.ColumnDefinitions>
+                <TextBox x:Name="ServerHost" Header="Server host" LostFocus="SettingsChanged" />
+                <NumberBox x:Name="PortBox" Grid.Column="1" Header="Port" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" LostFocus="SettingsChanged" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+                <ToggleSwitch x:Name="ClipboardToggle" Header="Share clipboard" Toggled="SettingsChanged" />
+                <ToggleSwitch x:Name="FileTransferToggle" Header="Enable file transfer" Toggled="SettingsChanged" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="StartButton" Content="Start" Click="StartButton_Click" />
                 <Button Content="Stop" Click="StopButton_Click" />

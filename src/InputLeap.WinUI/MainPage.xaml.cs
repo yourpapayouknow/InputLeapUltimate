@@ -11,43 +11,53 @@ public sealed partial class MainPage : Page
     private readonly ControlServer _server = new();
     private readonly ControlClient _client = new(Environment.MachineName);
     private readonly RemoteInputApplier _remoteInput = new(new WindowsInputInjector());
+    private readonly InputLeapSettingsStore _settingsStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "settings.json"));
+    private InputLeapSettings _settings = new();
     private NativeClipboardListener? _clipboard;
     private uint _clipboardSequence;
+    private bool _loadingSettings;
 
     public MainPage()
     {
         InitializeComponent();
+        try { _settings = _settingsStore.Load(); } catch { }
+        _loadingSettings = true;
+        RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port;
+        ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; _loadingSettings = false;
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
-        _server.ClipboardReceived += ApplyRemoteClipboard;
-        _client.ClipboardReceived += ApplyRemoteClipboard;
-        _client.InputReceived += ApplyRemoteInput;
+        _server.ClipboardReceived += ApplyRemoteClipboard; _client.ClipboardReceived += ApplyRemoteClipboard; _client.InputReceived += ApplyRemoteInput;
     }
 
-    public void AttachClipboardListener(nint window)
-    {
-        _clipboard = new NativeClipboardListener(window);
-        _clipboard.TextChanged += SendClipboardAsync;
-        _clipboard.Attach();
-    }
-
+    public void AttachClipboardListener(nint window) { _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.Attach(); }
     public void DetachClipboardListener() => _clipboard?.Dispose();
+
+    private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
+
+    private void SaveSettings()
+    {
+        if (_loadingSettings || PortBox is null) return;
+        var port = (int)PortBox.Value;
+        if (port is < 1 or > 65535) return;
+        _settings = new InputLeapSettings(RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost.Text.Trim(), port, ClipboardToggle.IsOn, FileTransferToggle.IsOn, _settings.Language);
+        try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
+    }
 
     private async void SendClipboardAsync(string text)
     {
+        if (!_settings.ClipboardSharingEnabled) return;
         var message = ControlMessages.Clipboard(0, unchecked(++_clipboardSequence), 0, TextClipboardCodec.Encode(text));
         try
         {
-            if (RoleSelection.SelectedIndex == 0 && _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready)
-                await _server.BroadcastAsync(message);
-            else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready)
-                await _client.SendAsync(message);
+            if (RoleSelection.SelectedIndex == 0 && _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready) await _server.BroadcastAsync(message);
+            else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready) await _client.SendAsync(message);
         }
         catch { UpdateState(SessionState.Failed); }
     }
 
     private void ApplyRemoteClipboard(Message message)
     {
+        if (!_settings.ClipboardSharingEnabled) return;
         var text = ControlMessages.TryReadClipboard(message, out var data) ? TextClipboardCodec.Decode(data) : null;
         if (text is not null) DispatcherQueue.TryEnqueue(() => _clipboard?.TrySetRemoteText(text));
     }
@@ -59,8 +69,9 @@ public sealed partial class MainPage : Page
 
     private async void StartButton_Click(object sender, RoutedEventArgs e)
     {
-        if (RoleSelection.SelectedIndex == 0) await _server.StartAsync(24800);
-        else await _client.ConnectAsync(ServerHost.Text.Trim(), 24800);
+        SaveSettings();
+        if (RoleSelection.SelectedIndex == 0) await _server.StartAsync(_settings.Port);
+        else await _client.ConnectAsync(_settings.ServerHost, _settings.Port);
     }
 
     private async void StopButton_Click(object sender, RoutedEventArgs e) { await _client.DisconnectAsync(); await _server.StopAsync(); }
@@ -70,7 +81,7 @@ public sealed partial class MainPage : Page
         StatusBar.Title = state.ToString();
         StatusBar.Message = state switch
         {
-            SessionState.Connecting when RoleSelection.SelectedIndex == 0 => "Listening for InputLeap clients on port 24800.",
+            SessionState.Connecting when RoleSelection.SelectedIndex == 0 => $"Listening for InputLeap clients on port {_settings.Port}.",
             SessionState.Connecting => "Connecting to the InputLeap server.",
             SessionState.Handshaking => "Negotiating InputLeap control channel.",
             SessionState.Ready => "InputLeap control channel is ready.",
