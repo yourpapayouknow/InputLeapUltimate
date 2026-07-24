@@ -7,11 +7,13 @@ namespace InputLeap.WinUI;
 public sealed partial class MainPage : Page
 {
     private readonly ControlServer _server = new();
+    private readonly ControlClient _client = new(Environment.MachineName);
 
     public MainPage()
     {
         InitializeComponent();
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
+        _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
     }
 
     private async void StartButton_Click(object sender, RoutedEventArgs e)
@@ -20,7 +22,7 @@ public sealed partial class MainPage : Page
         else UpdateState(SessionState.Failed);
     }
 
-    private async void StopButton_Click(object sender, RoutedEventArgs e) => await _server.StopAsync();
+    private async void StopButton_Click(object sender, RoutedEventArgs e) { await _client.DisconnectAsync(); await _server.StopAsync(); }
 
     private void UpdateState(SessionState state)
     {
