@@ -24,7 +24,12 @@ public sealed class ControlTlsConfiguration
         var actual = SHA256.HashData(certificate.GetRawCertData());
         return TrustedFingerprints.Any(x => CryptographicOperations.FixedTimeEquals(actual, x)) || TrustUnrecognizedPeer?.Invoke(actual) == true;
     }
-    public static ControlTlsConfiguration FromPem(string pemPath, IReadOnlyList<byte[]> trustedFingerprints, bool requiresPeerAuthentication, Func<byte[], bool>? trustUnrecognizedPeer = null) => new(X509Certificate2.CreateFromPemFile(pemPath), trustedFingerprints, requiresPeerAuthentication, trustUnrecognizedPeer);
+    public static ControlTlsConfiguration FromPem(string pemPath, IReadOnlyList<byte[]> trustedFingerprints, bool requiresPeerAuthentication, Func<byte[], bool>? trustUnrecognizedPeer = null)
+    {
+        using var pem = X509Certificate2.CreateFromPemFile(pemPath);
+        var identity = X509CertificateLoader.LoadPkcs12(pem.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
+        return new(identity, trustedFingerprints, requiresPeerAuthentication, trustUnrecognizedPeer);
+    }
 }
 
 public static class InputLeapFingerprints
