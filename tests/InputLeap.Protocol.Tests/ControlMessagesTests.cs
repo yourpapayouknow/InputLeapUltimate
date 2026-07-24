@@ -1,0 +1,22 @@
+using InputLeap.Protocol;
+
+namespace InputLeap.Protocol.Tests;
+
+[TestClass]
+public sealed class ControlMessagesTests
+{
+    [TestMethod]
+    public void ClipboardMatchesSwiftControlLayout()
+    {
+        var message = ControlMessages.Clipboard(1, 0x01020304, 0, [0x41, 0x42]);
+        CollectionAssert.AreEqual(new byte[] { 0x44, 0x43, 0x4c, 0x50, 1, 1, 2, 3, 4, 0, 0, 0, 0, 2, 0x41, 0x42 }, message.EncodePayload());
+        Assert.IsTrue(ControlMessages.TryReadClipboard(message, out var data));
+        CollectionAssert.AreEqual(new byte[] { 0x41, 0x42 }, data);
+    }
+
+    [TestMethod]
+    public void TruncatedClipboardIsRejected()
+    {
+        Assert.IsFalse(ControlMessages.TryReadClipboard(new Message("DCLP", [0, 0, 0]), out _));
+    }
+}

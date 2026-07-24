@@ -11,6 +11,7 @@ public sealed partial class MainPage : Page
     private readonly ControlServer _server = new();
     private readonly ControlClient _client = new(Environment.MachineName);
     private NativeClipboardListener? _clipboard;
+    private uint _clipboardSequence;
 
     public MainPage()
     {
@@ -32,7 +33,7 @@ public sealed partial class MainPage : Page
 
     private async void SendClipboardAsync(string text)
     {
-        var message = new Message("DCLP", TextClipboardCodec.Encode(text));
+        var message = ControlMessages.Clipboard(0, unchecked(++_clipboardSequence), 0, TextClipboardCodec.Encode(text));
         try
         {
             if (RoleSelection.SelectedIndex == 0 && _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready)
@@ -45,7 +46,7 @@ public sealed partial class MainPage : Page
 
     private void ApplyRemoteClipboard(Message message)
     {
-        var text = TextClipboardCodec.Decode(message.Body);
+        var text = ControlMessages.TryReadClipboard(message, out var data) ? TextClipboardCodec.Decode(data) : null;
         if (text is not null) DispatcherQueue.TryEnqueue(() => _clipboard?.TrySetRemoteText(text));
     }
 
