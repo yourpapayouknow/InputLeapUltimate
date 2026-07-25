@@ -1,4 +1,5 @@
 using InputLeap.Core;
+using InputLeap.Protocol;
 
 namespace InputLeap.Core.Tests;
 
@@ -46,5 +47,13 @@ public sealed class CoreLogicTests
         Assert.AreEqual("Mac", layout.Neighbor("windows", ScreenDirection.Left));
         Assert.AreEqual("Linux", layout.Neighbor("windows", ScreenDirection.Up));
         Assert.Throws<InvalidDataException>(() => new InputLeapSettings(LocalScreenName: "Windows", RightScreenName: "windows").CreateServerScreenLayout("ignored"));
+    }
+
+    [TestMethod]
+    public void ControlWireRejectsTrailingBytes()
+    {
+        Assert.Throws<ProtocolException>(() => ControlWire.ReadHello(new InputLeap.Protocol.Message("Barrier", [0, 1, 0, 7, 0, 0, 0, 0, 1])));
+        Assert.Throws<ProtocolException>(() => ControlWire.ReadInfo(new InputLeap.Protocol.Message("DINF", [0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1])));
+        Assert.Throws<ProtocolException>(() => ControlWire.ReadOptions(new InputLeap.Protocol.Message("DSOP", [0, 0, 0, 0, 1])));
     }
 }
