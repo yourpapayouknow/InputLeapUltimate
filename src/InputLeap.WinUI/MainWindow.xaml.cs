@@ -1,6 +1,7 @@
 using InputLeap.Windows;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 
 namespace InputLeap.WinUI;
@@ -31,4 +32,12 @@ public sealed partial class MainWindow : Window
             Closed += (_, _) => { page.DetachClipboardListener(); _tray.Dispose(); };
         }
     }
+
+    private MainPage? Page => RootFrame.Content as MainPage;
+    private void ShowLog_Click(object sender, RoutedEventArgs e) => Page?.ShowLog();
+    private void ChangeSettings_Click(object sender, RoutedEventArgs e) => Page?.ShowSettings();
+    private void Hide_Click(object sender, RoutedEventArgs e) => AppWindow.Hide();
+    private void SaveConfiguration_Click(object sender, RoutedEventArgs e) => Page?.SaveConfiguration();
+    private void Quit_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
+    private async void About_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = Content.XamlRoot, Title = "InputLeap", Content = "Native Windows InputLeap peer", CloseButtonText = "Close" }.ShowAsync();
 }

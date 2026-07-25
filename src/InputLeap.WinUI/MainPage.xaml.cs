@@ -32,11 +32,11 @@ public sealed partial class MainPage : Page
         InitializeComponent();
         try { _settings = _settingsStore.Load(); } catch { }
         _loadingSettings = true;
-        RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port;
-        ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; TlsToggle.IsOn = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
-        FileTransferDirectory.Text = _settings.FileTransferDirectory;
+        RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
+        ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; ServerFileTransferToggle.IsOn = _settings.FileTransferEnabled; TlsToggle.IsOn = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
+        FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsOn = _settings.MinimizeToTray; HideOnStartupToggle.IsOn = _settings.HideOnStartup; ShowTrayIconToggle.IsOn = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsOn = _settings.RequireClientCertificate; LogToFileToggle.IsOn = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
-        LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName;
+        LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName; ServerScreenName.Text = LocalScreenName.Text;
         LanguageSelection.SelectedIndex = _settings.Language == "zh-Hans" ? 1 : 0; ApplyLanguage(); _loadingSettings = false;
         IpAddressText.Text = $"IP addresses: {string.Join(", ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(network => network.GetIPProperties().UnicastAddresses).Select(address => address.Address).Where(address => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))}";
         FileTransferCacheCleanup.CleanStale(TransferCache, TimeSpan.FromDays(7), DateTime.UtcNow);
@@ -71,7 +71,7 @@ public sealed partial class MainPage : Page
         var port = (int)PortBox.Value;
         if (port is < 1 or > 65535) return;
         var useTls = TlsToggle.IsOn; FileTransferToggle.IsEnabled = useTls; if (!useTls) FileTransferToggle.IsOn = false;
-        _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ClipboardToggle.IsOn, FileTransferEnabled: FileTransferToggle.IsOn, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: LeftScreenName.Text.Trim(), RightScreenName: RightScreenName.Text.Trim(), UpScreenName: UpScreenName.Text.Trim(), DownScreenName: DownScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim());
+        _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ClipboardToggle.IsOn, FileTransferEnabled: FileTransferToggle.IsOn, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: LeftScreenName.Text.Trim(), RightScreenName: RightScreenName.Text.Trim(), UpScreenName: UpScreenName.Text.Trim(), DownScreenName: DownScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim(), MinimizeToTray: MinimizeToTrayToggle.IsOn, HideOnStartup: HideOnStartupToggle.IsOn, ShowTrayIcon: ShowTrayIconToggle.IsOn, NetworkAddress: NetworkAddress.Text.Trim(), RequireClientCertificate: RequireClientCertificateToggle.IsOn, LogLevel: ((ComboBoxItem)LogLevelSelection.SelectedItem).Content?.ToString() ?? "Info", LogToFile: LogToFileToggle.IsOn, LogFile: LogFile.Text.Trim());
         try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
     }
 
@@ -180,7 +180,9 @@ public sealed partial class MainPage : Page
         try { await QuicFileTransferSender.SendFileAsync(file.Path, host, 24801, _tls); }
         catch { UpdateState(SessionState.Failed); }
     }
-    private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) { ServerConfigurationExpander.Visibility = Visibility.Visible; ServerConfigurationExpander.IsExpanded = true; LeftScreenName.Focus(FocusState.Programmatic); }
+    private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) => ShowServerConfiguration();
+    private void BackToMain_Click(object sender, RoutedEventArgs e) { SaveSettings(); SettingsView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; MainView.Visibility = Visibility.Visible; }
+    private void ServerFileTransferToggle_Toggled(object sender, RoutedEventArgs e) { FileTransferToggle.IsOn = ServerFileTransferToggle.IsOn; SaveSettings(); }
     private async void AboutMenu_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = XamlRoot, Title = "InputLeap", Content = T("Native Windows InputLeap peer"), CloseButtonText = T("Close") }.ShowAsync();
     private void ExitMenu_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
 
@@ -263,13 +265,17 @@ public sealed partial class MainPage : Page
 
     private void ApplyLanguage()
     {
-        InputLeapMenu.Title = "InputLeap"; FileMenu.Title = T("File"); ServerMenu.Title = T("Server"); HelpMenu.Title = T("Help");
-        StartMenuItem.Text = T("Start"); StopMenuItem.Text = T("Stop"); ExitMenuItem.Text = T("Exit"); SendFileMenuItem.Text = T("Send File..."); SaveMenuItem.Text = T("Save configuration"); ServerConfigurationMenuItem.Text = T("Server configuration"); AboutMenuItem.Text = T("About InputLeap");
         ServerEnabled.Content = T("Server (share this computer's mouse and keyboard)"); ClientEnabled.Content = T("Client (use another computer's mouse and keyboard)"); ScreenNameLabel.Text = T("Screen name:"); ServerHostLabel.Text = T("Server IP:"); ConfigureServerButton.Content = T("Configure Server..."); AutoConfigToggle.Content = T("Auto config");
-        PortBox.Header = T("Port"); ClipboardToggle.Header = T("Share clipboard"); FileTransferToggle.Header = T("Enable file transfer"); TlsToggle.Header = T("Use TLS"); FileTransferDirectory.Header = T("File transfer folder"); LanguageSelection.Header = T("Language");
-        ServerConfigurationExpander.Header = T("Server configuration"); LeftScreenName.Header = T("Left screen"); RightScreenName.Header = T("Right screen"); UpScreenName.Header = T("Top screen"); DownScreenName.Header = T("Bottom screen"); ServerConfigurationHint.Text = T("Move to a configured desktop edge to switch. Scroll Lock returns input to this computer.");
+        PortBox.Header = T("Port"); ClipboardToggle.Header = T("Enable clipboard sharing"); FileTransferToggle.Header = T("Enable file transfers"); TlsToggle.Header = T("Enable SSL"); FileTransferDirectory.Header = T("Received files"); LanguageSelection.Header = T("Language");
         StartButton.Content = T("Start"); StopButton.Content = T("Stop"); ReloadButton.Content = T("Reload"); UpdateState(RoleSelection.SelectedIndex == 0 ? _server.State : _client.State);
     }
+
+    public void ShowSettings() { SaveSettings(); MainView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; SettingsView.Visibility = Visibility.Visible; }
+    public void ShowServerConfiguration() { SaveSettings(); MainView.Visibility = Visibility.Collapsed; SettingsView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Visible; LeftScreenName.Focus(FocusState.Programmatic); }
+    public void Start() => StartButton_Click(this, new RoutedEventArgs());
+    public void Stop() => StopButton_Click(this, new RoutedEventArgs());
+    public void SaveConfiguration() => SaveMenu_Click(this, new RoutedEventArgs());
+    public void ShowLog() { }
 
     private void UpdateState(SessionState state)
     {

@@ -17,7 +17,15 @@ public sealed record InputLeapSettings(
     string RightScreenName = "",
     string UpScreenName = "",
     string DownScreenName = "",
-    string FileTransferDirectory = "")
+    string FileTransferDirectory = "",
+    bool MinimizeToTray = false,
+    bool HideOnStartup = false,
+    bool ShowTrayIcon = true,
+    string NetworkAddress = "",
+    bool RequireClientCertificate = false,
+    string LogLevel = "Info",
+    bool LogToFile = false,
+    string LogFile = "")
 {
     public InputLeapSettings Validate()
     {

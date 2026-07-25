@@ -2,83 +2,47 @@
     x:Class="InputLeap.WinUI.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Padding="12,4,12,12" RowSpacing="8">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <MenuBar>
-            <MenuBarItem x:Name="InputLeapMenu" Title="InputLeap">
-                <MenuFlyoutItem x:Name="StartMenuItem" Text="Start" Click="StartMenu_Click" />
-                <MenuFlyoutItem x:Name="StopMenuItem" Text="Stop" Click="StopMenu_Click" />
-                <MenuFlyoutItem x:Name="ServerConfigurationMenuItem" Text="Server configuration" Click="ServerConfigurationMenu_Click" />
-                <MenuFlyoutSeparator />
-                <MenuFlyoutItem x:Name="SendFileMenuItem" Text="Send File..." Click="SendFileMenu_Click" />
-                <MenuFlyoutItem x:Name="SaveMenuItem" Text="Save configuration" Click="SaveMenu_Click" />
-                <MenuFlyoutSeparator />
-                <MenuFlyoutItem x:Name="ExitMenuItem" Text="Exit" Click="ExitMenu_Click" />
-            </MenuBarItem>
-            <MenuBarItem x:Name="FileMenu" Title="File" Visibility="Collapsed" />
-            <MenuBarItem x:Name="ServerMenu" Title="Server" Visibility="Collapsed" />
-            <MenuBarItem x:Name="HelpMenu" Title="Help"><MenuFlyoutItem x:Name="AboutMenuItem" Text="About InputLeap" Click="AboutMenu_Click" /></MenuBarItem>
-        </MenuBar>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="8">
-                <RadioButtons x:Name="RoleSelection" Visibility="Collapsed" SelectedIndex="0" SelectionChanged="SettingsChanged">
-                    <x:String>Server</x:String><x:String>Client</x:String>
-                </RadioButtons>
-                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
-                    <StackPanel x:Name="ServerSection" Spacing="7">
-                        <CheckBox x:Name="ServerEnabled" Content="Server (share this computer's mouse and keyboard)" Click="RoleEnabled_Click" />
-                        <TextBlock x:Name="IpAddressText" TextWrapping="Wrap" Opacity="0.75" Margin="4,0,0,0" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="ConfigureServerButton" Content="Configure Server..." Click="ServerConfigurationMenu_Click" />
-                            <NumberBox x:Name="PortBox" Header="Port" Width="130" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" LostFocus="SettingsChanged" />
+    <Grid>
+        <Grid x:Name="MainView" Padding="12,4,12,12" RowSpacing="8">
+            <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="8" MaxWidth="640" HorizontalAlignment="Stretch">
+                    <RadioButtons x:Name="RoleSelection" Visibility="Collapsed" SelectedIndex="0" SelectionChanged="SettingsChanged"><x:String>Server</x:String><x:String>Client</x:String></RadioButtons>
+                    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
+                        <StackPanel x:Name="ServerSection" Spacing="7">
+                            <CheckBox x:Name="ServerEnabled" Content="Server (share this computer's mouse and keyboard)" Click="RoleEnabled_Click" />
+                            <TextBlock x:Name="IpAddressText" TextWrapping="Wrap" Opacity="0.75" Margin="4,0,0,0" />
+                            <StackPanel Orientation="Horizontal" Spacing="8"><Button x:Name="ConfigureServerButton" Content="Configure Server..." Click="ServerConfigurationMenu_Click" /></StackPanel>
                         </StackPanel>
-                        <Expander x:Name="ServerConfigurationExpander" Header="Server configuration" Visibility="Collapsed">
-                            <StackPanel Spacing="6">
-                                <TextBox x:Name="LeftScreenName" Header="Left screen" LostFocus="SettingsChanged" />
-                                <TextBox x:Name="RightScreenName" Header="Right screen" LostFocus="SettingsChanged" />
-                                <TextBox x:Name="UpScreenName" Header="Top screen" LostFocus="SettingsChanged" />
-                                <TextBox x:Name="DownScreenName" Header="Bottom screen" LostFocus="SettingsChanged" />
-                                <TextBlock x:Name="ServerConfigurationHint" Text="Move to a configured desktop edge to switch. Scroll Lock returns input to this computer." TextWrapping="Wrap" Opacity="0.75" />
-                            </StackPanel>
-                        </Expander>
-                    </StackPanel>
-                </Border>
-                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
-                    <StackPanel x:Name="ClientSection" Spacing="7">
-                        <CheckBox x:Name="ClientEnabled" Content="Client (use another computer's mouse and keyboard)" Click="RoleEnabled_Click" />
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock x:Name="ScreenNameLabel" Text="Screen name:" VerticalAlignment="Center" />
-                            <TextBox x:Name="LocalScreenName" Grid.Column="1" LostFocus="SettingsChanged" />
-                        </Grid>
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock x:Name="ServerHostLabel" Text="Server IP:" VerticalAlignment="Center" />
-                            <TextBox x:Name="ServerHost" Grid.Column="1" LostFocus="SettingsChanged" />
-                        </Grid>
-                        <CheckBox x:Name="AutoConfigToggle" Content="Auto config" IsEnabled="False" />
-                    </StackPanel>
-                </Border>
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <ToggleSwitch x:Name="ClipboardToggle" Header="Share clipboard" Toggled="SettingsChanged" />
-                    <ToggleSwitch x:Name="FileTransferToggle" Grid.Column="1" Header="Enable file transfer" Toggled="SettingsChanged" />
-                    <ToggleSwitch x:Name="TlsToggle" Grid.Column="2" Header="Use TLS" IsOn="True" Toggled="SettingsChanged" />
-                </Grid>
-                <TextBox x:Name="FileTransferDirectory" Header="File transfer folder" LostFocus="SettingsChanged" />
-                <ComboBox x:Name="LanguageSelection" Header="Language" Width="160" SelectionChanged="LanguageSelection_Changed"><ComboBoxItem>English</ComboBoxItem><ComboBoxItem>简体中文</ComboBoxItem></ComboBox>
+                    </Border>
+                    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
+                        <StackPanel x:Name="ClientSection" Spacing="7">
+                            <CheckBox x:Name="ClientEnabled" Content="Client (use another computer's mouse and keyboard)" Click="RoleEnabled_Click" />
+                            <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><TextBlock x:Name="ScreenNameLabel" Text="Screen name:" VerticalAlignment="Center" /><TextBox x:Name="LocalScreenName" Grid.Column="1" MaxWidth="460" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /></Grid>
+                            <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><TextBlock x:Name="ServerHostLabel" Text="Server IP:" VerticalAlignment="Center" /><TextBox x:Name="ServerHost" Grid.Column="1" MaxWidth="460" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /></Grid>
+                            <CheckBox x:Name="AutoConfigToggle" Content="Auto config" IsEnabled="False" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <Grid Grid.Row="1" ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><InfoBar x:Name="StatusBar" IsOpen="True" IsClosable="False" Severity="Informational" Title="Stopped" Message="InputLeap is not running." /><Button x:Name="ReloadButton" Grid.Column="1" Content="Reload" Click="ReloadButton_Click" /><Button x:Name="StopButton" Grid.Column="2" Content="Stop" Click="StopButton_Click" /><Button x:Name="StartButton" Grid.Column="2" Content="Start" Click="StartButton_Click" Visibility="Collapsed" /></Grid>
+        </Grid>
+
+        <ScrollViewer x:Name="SettingsView" Visibility="Collapsed" Padding="12,4,12,12" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8" MaxWidth="640"><StackPanel Orientation="Horizontal" Spacing="8"><Button Content="←" Click="BackToMain_Click" /><TextBlock Text="Settings" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" /></StackPanel>
+                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10"><StackPanel Spacing="6"><TextBlock Text="General" Style="{StaticResource SubtitleTextBlockStyle}" /><ComboBox x:Name="LanguageSelection" Header="Language" Width="180" SelectionChanged="LanguageSelection_Changed"><ComboBoxItem>English</ComboBoxItem><ComboBoxItem>简体中文</ComboBoxItem></ComboBox><ToggleSwitch x:Name="MinimizeToTrayToggle" Header="Minimize to System Tray" Toggled="SettingsChanged" /><ToggleSwitch x:Name="HideOnStartupToggle" Header="Hide on startup" Toggled="SettingsChanged" /><ToggleSwitch x:Name="ShowTrayIconToggle" Header="Show Tray Icon upon App Start" Toggled="SettingsChanged" /></StackPanel></Border>
+                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10"><StackPanel Spacing="6"><TextBlock Text="Networking" Style="{StaticResource SubtitleTextBlockStyle}" /><NumberBox x:Name="PortBox" Header="Port" Width="150" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" LostFocus="SettingsChanged" /><TextBox x:Name="NetworkAddress" Header="Address" MaxWidth="600" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /><ToggleSwitch x:Name="TlsToggle" Header="Enable SSL" IsOn="True" Toggled="SettingsChanged" /><ToggleSwitch x:Name="RequireClientCertificateToggle" Header="Require client certificate" Toggled="SettingsChanged" /></StackPanel></Border>
+                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10"><StackPanel Spacing="6"><TextBlock Text="File Transfer" Style="{StaticResource SubtitleTextBlockStyle}" /><ToggleSwitch x:Name="FileTransferToggle" Header="Enable file transfers" Toggled="SettingsChanged" /><TextBox x:Name="FileTransferDirectory" Header="Received files" MaxWidth="600" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /></StackPanel></Border>
+                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10"><StackPanel Spacing="6"><TextBlock Text="Logging" Style="{StaticResource SubtitleTextBlockStyle}" /><ComboBox x:Name="LogLevelSelection" Header="Logging level" Width="180" SelectionChanged="SettingsChanged"><ComboBoxItem>Error</ComboBoxItem><ComboBoxItem>Warning</ComboBoxItem><ComboBoxItem>Note</ComboBoxItem><ComboBoxItem>Info</ComboBoxItem><ComboBoxItem>Debug</ComboBoxItem></ComboBox><ToggleSwitch x:Name="LogToFileToggle" Header="Log to file" Toggled="SettingsChanged" /><TextBox x:Name="LogFile" Header="Log file" MaxWidth="600" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /></StackPanel></Border>
             </StackPanel>
         </ScrollViewer>
-        <Grid Grid.Row="2" ColumnSpacing="8">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <InfoBar x:Name="StatusBar" IsOpen="True" IsClosable="False" Severity="Informational" Title="Stopped" Message="InputLeap is not running." />
-            <Button x:Name="ReloadButton" Grid.Column="1" Content="Reload" Click="ReloadButton_Click" />
-            <Button x:Name="StopButton" Grid.Column="2" Content="Stop" Click="StopButton_Click" />
-            <Button x:Name="StartButton" Grid.Column="2" Content="Start" Click="StartButton_Click" Visibility="Collapsed" />
+
+        <Grid x:Name="ServerConfigurationView" Visibility="Collapsed" Padding="12,4,12,12" RowSpacing="8"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><StackPanel Orientation="Horizontal" Spacing="8"><Button Content="←" Click="BackToMain_Click" /><TextBlock Text="Server Configuration" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" /></StackPanel>
+            <TabView Grid.Row="1"><TabViewItem Header="Screens and links"><Grid Padding="8" RowSpacing="8"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><TextBlock Text="Configure the layout of your InputLeap server configuration." HorizontalAlignment="Center"/><Grid Grid.Row="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"><Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><TextBox x:Name="UpScreenName" Grid.Row="0" Grid.Column="2" Header="Top" LostFocus="SettingsChanged"/><TextBox x:Name="LeftScreenName" Grid.Row="1" Grid.Column="1" Header="Left" LostFocus="SettingsChanged"/><TextBlock x:Name="ServerScreenName" Grid.Row="1" Grid.Column="2" TextAlignment="Center" VerticalAlignment="Center"/><TextBox x:Name="RightScreenName" Grid.Row="1" Grid.Column="3" Header="Right" LostFocus="SettingsChanged"/><TextBox x:Name="DownScreenName" Grid.Row="2" Grid.Column="2" Header="Bottom" LostFocus="SettingsChanged"/></Grid><TextBlock Grid.Row="2" Text="Edit the configured screens to define their links. Screen names must be unique." TextAlignment="Center" TextWrapping="Wrap"/></Grid></TabViewItem>
+                <TabViewItem Header="Hotkeys"><Grid Padding="8" ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="8"><StackPanel Spacing="6"><TextBlock Text="Hotkeys" Style="{StaticResource SubtitleTextBlockStyle}"/><ListView/><StackPanel Orientation="Horizontal" Spacing="6"><Button Content="New"/><Button Content="Edit" IsEnabled="False"/><Button Content="Remove" IsEnabled="False"/></StackPanel></StackPanel></Border><Border Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="8"><StackPanel Spacing="6"><TextBlock Text="Actions" Style="{StaticResource SubtitleTextBlockStyle}"/><ListView/><StackPanel Orientation="Horizontal" Spacing="6"><Button Content="New" IsEnabled="False"/><Button Content="Edit" IsEnabled="False"/><Button Content="Remove" IsEnabled="False"/></StackPanel></StackPanel></Border></Grid></TabViewItem>
+                <TabViewItem Header="Advanced server settings"><ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Padding="8" Spacing="8"><Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="8"><StackPanel Spacing="6"><TextBlock Text="Options" Style="{StaticResource SubtitleTextBlockStyle}"/><ToggleSwitch x:Name="ClipboardToggle" Header="Enable clipboard sharing" Toggled="SettingsChanged"/><ToggleSwitch x:Name="ServerFileTransferToggle" Header="Enable drag and drop file transfers" Toggled="ServerFileTransferToggle_Toggled"/><TextBox x:Name="ClipboardSize" Header="Max Clipboard sharing size" Text="100000000" LostFocus="SettingsChanged"/></StackPanel></Border><Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="8"><StackPanel Spacing="6"><TextBlock Text="Dead corners" Style="{StaticResource SubtitleTextBlockStyle}"/><Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions><CheckBox Content="Top-left"/><CheckBox Grid.Column="1" Content="Top-right"/><CheckBox Grid.Row="1" Content="Bottom-left"/><CheckBox Grid.Row="1" Grid.Column="1" Content="Bottom-right"/></Grid><NumberBox Header="Corner Size" Width="160" Value="0"/></StackPanel></Border></StackPanel></ScrollViewer></TabViewItem>
+            </TabView>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8"><Button Content="OK" Click="BackToMain_Click"/><Button Content="Cancel" Click="BackToMain_Click"/></StackPanel>
         </Grid>
     </Grid>
 </Page>
