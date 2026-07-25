@@ -18,6 +18,12 @@ public sealed class WindowsInputInjector
     public void MouseWheel(int delta) => Send(Mouse(0, 0, MouseWheelFlag, unchecked((uint)delta)));
     public void KeyDown(ushort virtualKey) { Send(Key(virtualKey, false)); if (IsModifier(virtualKey)) _pressedModifiers.Add(virtualKey); }
     public void KeyUp(ushort virtualKey) { Send(Key(virtualKey, true)); _pressedModifiers.Remove(virtualKey); }
+    public void SetModifierMask(ushort mask)
+    {
+        var desired = new[] { (Mask: (ushort)0x0002, Key: (ushort)0x10), (Mask: (ushort)0x0004, Key: (ushort)0x11), (Mask: (ushort)0x0008, Key: (ushort)0x12), (Mask: (ushort)0x0010, Key: (ushort)0x5B) }.Where(value => (mask & value.Mask) != 0).Select(value => value.Key).ToHashSet();
+        foreach (var key in _pressedModifiers.Except(desired).ToArray()) KeyUp(key);
+        foreach (var key in desired.Except(_pressedModifiers)) KeyDown(key);
+    }
     public void ReleaseModifiers() { foreach (var key in _pressedModifiers.ToArray()) Send(Key(key, true)); _pressedModifiers.Clear(); }
     private static bool IsModifier(ushort key) => key is 0x10 or 0x11 or 0x12 or 0x5b or 0x5c;
     private static Input Key(ushort key, bool up) => new() { Type = InputKeyboard, Data = new InputUnion { Keyboard = new KeyboardInput { VirtualKey = key, Flags = up ? KeyUpFlag : 0 } } };

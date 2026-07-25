@@ -78,7 +78,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case "DCLP": ClipboardReceived?.Invoke(message); break;
             case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DFCB": FileClipboardReceived?.Invoke(message); break;
-            case "DKDN" or "DKRP" or "DKUP" or "DMDN" or "DMUP" or "DMMV" or "DMRM" or "DMWM" or "COUT": InputReceived?.Invoke(message); break;
+            case "CINN" or "DKDN" or "DKRP" or "DKUP" or "DMDN" or "DMUP" or "DMMV" or "DMRM" or "DMWM" or "COUT": InputReceived?.Invoke(message); break;
         }
     }
 
