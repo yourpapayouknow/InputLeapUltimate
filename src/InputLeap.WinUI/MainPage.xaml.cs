@@ -34,8 +34,9 @@ public sealed partial class MainPage : Page
         _loadingSettings = true;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
         ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; ServerFileTransferToggle.IsOn = _settings.FileTransferEnabled; TlsToggle.IsOn = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
-        FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsOn = _settings.MinimizeToTray; HideOnStartupToggle.IsOn = _settings.HideOnStartup; ShowTrayIconToggle.IsOn = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsOn = _settings.RequireClientCertificate; LogToFileToggle.IsOn = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
+        FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsOn = _settings.MinimizeToTray; HideOnStartupToggle.IsOn = _settings.HideOnStartup; ShowTrayIconToggle.IsOn = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsOn = _settings.RequireClientCertificate; LogToFileToggle.IsOn = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
+        SettingsScreenName.Text = LocalScreenName.Text;
         LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName; ServerScreenName.Text = LocalScreenName.Text;
         LanguageSelection.SelectedIndex = _settings.Language == "zh-Hans" ? 1 : 0; ApplyLanguage(); _loadingSettings = false;
         IpAddressText.Text = $"IP addresses: {string.Join(", ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(network => network.GetIPProperties().UnicastAddresses).Select(address => address.Address).Where(address => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))}";
@@ -48,6 +49,24 @@ public sealed partial class MainPage : Page
     public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; _filePaste.CancelAll(); }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
+    private void ScreenNameChanged(object sender, RoutedEventArgs args)
+    {
+        if (sender is TextBox textBox && ReferenceEquals(textBox, LocalScreenName)) SettingsScreenName.Text = LocalScreenName.Text;
+        else LocalScreenName.Text = SettingsScreenName.Text;
+        ServerScreenName.Text = LocalScreenName.Text;
+        SaveSettings();
+    }
+
+    private async void BrowseTransferDirectory_Click(object sender, RoutedEventArgs args)
+    {
+        var picker = new global::Windows.Storage.Pickers.FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, _window);
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder is null) return;
+        FileTransferDirectory.Text = folder.Path;
+        SaveSettings();
+    }
     private void RoleEnabled_Click(object sender, RoutedEventArgs args)
     {
         if (_loadingSettings) return;
