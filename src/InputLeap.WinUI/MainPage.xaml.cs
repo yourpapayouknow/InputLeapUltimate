@@ -33,8 +33,8 @@ public sealed partial class MainPage : Page
         try { _settings = _settingsStore.Load(); } catch { }
         _loadingSettings = true;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
-        ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; ServerFileTransferToggle.IsOn = _settings.FileTransferEnabled; TlsToggle.IsOn = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
-        FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsOn = _settings.MinimizeToTray; HideOnStartupToggle.IsOn = _settings.HideOnStartup; ShowTrayIconToggle.IsOn = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsOn = _settings.RequireClientCertificate; LogToFileToggle.IsOn = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
+        ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; ServerFileTransferToggle.IsOn = _settings.FileTransferEnabled; TlsToggle.IsChecked = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
+        FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
         SettingsScreenName.Text = LocalScreenName.Text;
         LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName; ServerScreenName.Text = LocalScreenName.Text;
@@ -49,6 +49,14 @@ public sealed partial class MainPage : Page
     public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; _filePaste.CancelAll(); }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
+    private void SettingsValueChanged(object sender, RoutedEventArgs args)
+    {
+        if (ReferenceEquals(sender, TlsToggle))
+        {
+            FileTransferToggle.IsEnabled = TlsToggle.IsChecked == true;
+            if (TlsToggle.IsChecked != true) FileTransferToggle.IsChecked = false;
+        }
+    }
     private void ScreenNameChanged(object sender, RoutedEventArgs args)
     {
         if (sender is TextBox textBox && ReferenceEquals(textBox, LocalScreenName)) SettingsScreenName.Text = LocalScreenName.Text;
@@ -65,8 +73,18 @@ public sealed partial class MainPage : Page
         var folder = await picker.PickSingleFolderAsync();
         if (folder is null) return;
         FileTransferDirectory.Text = folder.Path;
-        SaveSettings();
     }
+    private async void BrowseLogFile_Click(object sender, RoutedEventArgs args)
+    {
+        var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "input-leap" };
+        picker.FileTypeChoices.Add("Log file", [".log"]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, _window);
+        var file = await picker.PickSaveFileAsync();
+        if (file is not null) LogFile.Text = file.Path;
+    }
+    private void SettingsScreenNameChanged(object sender, RoutedEventArgs args) { LocalScreenName.Text = SettingsScreenName.Text; ServerScreenName.Text = LocalScreenName.Text; }
+    private void SettingsOk_Click(object sender, RoutedEventArgs args) { LocalScreenName.Text = SettingsScreenName.Text; SaveSettings(); BackToMain_Click(sender, args); }
+    private void SettingsCancel_Click(object sender, RoutedEventArgs args) { SettingsScreenName.Text = _settings.LocalScreenName; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress; TlsToggle.IsChecked = _settings.UseTls; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); SettingsView.Visibility = Visibility.Collapsed; MainView.Visibility = Visibility.Visible; }
     private void RoleEnabled_Click(object sender, RoutedEventArgs args)
     {
         if (_loadingSettings) return;
@@ -90,8 +108,8 @@ public sealed partial class MainPage : Page
         if (_loadingSettings || PortBox is null) return;
         var port = (int)PortBox.Value;
         if (port is < 1 or > 65535) return;
-        var useTls = TlsToggle.IsOn; FileTransferToggle.IsEnabled = useTls; if (!useTls) FileTransferToggle.IsOn = false;
-        _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ClipboardToggle.IsOn, FileTransferEnabled: FileTransferToggle.IsOn, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: LeftScreenName.Text.Trim(), RightScreenName: RightScreenName.Text.Trim(), UpScreenName: UpScreenName.Text.Trim(), DownScreenName: DownScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim(), MinimizeToTray: MinimizeToTrayToggle.IsOn, HideOnStartup: HideOnStartupToggle.IsOn, ShowTrayIcon: ShowTrayIconToggle.IsOn, NetworkAddress: NetworkAddress.Text.Trim(), RequireClientCertificate: RequireClientCertificateToggle.IsOn, LogLevel: ((ComboBoxItem)LogLevelSelection.SelectedItem).Content?.ToString() ?? "Info", LogToFile: LogToFileToggle.IsOn, LogFile: LogFile.Text.Trim());
+        var useTls = TlsToggle.IsChecked == true; FileTransferToggle.IsEnabled = useTls; if (!useTls) FileTransferToggle.IsChecked = false;
+        _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ClipboardToggle.IsOn, FileTransferEnabled: FileTransferToggle.IsChecked == true, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: LeftScreenName.Text.Trim(), RightScreenName: RightScreenName.Text.Trim(), UpScreenName: UpScreenName.Text.Trim(), DownScreenName: DownScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim(), MinimizeToTray: MinimizeToTrayToggle.IsChecked == true, HideOnStartup: HideOnStartupToggle.IsChecked == true, ShowTrayIcon: ShowTrayIconToggle.IsChecked == true, NetworkAddress: NetworkAddress.Text.Trim(), RequireClientCertificate: RequireClientCertificateToggle.IsChecked == true, LogLevel: ((ComboBoxItem)LogLevelSelection.SelectedItem).Content?.ToString() ?? "Info", LogToFile: LogToFileToggle.IsChecked == true, LogFile: LogFile.Text.Trim());
         UpdateFingerprint();
         try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
     }
@@ -221,7 +239,7 @@ public sealed partial class MainPage : Page
     }
     private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) => ShowServerConfiguration();
     private void BackToMain_Click(object sender, RoutedEventArgs e) { SaveSettings(); SettingsView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; MainView.Visibility = Visibility.Visible; }
-    private void ServerFileTransferToggle_Toggled(object sender, RoutedEventArgs e) { FileTransferToggle.IsOn = ServerFileTransferToggle.IsOn; SaveSettings(); }
+    private void ServerFileTransferToggle_Toggled(object sender, RoutedEventArgs e) { FileTransferToggle.IsChecked = ServerFileTransferToggle.IsOn; SaveSettings(); }
     private async void AboutMenu_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = XamlRoot, Title = "InputLeap", Content = T("Native Windows InputLeap peer"), CloseButtonText = T("Close") }.ShowAsync();
     private void ExitMenu_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
 
@@ -305,7 +323,7 @@ public sealed partial class MainPage : Page
     private void ApplyLanguage()
     {
         ServerEnabled.Content = T("Server (share this computer's mouse and keyboard)"); ClientEnabled.Content = T("Client (use another computer's mouse and keyboard)"); ScreenNameLabel.Text = T("Screen name:"); ServerHostLabel.Text = T("Server IP:"); ConfigureServerButton.Content = T("Configure Server...");
-        PortBox.Header = T("Port"); ClipboardToggle.Header = T("Enable clipboard sharing"); FileTransferToggle.Header = T("Enable file transfers"); TlsToggle.Header = T("Enable SSL"); FileTransferDirectory.Header = T("Received files"); LanguageSelection.Header = T("Language");
+        ClipboardToggle.Header = T("Enable clipboard sharing"); FileTransferToggle.Content = T("Enable file transfers"); TlsToggle.Content = T("Enable SSL");
         StartButton.Content = T("Start"); StopButton.Content = T("Stop"); ReloadButton.Content = T("Reload"); UpdateState(RoleSelection.SelectedIndex == 0 ? _server.State : _client.State);
     }
 
