@@ -8,6 +8,7 @@ namespace InputLeap.WinUI;
 
 public sealed partial class MainPage : Page
 {
+    public event Action<SessionState>? SessionStateChanged;
     private ControlServer _server = new();
     private ControlClient _client = new(Environment.MachineName);
     private readonly RemoteInputApplier _remoteInput = new(new WindowsInputInjector());
@@ -213,6 +214,7 @@ public sealed partial class MainPage : Page
 
     private void UpdateState(SessionState state)
     {
+        SessionStateChanged?.Invoke(state);
         StatusBar.Title = state.ToString();
         StatusBar.Message = state switch
         {
