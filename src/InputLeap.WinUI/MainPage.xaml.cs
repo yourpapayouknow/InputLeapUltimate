@@ -39,6 +39,7 @@ public sealed partial class MainPage : Page
         LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName; ServerScreenName.Text = LocalScreenName.Text;
         LanguageSelection.SelectedIndex = _settings.Language == "zh-Hans" ? 1 : 0; ApplyLanguage(); _loadingSettings = false;
         IpAddressText.Text = $"IP addresses: {string.Join(", ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(network => network.GetIPProperties().UnicastAddresses).Select(address => address.Address).Where(address => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))}";
+        UpdateFingerprint();
         FileTransferCacheCleanup.CleanStale(TransferCache, TimeSpan.FromDays(7), DateTime.UtcNow);
         WireSessions();
     }
@@ -72,7 +73,26 @@ public sealed partial class MainPage : Page
         if (port is < 1 or > 65535) return;
         var useTls = TlsToggle.IsOn; FileTransferToggle.IsEnabled = useTls; if (!useTls) FileTransferToggle.IsOn = false;
         _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ClipboardToggle.IsOn, FileTransferEnabled: FileTransferToggle.IsOn, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: LeftScreenName.Text.Trim(), RightScreenName: RightScreenName.Text.Trim(), UpScreenName: UpScreenName.Text.Trim(), DownScreenName: DownScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim(), MinimizeToTray: MinimizeToTrayToggle.IsOn, HideOnStartup: HideOnStartupToggle.IsOn, ShowTrayIcon: ShowTrayIconToggle.IsOn, NetworkAddress: NetworkAddress.Text.Trim(), RequireClientCertificate: RequireClientCertificateToggle.IsOn, LogLevel: ((ComboBoxItem)LogLevelSelection.SelectedItem).Content?.ToString() ?? "Info", LogToFile: LogToFileToggle.IsOn, LogFile: LogFile.Text.Trim());
+        UpdateFingerprint();
         try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
+    }
+
+    private void UpdateFingerprint()
+    {
+        SslFingerprintExpander.IsEnabled = false;
+        SslFingerprintSummary.Text = SslFingerprintText.Text = "Unavailable";
+        if (!_settings.UseTls) return;
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "SSL", "InputLeap.pem");
+        if (!File.Exists(path)) return;
+        try
+        {
+            using var certificate = global::System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPemFile(path);
+            var value = InputLeapFingerprints.Format(global::System.Security.Cryptography.SHA256.HashData(certificate.RawData));
+            SslFingerprintSummary.Text = value;
+            SslFingerprintText.Text = value;
+            SslFingerprintExpander.IsEnabled = true;
+        }
+        catch { }
     }
 
     private async void SendClipboardAsync(string text)
