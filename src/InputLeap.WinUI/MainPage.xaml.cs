@@ -11,9 +11,11 @@ public sealed partial class MainPage : Page
     private readonly ControlServer _server = new();
     private readonly ControlClient _client = new(Environment.MachineName);
     private readonly RemoteInputApplier _remoteInput = new(new WindowsInputInjector());
+    private readonly LazyFilePasteCoordinator _filePaste = new();
     private readonly InputLeapSettingsStore _settingsStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "settings.json"));
     private InputLeapSettings _settings = new();
     private NativeClipboardListener? _clipboard;
+    private DelayedFileDropClipboard? _fileDropClipboard;
     private uint _clipboardSequence;
     private bool _loadingSettings;
 
@@ -27,10 +29,11 @@ public sealed partial class MainPage : Page
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _server.ClipboardReceived += ApplyRemoteClipboard; _client.ClipboardReceived += ApplyRemoteClipboard; _client.InputReceived += ApplyRemoteInput;
+        _server.FileClipboardReceived += ApplyRemoteFileClipboard; _client.FileClipboardReceived += ApplyRemoteFileClipboard;
     }
 
     public void AttachClipboardListener(nint window) { _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.Attach(); }
-    public void DetachClipboardListener() => _clipboard?.Dispose();
+    public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _filePaste.CancelAll(); }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
 
@@ -65,6 +68,36 @@ public sealed partial class MainPage : Page
     private void ApplyRemoteInput(Message message)
     {
         if (!_remoteInput.Apply(message)) DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed));
+    }
+
+    private void ApplyRemoteFileClipboard(Message message)
+    {
+        if (!_settings.FileTransferEnabled || !ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer)
+            {
+                _filePaste.Install(offer, SendFileRequest); _fileDropClipboard?.Dispose();
+                _fileDropClipboard = new DelayedFileDropClipboard(async () =>
+                {
+                    var paths = await Task.WhenAll(offer.Items.Select(item => _filePaste.ResolveAsync(item.Id)));
+                    return paths.Where(path => path is not null).Cast<string>().ToArray();
+                });
+                try { _fileDropClipboard.Publish(); } catch { UpdateState(SessionState.Failed); }
+            }
+            else if (fileClipboard.Type == "cancel" && fileClipboard.Request is { } request) _filePaste.Cancel(request);
+        });
+    }
+
+    private async void SendFileRequest(FileClipboardRequest request)
+    {
+        var message = ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode());
+        try
+        {
+            if (RoleSelection.SelectedIndex == 0) await _server.BroadcastAsync(message);
+            else await _client.SendAsync(message);
+        }
+        catch { UpdateState(SessionState.Failed); }
     }
 
     private async void StartButton_Click(object sender, RoutedEventArgs e)
