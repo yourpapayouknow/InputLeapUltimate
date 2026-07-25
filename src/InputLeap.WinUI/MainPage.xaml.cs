@@ -8,8 +8,8 @@ namespace InputLeap.WinUI;
 
 public sealed partial class MainPage : Page
 {
-    private readonly ControlServer _server = new();
-    private readonly ControlClient _client = new(Environment.MachineName);
+    private ControlServer _server = new();
+    private ControlClient _client = new(Environment.MachineName);
     private readonly RemoteInputApplier _remoteInput = new(new WindowsInputInjector());
     private readonly LazyFilePasteCoordinator _filePaste = new();
     private readonly InputLeapSettingsStore _settingsStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "settings.json"));
@@ -29,10 +29,7 @@ public sealed partial class MainPage : Page
         ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; _loadingSettings = false;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
         LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName;
-        _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
-        _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
-        _server.ClipboardReceived += ApplyRemoteClipboard; _client.ClipboardReceived += ApplyRemoteClipboard; _client.InputReceived += ApplyRemoteInput;
-        _server.FileClipboardReceived += ApplyRemoteFileClipboard; _client.FileClipboardReceived += ApplyRemoteFileClipboard;
+        WireSessions();
     }
 
     public void AttachClipboardListener(nint window) { _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.Attach(); }
@@ -110,17 +107,51 @@ public sealed partial class MainPage : Page
         {
             if (RoleSelection.SelectedIndex == 0)
             {
+                ConfigureTlsSessions(true);
                 _server.ConfigureInputRouting(_settings.CreateServerScreenLayout(Environment.MachineName));
                 await _server.StartAsync(_settings.Port);
                 _serverInput ??= new ServerInputCaptureSession(_server);
                 _serverInput.Start();
             }
-            else await _client.ConnectAsync(_settings.ServerHost, _settings.Port);
+            else { ConfigureTlsSessions(false); await _client.ConnectAsync(_settings.ServerHost, _settings.Port); }
         }
         catch { UpdateState(SessionState.Failed); }
     }
 
     private async void StopButton_Click(object sender, RoutedEventArgs e) { _serverInput?.Dispose(); _serverInput = null; await _client.DisconnectAsync(); await _server.StopAsync(); }
+
+    private void WireSessions()
+    {
+        _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
+        _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
+        _server.ClipboardReceived += ApplyRemoteClipboard; _client.ClipboardReceived += ApplyRemoteClipboard; _client.InputReceived += ApplyRemoteInput;
+        _server.FileClipboardReceived += ApplyRemoteFileClipboard; _client.FileClipboardReceived += ApplyRemoteFileClipboard;
+    }
+
+    private void ConfigureTlsSessions(bool serverRole)
+    {
+        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "SSL");
+        var trustedPath = Path.Combine(directory, "Fingerprints", serverRole ? "TrustedClients.txt" : "TrustedServers.txt");
+        var trusted = File.Exists(trustedPath) ? InputLeapFingerprints.Read(trustedPath) : [];
+        var tls = ControlTlsConfiguration.FromPem(Path.Combine(directory, "InputLeap.pem"), trusted, true, fingerprint => ConfirmTrust(trustedPath, fingerprint));
+        _server = new ControlServer(tls); _client = new ControlClient(Environment.MachineName, tls); WireSessions();
+    }
+
+    private bool ConfirmTrust(string path, byte[] fingerprint)
+    {
+        var decision = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!DispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Trust InputLeap peer?", Content = $"Certificate fingerprint:\n{InputLeapFingerprints.Format(fingerprint)}", PrimaryButtonText = "Trust", CloseButtonText = "Reject", DefaultButton = ContentDialogButton.Close };
+                if (await dialog.ShowAsync() == ContentDialogResult.Primary) { InputLeapFingerprints.Trust(path, fingerprint); decision.TrySetResult(true); }
+                else decision.TrySetResult(false);
+            }
+            catch { decision.TrySetResult(false); }
+        })) return false;
+        return decision.Task.GetAwaiter().GetResult();
+    }
 
     private void UpdateState(SessionState state)
     {
