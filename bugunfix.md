@@ -14,7 +14,7 @@ until its listed evidence is recorded here.
 | WIN-07 | Explorer delayed single/multiple file and directory paste | Pending Explorer test | Ctrl+V, context menu and command-bar each request once |
 | WIN-08 | Finder delayed paste from Windows source | Pending matrix | Hash and request-timing evidence |
 | WIN-09 | Eight-hour stability and cache cleanup | Pending soak | Eight-hour logs and bounded cache inspection |
-| WIN-10 | Firewall behavior | Pending Windows test | Listener and firewall prompt/rule verification |
+| WIN-10 | Firewall behavior | Partial: profiles disabled; macOS reached temporary TCP listener 2026-07-25 | Firewall-enabled listener and prompt/rule verification |
 
 Automated evidence currently available: protocol, core and Windows adapter test
 suites; x64/ARM64 self-contained publish. It does not close any Pending item.
