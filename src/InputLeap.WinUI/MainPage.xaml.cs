@@ -139,12 +139,13 @@ public sealed partial class MainPage : Page
 
     private void ConfigureTlsSessions(bool serverRole)
     {
-        if (!_settings.UseTls) { _tls = null; _server = new ControlServer(); _client = new ControlClient(Environment.MachineName); WireSessions(); return; }
+        var clientName = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
+        if (!_settings.UseTls) { _tls = null; _server = new ControlServer(); _client = new ControlClient(clientName); WireSessions(); return; }
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "SSL");
         var trustedPath = Path.Combine(directory, "Fingerprints", serverRole ? "TrustedClients.txt" : "TrustedServers.txt");
         var trusted = File.Exists(trustedPath) ? InputLeapFingerprints.Read(trustedPath) : [];
         _tls = ControlTlsConfiguration.FromPem(Path.Combine(directory, "InputLeap.pem"), trusted, true, fingerprint => ConfirmTrust(trustedPath, fingerprint));
-        _server = new ControlServer(_tls); _client = new ControlClient(Environment.MachineName, _tls); WireSessions();
+        _server = new ControlServer(_tls); _client = new ControlClient(clientName, _tls); WireSessions();
     }
 
     private bool ConfirmTrust(string path, byte[] fingerprint)
