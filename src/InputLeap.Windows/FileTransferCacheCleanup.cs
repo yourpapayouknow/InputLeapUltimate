@@ -5,11 +5,16 @@ public static class FileTransferCacheCleanup
     public static void CleanStale(string root, TimeSpan retention, DateTime utcNow)
     {
         if (!Directory.Exists(root)) return;
-        foreach (var directory in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories).OrderByDescending(path => path.Length))
+        try
         {
-            try { if (utcNow - Directory.GetLastWriteTimeUtc(directory) > retention) Directory.Delete(directory, true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            foreach (var directory in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories).OrderByDescending(path => path.Length))
+            {
+                try { if (utcNow - Directory.GetLastWriteTimeUtc(directory) > retention) Directory.Delete(directory, true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 }
