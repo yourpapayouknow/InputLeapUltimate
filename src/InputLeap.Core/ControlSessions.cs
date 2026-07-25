@@ -123,6 +123,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public int Port => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? 0;
     public int ClientCount { get { lock (_clients) return _clients.Count; } }
     public string? ActiveScreenName => _inputRouter?.ActiveScreenName;
+    public bool IsInputRemote => _inputRouter is { IsLocal: false };
     public IReadOnlyList<string> ClientNames { get { lock (_clients) return _clients.Values.Where(peer => peer.Name is not null).Select(peer => peer.Name!).ToArray(); } }
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;

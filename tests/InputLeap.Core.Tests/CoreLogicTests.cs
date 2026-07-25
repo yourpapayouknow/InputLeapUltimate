@@ -25,4 +25,16 @@ public sealed class CoreLogicTests
         Assert.IsTrue(options.ClipboardSharingEnabled);
         Assert.AreEqual(1_048_576, options.MaximumClipboardSize);
     }
+
+    [TestMethod]
+    public void ServerReportsWhenInputIsRoutedToARemoteScreen()
+    {
+        var server = new ControlServer();
+        server.ConfigureInputRouting(new ServerScreenLayout("server", [["server", "client"]]));
+        Assert.IsFalse(server.IsInputRemote);
+        Assert.IsTrue(server.SwitchActiveScreen(ScreenDirection.Right));
+        Assert.IsTrue(server.IsInputRemote);
+        server.ReturnInputToLocal();
+        Assert.IsFalse(server.IsInputRemote);
+    }
 }
