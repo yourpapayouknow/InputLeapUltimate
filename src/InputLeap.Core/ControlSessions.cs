@@ -144,6 +144,16 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
             width = peer?.Width ?? 0; height = peer?.Height ?? 0; return peer is not null && width > 0 && height > 0;
         }
     }
+    public bool TryGetActivePeer(out ControlPeer peer)
+    {
+        lock (_clients)
+        {
+            var name = _inputRouter is { IsLocal: false } router ? router.ActiveScreenName : null;
+            var active = name is null ? null : _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (active?.Name is null) { peer = default!; return false; }
+            peer = new ControlPeer(active.Name, active.Host, active.Width, active.Height); return true;
+        }
+    }
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
     public event Action<Message>? FileClipboardReceived;

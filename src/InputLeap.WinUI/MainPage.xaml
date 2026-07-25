@@ -16,7 +16,7 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="ExitMenuItem" Text="Exit" Click="ExitMenu_Click" />
             </MenuBarItem>
-            <MenuBarItem x:Name="FileMenu" Title="File"><MenuFlyoutItem x:Name="SaveMenuItem" Text="Save configuration" Click="SaveMenu_Click" /></MenuBarItem>
+            <MenuBarItem x:Name="FileMenu" Title="File"><MenuFlyoutItem x:Name="SendFileMenuItem" Text="Send File..." Click="SendFileMenu_Click" /><MenuFlyoutItem x:Name="SaveMenuItem" Text="Save configuration" Click="SaveMenu_Click" /></MenuBarItem>
             <MenuBarItem x:Name="ServerMenu" Title="Server"><MenuFlyoutItem x:Name="ServerConfigurationMenuItem" Text="Server configuration" Click="ServerConfigurationMenu_Click" /></MenuBarItem>
             <MenuBarItem x:Name="HelpMenu" Title="Help"><MenuFlyoutItem x:Name="AboutMenuItem" Text="About InputLeap" Click="AboutMenu_Click" /></MenuBarItem>
         </MenuBar>

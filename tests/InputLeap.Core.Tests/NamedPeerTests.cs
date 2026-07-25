@@ -28,6 +28,7 @@ public sealed class NamedPeerTests
         await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port); await WaitForAsync(() => client.State == SessionState.Ready);
         Assert.IsFalse(await server.SendToActiveClientAsync(ControlMessages.KeyDown((ushort)'a')));
         Assert.IsTrue(server.SwitchActiveScreen(ScreenDirection.Right)); Assert.IsTrue(await server.SendToActiveClientAsync(ControlMessages.KeyDown((ushort)'a')));
+        Assert.IsTrue(server.TryGetActivePeer(out var peer)); Assert.AreEqual("right", peer.Name); Assert.AreEqual("127.0.0.1", peer.Host);
         Assert.AreEqual("DKDN", (await received.Task.WaitAsync(TimeSpan.FromSeconds(3))).Code);
         server.ReturnInputToLocal(); Assert.IsFalse(await server.SendToActiveClientAsync(ControlMessages.KeyDown((ushort)'a')));
         await client.DisconnectAsync(); await server.StopAsync();

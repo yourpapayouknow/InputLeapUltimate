@@ -25,6 +25,7 @@ public sealed partial class MainPage : Page
     private readonly string _transferCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "Transfers");
     private uint _clipboardSequence;
     private bool _loadingSettings;
+    private nint _window;
 
     public MainPage()
     {
@@ -39,7 +40,7 @@ public sealed partial class MainPage : Page
         WireSessions();
     }
 
-    public void AttachClipboardListener(nint window) { _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.FilesChanged += SendFileOfferAsync; _clipboard.Attach(); }
+    public void AttachClipboardListener(nint window) { _window = window; _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.FilesChanged += SendFileOfferAsync; _clipboard.Attach(); }
     public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; _filePaste.CancelAll(); }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
@@ -140,6 +141,15 @@ public sealed partial class MainPage : Page
     private void StartMenu_Click(object sender, RoutedEventArgs e) => StartButton_Click(sender, e);
     private void StopMenu_Click(object sender, RoutedEventArgs e) => StopButton_Click(sender, e);
     private void SaveMenu_Click(object sender, RoutedEventArgs e) => SaveSettings();
+    private async void SendFileMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var host = RoleSelection.SelectedIndex == 0 && _server.TryGetActivePeer(out var peer) ? peer.Host : RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready ? _settings.ServerHost : null;
+        if (!_settings.FileTransferEnabled || _tls is null || host is null) return;
+        var picker = new global::Windows.Storage.Pickers.FileOpenPicker(); picker.FileTypeFilter.Add("*"); WinRT.Interop.InitializeWithWindow.Initialize(picker, _window);
+        var file = await picker.PickSingleFileAsync(); if (file is null) return;
+        try { await QuicFileTransferSender.SendFileAsync(file.Path, host, 24801, _tls); }
+        catch { UpdateState(SessionState.Failed); }
+    }
     private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) { ServerConfigurationExpander.IsExpanded = true; LocalScreenName.Focus(FocusState.Programmatic); }
     private async void AboutMenu_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = XamlRoot, Title = "InputLeap", Content = T("Native Windows InputLeap peer"), CloseButtonText = T("Close") }.ShowAsync();
     private void ExitMenu_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
@@ -224,7 +234,7 @@ public sealed partial class MainPage : Page
     private void ApplyLanguage()
     {
         InputLeapMenu.Title = "InputLeap"; FileMenu.Title = T("File"); ServerMenu.Title = T("Server"); HelpMenu.Title = T("Help");
-        StartMenuItem.Text = T("Start"); StopMenuItem.Text = T("Stop"); ExitMenuItem.Text = T("Exit"); SaveMenuItem.Text = T("Save configuration"); ServerConfigurationMenuItem.Text = T("Server configuration"); AboutMenuItem.Text = T("About InputLeap");
+        StartMenuItem.Text = T("Start"); StopMenuItem.Text = T("Stop"); ExitMenuItem.Text = T("Exit"); SendFileMenuItem.Text = T("Send File..."); SaveMenuItem.Text = T("Save configuration"); ServerConfigurationMenuItem.Text = T("Server configuration"); AboutMenuItem.Text = T("About InputLeap");
         ProductTitle.Text = "InputLeap"; ProductSubtitle.Text = T("Share this computer's keyboard and pointer with other devices."); RoleSelection.Header = T("Role"); RoleSelection.Items[0] = T("Server — share this computer's input"); RoleSelection.Items[1] = T("Client — receive input from another computer");
         ServerHost.Header = T("Server host"); PortBox.Header = T("Port"); ClipboardToggle.Header = T("Share clipboard"); FileTransferToggle.Header = T("Enable file transfer"); TlsToggle.Header = T("Use TLS"); LanguageSelection.Header = T("Language");
         ServerConfigurationExpander.Header = T("Server configuration"); LocalScreenName.Header = T("This computer screen name"); LeftScreenName.Header = T("Left screen"); RightScreenName.Header = T("Right screen"); UpScreenName.Header = T("Top screen"); DownScreenName.Header = T("Bottom screen"); ServerConfigurationHint.Text = T("Move to a configured desktop edge to switch. Scroll Lock returns input to this computer.");
