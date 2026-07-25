@@ -52,13 +52,16 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
         {
             while (!token.IsCancellationRequested)
             {
-                var read = await stream.ReadAsync(buffer, token); if (read == 0) break; filter.Append(buffer.AsSpan(0, read));
+                using var readCancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var pending = stream.ReadAsync(buffer, readCancel.Token).AsTask();
+                var read = Options.HeartbeatRate is { } heartbeat ? await pending.WaitAsync(heartbeat + heartbeat + heartbeat, token) : await pending;
+                if (read == 0) break; filter.Append(buffer.AsSpan(0, read));
                 while (filter.PopNextPacket() is { } payload) await HandleAsync(Message.Decode(payload), stream, token);
             }
             if (!token.IsCancellationRequested) { SetState(SessionState.Disconnected); _ = ReconnectAsync(token); }
         }
         catch when (token.IsCancellationRequested) { }
-        catch { if (!token.IsCancellationRequested) { SetState(SessionState.Failed); _ = ReconnectAsync(token); } }
+        catch { if (!token.IsCancellationRequested) { stream.Dispose(); _client?.Dispose(); SetState(SessionState.Failed); _ = ReconnectAsync(token); } }
     }
 
     private async Task HandleAsync(Message message, Stream stream, CancellationToken token)

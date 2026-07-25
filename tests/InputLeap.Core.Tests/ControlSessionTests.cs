@@ -58,6 +58,19 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task ClientFailsClosedWhenAHeartbeatSessionFallsSilent()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        var client = new ControlClient("windows-test"); var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); client.StateChanged += state => { if (state == SessionState.Failed) failed.TrySetResult(); };
+        var accept = listener.AcceptTcpClientAsync(); await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port); using var peer = await accept; var stream = peer.GetStream();
+        await stream.WriteAsync(ControlWire.Hello(1, 6).EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.QueryInfo().EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.SetOptions([ClientOptions.Heartbeat, 50]).EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
+        await failed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await client.DisconnectAsync(); listener.Stop();
+    }
+
+    [TestMethod]
     public async Task ClientForwardsEnterScreenMessagesToThePlatform()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
