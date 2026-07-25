@@ -31,6 +31,27 @@ public sealed record InputLeapSettings(
         if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length) throw new InvalidDataException("Screen names must be unique.");
         return new ServerScreenLayout(local, [[null, UpScreenName.TrimOrNull(), null], [LeftScreenName.TrimOrNull(), local, RightScreenName.TrimOrNull()], [null, DownScreenName.TrimOrNull(), null]]);
     }
+
+    public string ToServerConfiguration(string defaultLocalScreenName)
+    {
+        var local = string.IsNullOrWhiteSpace(LocalScreenName) ? defaultLocalScreenName : LocalScreenName.Trim();
+        var grid = new string?[][] { [null, UpScreenName.TrimOrNull(), null], [LeftScreenName.TrimOrNull(), local, RightScreenName.TrimOrNull()], [null, DownScreenName.TrimOrNull(), null] };
+        var screens = grid.SelectMany(row => row).Where(name => name is not null).Cast<string>().ToArray();
+        if (screens.Any(name => name.IndexOfAny(['\r', '\n', '\t', ':']) >= 0) || screens.Distinct(StringComparer.OrdinalIgnoreCase).Count() != screens.Length) throw new InvalidDataException("Invalid screen name.");
+        var output = new System.Text.StringBuilder("section: screens\n");
+        foreach (var screen in screens) output.Append('\t').Append(screen).Append(":\n");
+        output.Append("end\n\nsection: links\n");
+        for (var row = 0; row < grid.Length; row++) for (var column = 0; column < grid[row].Length; column++)
+        {
+            var screen = grid[row][column]; if (screen is null) continue;
+            output.Append('\t').Append(screen).Append(":\n");
+            if (column > 0 && grid[row][column - 1] is { } left) output.Append("\t\tleft = ").Append(left).Append('\n');
+            if (column + 1 < grid[row].Length && grid[row][column + 1] is { } right) output.Append("\t\tright = ").Append(right).Append('\n');
+            if (row > 0 && grid[row - 1][column] is { } up) output.Append("\t\tup = ").Append(up).Append('\n');
+            if (row + 1 < grid.Length && grid[row + 1][column] is { } down) output.Append("\t\tdown = ").Append(down).Append('\n');
+        }
+        return output.Append("end\n").ToString();
+    }
 }
 
 internal static class ScreenNameExtensions

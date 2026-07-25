@@ -24,4 +24,13 @@ public sealed class InputLeapSettingsTests
         Assert.Throws<InvalidDataException>(() => new InputLeapSettings(FileTransferEnabled: true, UseTls: false).Validate());
         Assert.IsFalse(new InputLeapSettings(FileTransferEnabled: false, UseTls: false).Validate().UseTls);
     }
+
+    [TestMethod]
+    public void ExportsTheInputLeapScreenGrid()
+    {
+        var settings = new InputLeapSettings(LocalScreenName: "windows", LeftScreenName: "mac-left", RightScreenName: "mac-right", UpScreenName: "mac-up");
+        var text = settings.ToServerConfiguration("ignored");
+        StringAssert.Contains(text, "section: screens\n\tmac-up:\n\tmac-left:\n\twindows:\n\tmac-right:\nend");
+        StringAssert.Contains(text, "\twindows:\n\t\tleft = mac-left\n\t\tright = mac-right\n\t\tup = mac-up\n");
+    }
 }

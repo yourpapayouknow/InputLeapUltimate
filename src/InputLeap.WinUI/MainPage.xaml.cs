@@ -140,7 +140,14 @@ public sealed partial class MainPage : Page
 
     private void StartMenu_Click(object sender, RoutedEventArgs e) => StartButton_Click(sender, e);
     private void StopMenu_Click(object sender, RoutedEventArgs e) => StopButton_Click(sender, e);
-    private void SaveMenu_Click(object sender, RoutedEventArgs e) => SaveSettings();
+    private async void SaveMenu_Click(object sender, RoutedEventArgs e)
+    {
+        SaveSettings();
+        var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "input-leap" }; picker.FileTypeChoices.Add("InputLeap configuration", [".conf"]); WinRT.Interop.InitializeWithWindow.Initialize(picker, _window);
+        var file = await picker.PickSaveFileAsync(); if (file is null) return;
+        try { await global::Windows.Storage.FileIO.WriteTextAsync(file, _settings.ToServerConfiguration(Environment.MachineName)); }
+        catch { UpdateState(SessionState.Failed); }
+    }
     private async void SendFileMenu_Click(object sender, RoutedEventArgs e)
     {
         var host = RoleSelection.SelectedIndex == 0 && _server.TryGetActivePeer(out var peer) ? peer.Host : RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready ? _settings.ServerHost : null;
