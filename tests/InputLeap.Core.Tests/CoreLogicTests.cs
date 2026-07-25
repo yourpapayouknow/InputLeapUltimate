@@ -37,4 +37,14 @@ public sealed class CoreLogicTests
         server.ReturnInputToLocal();
         Assert.IsFalse(server.IsInputRemote);
     }
+
+    [TestMethod]
+    public void SettingsBuildsCrossScreenLayoutAndRejectsDuplicateNames()
+    {
+        var settings = new InputLeapSettings(LocalScreenName: "Windows", LeftScreenName: "Mac", UpScreenName: "Linux");
+        var layout = settings.CreateServerScreenLayout("ignored");
+        Assert.AreEqual("Mac", layout.Neighbor("windows", ScreenDirection.Left));
+        Assert.AreEqual("Linux", layout.Neighbor("windows", ScreenDirection.Up));
+        Assert.Throws<InvalidDataException>(() => new InputLeapSettings(LocalScreenName: "Windows", RightScreenName: "windows").CreateServerScreenLayout("ignored"));
+    }
 }

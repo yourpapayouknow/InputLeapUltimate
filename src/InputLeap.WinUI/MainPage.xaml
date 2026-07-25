@@ -35,6 +35,20 @@
                 <ToggleSwitch x:Name="ClipboardToggle" Header="Share clipboard" Toggled="SettingsChanged" />
                 <ToggleSwitch x:Name="FileTransferToggle" Header="Enable file transfer" Toggled="SettingsChanged" />
             </StackPanel>
+            <Expander Header="Server configuration">
+                <StackPanel Spacing="6">
+                    <TextBox x:Name="LocalScreenName" Header="This computer screen name" LostFocus="SettingsChanged" />
+                    <Grid ColumnSpacing="8" RowSpacing="6">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <TextBox x:Name="LeftScreenName" Header="Left screen" LostFocus="SettingsChanged" />
+                        <TextBox x:Name="RightScreenName" Grid.Column="1" Header="Right screen" LostFocus="SettingsChanged" />
+                        <TextBox x:Name="UpScreenName" Grid.Row="1" Header="Top screen" LostFocus="SettingsChanged" />
+                        <TextBox x:Name="DownScreenName" Grid.Row="1" Grid.Column="1" Header="Bottom screen" LostFocus="SettingsChanged" />
+                    </Grid>
+                    <TextBlock Text="Move to a configured desktop edge to switch. Scroll Lock returns input to this computer." TextWrapping="Wrap" />
+                </StackPanel>
+            </Expander>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="StartButton" Content="Start" Click="StartButton_Click" />
                 <Button Content="Stop" Click="StopButton_Click" />

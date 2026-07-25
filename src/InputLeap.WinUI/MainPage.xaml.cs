@@ -16,6 +16,7 @@ public sealed partial class MainPage : Page
     private InputLeapSettings _settings = new();
     private NativeClipboardListener? _clipboard;
     private DelayedFileDropClipboard? _fileDropClipboard;
+    private ServerInputCaptureSession? _serverInput;
     private uint _clipboardSequence;
     private bool _loadingSettings;
 
@@ -26,6 +27,8 @@ public sealed partial class MainPage : Page
         _loadingSettings = true;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port;
         ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; _loadingSettings = false;
+        LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
+        LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName;
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _server.ClipboardReceived += ApplyRemoteClipboard; _client.ClipboardReceived += ApplyRemoteClipboard; _client.InputReceived += ApplyRemoteInput;
@@ -33,7 +36,7 @@ public sealed partial class MainPage : Page
     }
 
     public void AttachClipboardListener(nint window) { _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.Attach(); }
-    public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _filePaste.CancelAll(); }
+    public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _serverInput?.Dispose(); _serverInput = null; _filePaste.CancelAll(); }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
 
@@ -42,7 +45,7 @@ public sealed partial class MainPage : Page
         if (_loadingSettings || PortBox is null) return;
         var port = (int)PortBox.Value;
         if (port is < 1 or > 65535) return;
-        _settings = new InputLeapSettings(RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost.Text.Trim(), port, ClipboardToggle.IsOn, FileTransferToggle.IsOn, _settings.Language);
+        _settings = new InputLeapSettings(RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost.Text.Trim(), port, ClipboardToggle.IsOn, FileTransferToggle.IsOn, _settings.Language, LocalScreenName.Text.Trim(), LeftScreenName.Text.Trim(), RightScreenName.Text.Trim(), UpScreenName.Text.Trim(), DownScreenName.Text.Trim());
         try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
     }
 
@@ -103,11 +106,21 @@ public sealed partial class MainPage : Page
     private async void StartButton_Click(object sender, RoutedEventArgs e)
     {
         SaveSettings();
-        if (RoleSelection.SelectedIndex == 0) await _server.StartAsync(_settings.Port);
-        else await _client.ConnectAsync(_settings.ServerHost, _settings.Port);
+        try
+        {
+            if (RoleSelection.SelectedIndex == 0)
+            {
+                _server.ConfigureInputRouting(_settings.CreateServerScreenLayout(Environment.MachineName));
+                await _server.StartAsync(_settings.Port);
+                _serverInput ??= new ServerInputCaptureSession(_server);
+                _serverInput.Start();
+            }
+            else await _client.ConnectAsync(_settings.ServerHost, _settings.Port);
+        }
+        catch { UpdateState(SessionState.Failed); }
     }
 
-    private async void StopButton_Click(object sender, RoutedEventArgs e) { await _client.DisconnectAsync(); await _server.StopAsync(); }
+    private async void StopButton_Click(object sender, RoutedEventArgs e) { _serverInput?.Dispose(); _serverInput = null; await _client.DisconnectAsync(); await _server.StopAsync(); }
 
     private void UpdateState(SessionState state)
     {

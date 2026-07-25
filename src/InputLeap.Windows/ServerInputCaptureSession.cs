@@ -10,7 +10,7 @@ public sealed class ServerInputCaptureSession : IDisposable
     private readonly ControlServer _server;
     private readonly WindowsInputCapture _capture = new();
     private readonly CapturedInputMessageMapper _mapper = new();
-    private readonly Channel<Message> _messages = Channel.CreateUnbounded<Message>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
+    private readonly Channel<CapturedInput> _messages = Channel.CreateUnbounded<CapturedInput>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly CancellationTokenSource _cancel = new();
     private Task? _sender;
 
@@ -28,13 +28,26 @@ public sealed class ServerInputCaptureSession : IDisposable
         _capture.Start();
     }
 
-    private bool QueueKey(ushort virtualKey, bool down) => Queue(_mapper.Key(virtualKey, down));
-    private bool QueueMouse(MouseInputEvent input) => Queue(_mapper.Mouse(input));
+    private bool QueueKey(ushort virtualKey, bool down)
+    {
+        if (_server.IsInputRemote && virtualKey == 0x91 && down) { _messages.Writer.TryWrite(new CapturedInput(null, true)); return true; }
+        return Queue(_mapper.Key(virtualKey, down));
+    }
+
+    private bool QueueMouse(MouseInputEvent input)
+    {
+        if (input.Message == 0x0200 && !_server.IsInputRemote && VirtualDesktopBounds.Current.EdgeAt(input.X, input.Y) is { } direction && _server.SwitchActiveScreen(direction))
+        {
+            if (_server.ClientNames.Contains(_server.ActiveScreenName!, StringComparer.OrdinalIgnoreCase)) { _mapper.Mouse(input); return true; }
+            _server.ReturnInputToLocal();
+        }
+        return Queue(_mapper.Mouse(input));
+    }
 
     private bool Queue(Message? message)
     {
         if (!_server.IsInputRemote) return false;
-        if (message is not null) _messages.Writer.TryWrite(message);
+        if (message is not null) _messages.Writer.TryWrite(new CapturedInput(message, false));
         return true;
     }
 
@@ -42,7 +55,9 @@ public sealed class ServerInputCaptureSession : IDisposable
     {
         try
         {
-            await foreach (var message in _messages.Reader.ReadAllAsync(_cancel.Token)) await _server.SendToActiveClientAsync(message, _cancel.Token);
+            await foreach (var input in _messages.Reader.ReadAllAsync(_cancel.Token))
+                if (input.ReturnToLocal) await _server.ReturnInputToLocalAsync(_cancel.Token);
+                else if (input.Message is not null) await _server.SendToActiveClientAsync(input.Message, _cancel.Token);
         }
         catch (OperationCanceledException) { }
     }
@@ -55,4 +70,6 @@ public sealed class ServerInputCaptureSession : IDisposable
         try { _sender?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         _cancel.Dispose();
     }
+
+    private sealed record CapturedInput(Message? Message, bool ReturnToLocal);
 }

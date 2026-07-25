@@ -10,13 +10,31 @@ public sealed record InputLeapSettings(
     int Port = 24800,
     bool ClipboardSharingEnabled = true,
     bool FileTransferEnabled = true,
-    string Language = "en-US")
+    string Language = "en-US",
+    string LocalScreenName = "",
+    string LeftScreenName = "",
+    string RightScreenName = "",
+    string UpScreenName = "",
+    string DownScreenName = "")
 {
     public InputLeapSettings Validate()
     {
         if (string.IsNullOrWhiteSpace(ServerHost) || Port is < 1 or > 65535 || Language is not ("en-US" or "zh-Hans")) throw new InvalidDataException("Invalid InputLeap settings.");
         return this;
     }
+
+    public ServerScreenLayout CreateServerScreenLayout(string defaultLocalScreenName)
+    {
+        var local = string.IsNullOrWhiteSpace(LocalScreenName) ? defaultLocalScreenName : LocalScreenName.Trim();
+        var names = new[] { local, LeftScreenName, RightScreenName, UpScreenName, DownScreenName }.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim()).ToArray();
+        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length) throw new InvalidDataException("Screen names must be unique.");
+        return new ServerScreenLayout(local, [[null, UpScreenName.TrimOrNull(), null], [LeftScreenName.TrimOrNull(), local, RightScreenName.TrimOrNull()], [null, DownScreenName.TrimOrNull(), null]]);
+    }
+}
+
+internal static class ScreenNameExtensions
+{
+    public static string? TrimOrNull(this string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
 public sealed class InputLeapSettingsStore(string path)

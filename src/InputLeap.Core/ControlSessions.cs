@@ -159,6 +159,11 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public void ConfigureInputRouting(ServerScreenLayout layout) => _inputRouter = new ScreenInputRouter(layout);
     public bool SwitchActiveScreen(ScreenDirection direction) => _inputRouter?.Switch(direction) == true;
     public void ReturnInputToLocal() => _inputRouter?.ReturnToLocal();
+    public async Task ReturnInputToLocalAsync(CancellationToken cancellationToken = default)
+    {
+        if (_inputRouter is { IsLocal: false }) await SendToClientAsync(_inputRouter.ActiveScreenName, new Message("COUT", []), cancellationToken);
+        _inputRouter?.ReturnToLocal();
+    }
     public Task<bool> SendToActiveClientAsync(Message message, CancellationToken cancellationToken = default)
         => _inputRouter is { IsLocal: false } ? SendToClientAsync(_inputRouter.ActiveScreenName, message, cancellationToken) : Task.FromResult(false);
 
