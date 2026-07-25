@@ -6,8 +6,8 @@ public sealed class CapturedInputMessageMapper
 {
     private int? _lastX, _lastY;
 
-    public Message? Key(ushort virtualKey, bool down)
-        => InputLeapKeyMap.TryFromVirtualKey(virtualKey, out var keyId) ? down ? ControlMessages.KeyDown(keyId) : ControlMessages.KeyUp(keyId) : null;
+    public Message? Key(ushort virtualKey, bool down, ushort mask = 0)
+        => InputLeapKeyMap.TryFromVirtualKey(virtualKey, out var keyId) ? down ? ControlMessages.KeyDown(keyId, mask) : ControlMessages.KeyUp(keyId, mask) : null;
 
     public Message? Mouse(MouseInputEvent input)
     {

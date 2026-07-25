@@ -14,6 +14,7 @@ public sealed class ServerInputCaptureSession : IDisposable
     private readonly CancellationTokenSource _cancel = new();
     private Task? _sender;
     private uint _enterSequence;
+    private ushort _modifierMask;
 
     public ServerInputCaptureSession(ControlServer server)
     {
@@ -32,7 +33,9 @@ public sealed class ServerInputCaptureSession : IDisposable
     private bool QueueKey(ushort virtualKey, bool down)
     {
         if (_server.IsInputRemote && virtualKey == 0x91 && down) { _messages.Writer.TryWrite(new CapturedInput(null, true)); return true; }
-        return Queue(_mapper.Key(virtualKey, down));
+        var bit = ModifierBit(virtualKey); if (down) _modifierMask |= bit;
+        var queued = Queue(_mapper.Key(virtualKey, down, _modifierMask)); if (!down) _modifierMask &= unchecked((ushort)~bit);
+        return queued;
     }
 
     private bool QueueMouse(MouseInputEvent input)
@@ -42,7 +45,7 @@ public sealed class ServerInputCaptureSession : IDisposable
             var bounds = VirtualDesktopBounds.Current;
             if (_server.ActiveScreenName is { } name && _server.TryGetClientSize(name, out var width, out var height))
             {
-                _mapper.Mouse(input); var point = ScreenEntryPoint.Map(direction, input.X, input.Y, bounds, width, height); _messages.Writer.TryWrite(new CapturedInput(ControlMessages.Enter(point.X, point.Y, unchecked(++_enterSequence), 0), false)); return true;
+                _mapper.Mouse(input); var point = ScreenEntryPoint.Map(direction, input.X, input.Y, bounds, width, height); _messages.Writer.TryWrite(new CapturedInput(ControlMessages.Enter(point.X, point.Y, unchecked(++_enterSequence), _modifierMask), false)); return true;
             }
             _server.ReturnInputToLocal();
         }
@@ -77,4 +80,6 @@ public sealed class ServerInputCaptureSession : IDisposable
     }
 
     private sealed record CapturedInput(Message? Message, bool ReturnToLocal);
+
+    private static ushort ModifierBit(ushort virtualKey) => virtualKey switch { 0x10 or 0xA0 or 0xA1 => 0x0002, 0x11 or 0xA2 or 0xA3 => 0x0004, 0x12 or 0xA4 or 0xA5 => 0x0008, 0x5B or 0x5C => 0x0010, _ => 0 };
 }
