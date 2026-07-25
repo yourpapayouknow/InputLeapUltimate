@@ -6,7 +6,7 @@ using InputLeap.Protocol;
 namespace InputLeap.Core;
 
 public enum SessionState { Disconnected, Connecting, Handshaking, Ready, Failed }
-public sealed record ControlPeer(string Name, string Host);
+public sealed record ControlPeer(string Name, string Host, ushort Width, ushort Height);
 
 public sealed class ControlClient(string name, ControlTlsConfiguration? tls = null)
 {
@@ -118,6 +118,8 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         public Stream Stream { get; } = stream;
         public SemaphoreSlim SendGate { get; } = new(1, 1);
         public string? Name { get; set; }
+        public ushort Width { get; set; }
+        public ushort Height { get; set; }
         public string Host => ((IPEndPoint)Client.Client.RemoteEndPoint!).Address.ToString();
     }
 
@@ -131,6 +133,14 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public string? ActiveScreenName => _inputRouter?.ActiveScreenName;
     public bool IsInputRemote => _inputRouter is { IsLocal: false };
     public IReadOnlyList<string> ClientNames { get { lock (_clients) return _clients.Values.Where(peer => peer.Name is not null).Select(peer => peer.Name!).ToArray(); } }
+    public bool TryGetClientSize(string name, out ushort width, out ushort height)
+    {
+        lock (_clients)
+        {
+            var peer = _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+            width = peer?.Width ?? 0; height = peer?.Height ?? 0; return peer is not null && width > 0 && height > 0;
+        }
+    }
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
     public event Action<Message>? FileClipboardReceived;
@@ -212,7 +222,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 if (hello.Name is null || hello.Major != ControlWire.Major) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
                 peer.Name = hello.Name; await SendAsync(peer, ControlWire.QueryInfo(), token); break;
             case "DINF":
-                _ = ControlWire.ReadInfo(message); await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
+                var info = ControlWire.ReadInfo(message); peer.Width = info.Width; peer.Height = info.Height; await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _):
                 throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP":
@@ -220,7 +230,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
             case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _):
                 throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DFCB":
-                FileClipboardReceived?.Invoke(message); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host), message); await BroadcastExceptAsync(sourceId, message, token); break;
+                FileClipboardReceived?.Invoke(message); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height), message); await BroadcastExceptAsync(sourceId, message, token); break;
         }
     }
 

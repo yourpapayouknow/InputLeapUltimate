@@ -13,6 +13,7 @@ public sealed class ServerInputCaptureSession : IDisposable
     private readonly Channel<CapturedInput> _messages = Channel.CreateUnbounded<CapturedInput>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly CancellationTokenSource _cancel = new();
     private Task? _sender;
+    private uint _enterSequence;
 
     public ServerInputCaptureSession(ControlServer server)
     {
@@ -38,7 +39,11 @@ public sealed class ServerInputCaptureSession : IDisposable
     {
         if (input.Message == 0x0200 && !_server.IsInputRemote && VirtualDesktopBounds.Current.EdgeAt(input.X, input.Y) is { } direction && _server.SwitchActiveScreen(direction))
         {
-            if (_server.ClientNames.Contains(_server.ActiveScreenName!, StringComparer.OrdinalIgnoreCase)) { _mapper.Mouse(input); return true; }
+            var bounds = VirtualDesktopBounds.Current;
+            if (_server.ActiveScreenName is { } name && _server.TryGetClientSize(name, out var width, out var height))
+            {
+                _mapper.Mouse(input); var point = ScreenEntryPoint.Map(direction, input.X, input.Y, bounds, width, height); _messages.Writer.TryWrite(new CapturedInput(ControlMessages.Enter(point.X, point.Y, unchecked(++_enterSequence), 0), false)); return true;
+            }
             _server.ReturnInputToLocal();
         }
         return Queue(_mapper.Mouse(input));

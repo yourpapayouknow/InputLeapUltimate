@@ -5,6 +5,10 @@ public static class ControlMessages
 {
     public static Message KeyDown(ushort key, ushort mask = 0, ushort button = 0) => Key("DKDN", key, mask, button);
     public static Message KeyUp(ushort key, ushort mask = 0, ushort button = 0) => Key("DKUP", key, mask, button);
+    public static Message Enter(ushort x, ushort y, uint sequence, ushort mask)
+    {
+        var writer = new ProtocolWriter(); writer.WriteUInt16(x); writer.WriteUInt16(y); writer.WriteUInt32(sequence); writer.WriteUInt16(mask); return new Message("CINN", writer.Data);
+    }
     public static Message MouseDown(byte button) => new("DMDN", [button]);
     public static Message MouseUp(byte button) => new("DMUP", [button]);
     public static Message MouseMove(ushort x, ushort y)
