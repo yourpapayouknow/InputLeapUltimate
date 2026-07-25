@@ -18,8 +18,8 @@
                     <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="8">
                         <StackPanel x:Name="ClientSection" Spacing="5">
                             <CheckBox x:Name="ClientEnabled" Content="Client (use another computer's mouse and keyboard)" Click="RoleEnabled_Click" />
-                            <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><TextBlock x:Name="ScreenNameLabel" Text="Screen name:" VerticalAlignment="Center" /><TextBox x:Name="LocalScreenName" Grid.Column="1" MaxWidth="460" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /></Grid>
-                            <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><TextBlock x:Name="ServerHostLabel" Text="Server IP:" VerticalAlignment="Center" /><TextBox x:Name="ServerHost" Grid.Column="1" MaxWidth="460" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /></Grid>
+                            <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="88" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><TextBlock x:Name="ScreenNameLabel" Text="Screen name:" VerticalAlignment="Center" /><TextBox x:Name="LocalScreenName" Grid.Column="1" MaxWidth="460" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /></Grid>
+                            <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="88" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><TextBlock x:Name="ServerHostLabel" Text="Server IP:" VerticalAlignment="Center" /><TextBox x:Name="ServerHost" Grid.Column="1" MaxWidth="460" HorizontalAlignment="Stretch" LostFocus="SettingsChanged" /></Grid>
                         </StackPanel>
                     </Border>
                     <Expander x:Name="SslFingerprintExpander" IsEnabled="False">
