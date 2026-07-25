@@ -285,7 +285,7 @@ public sealed partial class MainPage : Page
 
     private void ApplyLanguage()
     {
-        ServerEnabled.Content = T("Server (share this computer's mouse and keyboard)"); ClientEnabled.Content = T("Client (use another computer's mouse and keyboard)"); ScreenNameLabel.Text = T("Screen name:"); ServerHostLabel.Text = T("Server IP:"); ConfigureServerButton.Content = T("Configure Server..."); AutoConfigToggle.Content = T("Auto config");
+        ServerEnabled.Content = T("Server (share this computer's mouse and keyboard)"); ClientEnabled.Content = T("Client (use another computer's mouse and keyboard)"); ScreenNameLabel.Text = T("Screen name:"); ServerHostLabel.Text = T("Server IP:"); ConfigureServerButton.Content = T("Configure Server...");
         PortBox.Header = T("Port"); ClipboardToggle.Header = T("Enable clipboard sharing"); FileTransferToggle.Header = T("Enable file transfers"); TlsToggle.Header = T("Enable SSL"); FileTransferDirectory.Header = T("Received files"); LanguageSelection.Header = T("Language");
         StartButton.Content = T("Start"); StopButton.Content = T("Stop"); ReloadButton.Content = T("Reload"); UpdateState(RoleSelection.SelectedIndex == 0 ? _server.State : _client.State);
     }
