@@ -19,6 +19,20 @@ public sealed class NamedPeerTests
         await left.DisconnectAsync(); await right.DisconnectAsync(); await server.StopAsync();
     }
 
+    [TestMethod]
+    public async Task ActiveScreenRoutesOnlyAfterLeavingLocal()
+    {
+        var server = new ControlServer(); var client = new ControlClient("right"); var received = new TaskCompletionSource<Message>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.InputReceived += message => { received.TrySetResult(message); };
+        server.ConfigureInputRouting(new ServerScreenLayout("server", [["server", "right"]]));
+        await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port); await WaitForAsync(() => client.State == SessionState.Ready);
+        Assert.IsFalse(await server.SendToActiveClientAsync(ControlMessages.KeyDown((ushort)'a')));
+        Assert.IsTrue(server.SwitchActiveScreen(ScreenDirection.Right)); Assert.IsTrue(await server.SendToActiveClientAsync(ControlMessages.KeyDown((ushort)'a')));
+        Assert.AreEqual("DKDN", (await received.Task.WaitAsync(TimeSpan.FromSeconds(3))).Code);
+        server.ReturnInputToLocal(); Assert.IsFalse(await server.SendToActiveClientAsync(ControlMessages.KeyDown((ushort)'a')));
+        await client.DisconnectAsync(); await server.StopAsync();
+    }
+
     private static async Task WaitForAsync(Func<bool> ready)
     {
         for (var i = 0; i < 60 && !ready(); i++) await Task.Delay(50);

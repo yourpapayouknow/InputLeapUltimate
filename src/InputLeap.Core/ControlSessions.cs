@@ -116,11 +116,13 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     }
 
     private readonly Dictionary<Guid, Peer> _clients = [];
+    private ScreenInputRouter? _inputRouter;
     private TcpListener? _listener;
     private CancellationTokenSource? _cancel;
     public SessionState State { get; private set; } = SessionState.Disconnected;
     public int Port => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? 0;
     public int ClientCount { get { lock (_clients) return _clients.Count; } }
+    public string? ActiveScreenName => _inputRouter?.ActiveScreenName;
     public IReadOnlyList<string> ClientNames { get { lock (_clients) return _clients.Values.Where(peer => peer.Name is not null).Select(peer => peer.Name!).ToArray(); } }
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
@@ -152,6 +154,12 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         if (peer is null) return false;
         await SendAsync(peer, message, cancellationToken); return true;
     }
+
+    public void ConfigureInputRouting(ServerScreenLayout layout) => _inputRouter = new ScreenInputRouter(layout);
+    public bool SwitchActiveScreen(ScreenDirection direction) => _inputRouter?.Switch(direction) == true;
+    public void ReturnInputToLocal() => _inputRouter?.ReturnToLocal();
+    public Task<bool> SendToActiveClientAsync(Message message, CancellationToken cancellationToken = default)
+        => _inputRouter is { IsLocal: false } ? SendToClientAsync(_inputRouter.ActiveScreenName, message, cancellationToken) : Task.FromResult(false);
 
     private async Task AcceptAsync(CancellationToken token)
     {
