@@ -4,6 +4,8 @@ namespace InputLeap.Windows;
 
 public sealed class RemoteInputApplier(WindowsInputInjector injector)
 {
+    public void ReleaseModifiers() => injector.ReleaseModifiers();
+
     public bool Apply(Message message)
     {
         try

@@ -243,6 +243,7 @@ public sealed partial class MainPage : Page
 
     private void UpdateState(SessionState state)
     {
+        if (state is SessionState.Disconnected or SessionState.Failed) { try { _remoteInput.ReleaseModifiers(); } catch { } }
         SessionStateChanged?.Invoke(state);
         StatusBar.Title = T(state.ToString());
         StatusBar.Message = state switch
