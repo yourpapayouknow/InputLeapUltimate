@@ -10,19 +10,19 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <MenuBar>
-            <MenuBarItem Title="InputLeap">
-                <MenuFlyoutItem Text="Start" Click="StartMenu_Click" />
-                <MenuFlyoutItem Text="Stop" Click="StopMenu_Click" />
+            <MenuBarItem x:Name="InputLeapMenu" Title="InputLeap">
+                <MenuFlyoutItem x:Name="StartMenuItem" Text="Start" Click="StartMenu_Click" />
+                <MenuFlyoutItem x:Name="StopMenuItem" Text="Stop" Click="StopMenu_Click" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Exit" Click="ExitMenu_Click" />
+                <MenuFlyoutItem x:Name="ExitMenuItem" Text="Exit" Click="ExitMenu_Click" />
             </MenuBarItem>
-            <MenuBarItem Title="File"><MenuFlyoutItem Text="Save configuration" Click="SaveMenu_Click" /></MenuBarItem>
-            <MenuBarItem Title="Server"><MenuFlyoutItem Text="Server configuration" Click="ServerConfigurationMenu_Click" /></MenuBarItem>
-            <MenuBarItem Title="Help"><MenuFlyoutItem Text="About InputLeap" Click="AboutMenu_Click" /></MenuBarItem>
+            <MenuBarItem x:Name="FileMenu" Title="File"><MenuFlyoutItem x:Name="SaveMenuItem" Text="Save configuration" Click="SaveMenu_Click" /></MenuBarItem>
+            <MenuBarItem x:Name="ServerMenu" Title="Server"><MenuFlyoutItem x:Name="ServerConfigurationMenuItem" Text="Server configuration" Click="ServerConfigurationMenu_Click" /></MenuBarItem>
+            <MenuBarItem x:Name="HelpMenu" Title="Help"><MenuFlyoutItem x:Name="AboutMenuItem" Text="About InputLeap" Click="AboutMenu_Click" /></MenuBarItem>
         </MenuBar>
         <StackPanel Grid.Row="1" Spacing="8">
-            <TextBlock Text="InputLeap" Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock Text="Share this computer's keyboard and pointer with other devices." />
+            <TextBlock x:Name="ProductTitle" Text="InputLeap" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock x:Name="ProductSubtitle" Text="Share this computer's keyboard and pointer with other devices." />
         </StackPanel>
         <StackPanel Grid.Row="2" Spacing="8" VerticalAlignment="Top">
             <RadioButtons x:Name="RoleSelection" Header="Role" SelectedIndex="0" SelectionChanged="SettingsChanged">
@@ -39,6 +39,7 @@
                 <ToggleSwitch x:Name="FileTransferToggle" Header="Enable file transfer" Toggled="SettingsChanged" />
                 <ToggleSwitch x:Name="TlsToggle" Header="Use TLS" IsOn="True" Toggled="SettingsChanged" />
             </StackPanel>
+            <ComboBox x:Name="LanguageSelection" Header="Language" Width="160" SelectionChanged="LanguageSelection_Changed"><ComboBoxItem>English</ComboBoxItem><ComboBoxItem>简体中文</ComboBoxItem></ComboBox>
             <Expander x:Name="ServerConfigurationExpander" Header="Server configuration">
                 <StackPanel Spacing="6">
                     <TextBox x:Name="LocalScreenName" Header="This computer screen name" LostFocus="SettingsChanged" />
@@ -50,12 +51,12 @@
                         <TextBox x:Name="UpScreenName" Grid.Row="1" Header="Top screen" LostFocus="SettingsChanged" />
                         <TextBox x:Name="DownScreenName" Grid.Row="1" Grid.Column="1" Header="Bottom screen" LostFocus="SettingsChanged" />
                     </Grid>
-                    <TextBlock Text="Move to a configured desktop edge to switch. Scroll Lock returns input to this computer." TextWrapping="Wrap" />
+                    <TextBlock x:Name="ServerConfigurationHint" Text="Move to a configured desktop edge to switch. Scroll Lock returns input to this computer." TextWrapping="Wrap" />
                 </StackPanel>
             </Expander>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="StartButton" Content="Start" Click="StartButton_Click" />
-                <Button Content="Stop" Click="StopButton_Click" />
+                <Button x:Name="StopButton" Content="Stop" Click="StopButton_Click" />
             </StackPanel>
             <InfoBar x:Name="StatusBar" IsOpen="True" IsClosable="False" Severity="Informational" Title="Stopped" Message="InputLeap is not running." />
         </StackPanel>
