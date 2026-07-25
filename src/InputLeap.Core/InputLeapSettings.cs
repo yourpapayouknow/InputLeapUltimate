@@ -16,11 +16,13 @@ public sealed record InputLeapSettings(
     string LeftScreenName = "",
     string RightScreenName = "",
     string UpScreenName = "",
-    string DownScreenName = "")
+    string DownScreenName = "",
+    string FileTransferDirectory = "")
 {
     public InputLeapSettings Validate()
     {
         if (string.IsNullOrWhiteSpace(ServerHost) || Port is < 1 or > 65535 || Language is not ("en-US" or "zh-Hans") || (!UseTls && FileTransferEnabled)) throw new InvalidDataException("Invalid InputLeap settings.");
+        if (!string.IsNullOrWhiteSpace(FileTransferDirectory)) try { _ = Path.GetFullPath(FileTransferDirectory); } catch (Exception error) when (error is ArgumentException or NotSupportedException) { throw new InvalidDataException("Invalid file transfer directory.", error); }
         return this;
     }
 

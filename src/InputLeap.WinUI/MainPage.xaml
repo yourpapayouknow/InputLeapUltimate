@@ -39,6 +39,7 @@
                 <ToggleSwitch x:Name="FileTransferToggle" Header="Enable file transfer" Toggled="SettingsChanged" />
                 <ToggleSwitch x:Name="TlsToggle" Header="Use TLS" IsOn="True" Toggled="SettingsChanged" />
             </StackPanel>
+            <TextBox x:Name="FileTransferDirectory" Header="File transfer folder" LostFocus="SettingsChanged" />
             <ComboBox x:Name="LanguageSelection" Header="Language" Width="160" SelectionChanged="LanguageSelection_Changed"><ComboBoxItem>English</ComboBoxItem><ComboBoxItem>简体中文</ComboBoxItem></ComboBox>
             <Expander x:Name="ServerConfigurationExpander" Header="Server configuration">
                 <StackPanel Spacing="6">

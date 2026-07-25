@@ -22,7 +22,7 @@ public sealed partial class MainPage : Page
     private QuicFileTransferReceiver? _fileReceiver;
     private FileClipboardOfferSource? _outgoingFiles;
     private readonly Dictionary<Guid, FileClipboardItem> _incomingFiles = [];
-    private readonly string _transferCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "Transfers");
+    private string TransferCache => string.IsNullOrWhiteSpace(_settings.FileTransferDirectory) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "Transfers") : _settings.FileTransferDirectory;
     private uint _clipboardSequence;
     private bool _loadingSettings;
     private nint _window;
@@ -34,6 +34,7 @@ public sealed partial class MainPage : Page
         _loadingSettings = true;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port;
         ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; TlsToggle.IsOn = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
+        FileTransferDirectory.Text = _settings.FileTransferDirectory;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
         LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName;
         LanguageSelection.SelectedIndex = _settings.Language == "zh-Hans" ? 1 : 0; ApplyLanguage(); _loadingSettings = false;
@@ -57,7 +58,7 @@ public sealed partial class MainPage : Page
         var port = (int)PortBox.Value;
         if (port is < 1 or > 65535) return;
         var useTls = TlsToggle.IsOn; FileTransferToggle.IsEnabled = useTls; if (!useTls) FileTransferToggle.IsOn = false;
-        _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ClipboardToggle.IsOn, FileTransferEnabled: FileTransferToggle.IsOn, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: LeftScreenName.Text.Trim(), RightScreenName: RightScreenName.Text.Trim(), UpScreenName: UpScreenName.Text.Trim(), DownScreenName: DownScreenName.Text.Trim());
+        _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ClipboardToggle.IsOn, FileTransferEnabled: FileTransferToggle.IsOn, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: LeftScreenName.Text.Trim(), RightScreenName: RightScreenName.Text.Trim(), UpScreenName: UpScreenName.Text.Trim(), DownScreenName: DownScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim());
         try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
     }
 
@@ -217,7 +218,7 @@ public sealed partial class MainPage : Page
     private async void SendRequestedFilesAsync(FileClipboardRequest request, string host)
     {
         if (_outgoingFiles is null || _tls is null) return;
-        try { await new OutgoingFileTransferService(_outgoingFiles, new OutgoingFileTransferCache(Path.Combine(_transferCache, "outgoing")), _tls).SendRequestedAsync(request, host); }
+        try { await new OutgoingFileTransferService(_outgoingFiles, new OutgoingFileTransferCache(Path.Combine(TransferCache, "outgoing")), _tls).SendRequestedAsync(request, host); }
         catch (InvalidDataException) { }
         catch { UpdateState(SessionState.Failed); }
     }
@@ -225,14 +226,14 @@ public sealed partial class MainPage : Page
     private async Task StartFileReceiverAsync()
     {
         if (!_settings.FileTransferEnabled || _tls is null || _fileReceiver is not null) return;
-        _fileReceiver = new QuicFileTransferReceiver(Path.Combine(_transferCache, "incoming"), _tls, CompleteIncomingFile);
+        _fileReceiver = new QuicFileTransferReceiver(Path.Combine(TransferCache, "incoming"), _tls, CompleteIncomingFile);
         await _fileReceiver.StartAsync(24801);
     }
 
     private void CompleteIncomingFile(Guid? transferId, string path)
     {
         if (transferId is not { } itemId || !_incomingFiles.Remove(itemId, out var item)) return;
-        try { _filePaste.Complete(itemId, new IncomingFileTransferService(Path.Combine(_transferCache, "expanded")).Complete(item, path)); }
+        try { _filePaste.Complete(itemId, new IncomingFileTransferService(Path.Combine(TransferCache, "expanded")).Complete(item, path)); }
         catch { _filePaste.CancelAll(); DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed)); }
     }
 
@@ -243,7 +244,7 @@ public sealed partial class MainPage : Page
         InputLeapMenu.Title = "InputLeap"; FileMenu.Title = T("File"); ServerMenu.Title = T("Server"); HelpMenu.Title = T("Help");
         StartMenuItem.Text = T("Start"); StopMenuItem.Text = T("Stop"); ExitMenuItem.Text = T("Exit"); SendFileMenuItem.Text = T("Send File..."); SaveMenuItem.Text = T("Save configuration"); ServerConfigurationMenuItem.Text = T("Server configuration"); AboutMenuItem.Text = T("About InputLeap");
         ProductTitle.Text = "InputLeap"; ProductSubtitle.Text = T("Share this computer's keyboard and pointer with other devices."); RoleSelection.Header = T("Role"); RoleSelection.Items[0] = T("Server — share this computer's input"); RoleSelection.Items[1] = T("Client — receive input from another computer");
-        ServerHost.Header = T("Server host"); PortBox.Header = T("Port"); ClipboardToggle.Header = T("Share clipboard"); FileTransferToggle.Header = T("Enable file transfer"); TlsToggle.Header = T("Use TLS"); LanguageSelection.Header = T("Language");
+        ServerHost.Header = T("Server host"); PortBox.Header = T("Port"); ClipboardToggle.Header = T("Share clipboard"); FileTransferToggle.Header = T("Enable file transfer"); TlsToggle.Header = T("Use TLS"); FileTransferDirectory.Header = T("File transfer folder"); LanguageSelection.Header = T("Language");
         ServerConfigurationExpander.Header = T("Server configuration"); LocalScreenName.Header = T("This computer screen name"); LeftScreenName.Header = T("Left screen"); RightScreenName.Header = T("Right screen"); UpScreenName.Header = T("Top screen"); DownScreenName.Header = T("Bottom screen"); ServerConfigurationHint.Text = T("Move to a configured desktop edge to switch. Scroll Lock returns input to this computer.");
         StartButton.Content = T("Start"); StopButton.Content = T("Stop"); UpdateState(RoleSelection.SelectedIndex == 0 ? _server.State : _client.State);
     }
