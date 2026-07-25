@@ -65,8 +65,12 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     {
         switch (message.Code)
         {
-            case Message.HandshakeCode: await SendAsync(ControlWire.HelloBack(name), stream, token); break;
+            case Message.HandshakeCode:
+                var hello = ControlWire.ReadHello(message);
+                if (hello.Major != ControlWire.Major) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                await SendAsync(ControlWire.HelloBack(name, ControlWire.Major, Math.Min(hello.Minor, ControlWire.Minor)), stream, token); break;
             case "QINF": await SendAsync(ControlWire.Info(1920, 1080), stream, token); break;
+            case "CIAK": SetState(SessionState.Ready); break;
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP": ClipboardReceived?.Invoke(message); break;

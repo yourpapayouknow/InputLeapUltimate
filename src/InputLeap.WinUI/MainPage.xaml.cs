@@ -31,7 +31,7 @@ public sealed partial class MainPage : Page
         try { _settings = _settingsStore.Load(); } catch { }
         _loadingSettings = true;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port;
-        ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; _loadingSettings = false;
+        ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; TlsToggle.IsOn = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls; _loadingSettings = false;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
         LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName;
         WireSessions();
@@ -47,7 +47,8 @@ public sealed partial class MainPage : Page
         if (_loadingSettings || PortBox is null) return;
         var port = (int)PortBox.Value;
         if (port is < 1 or > 65535) return;
-        _settings = new InputLeapSettings(RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost.Text.Trim(), port, ClipboardToggle.IsOn, FileTransferToggle.IsOn, _settings.Language, LocalScreenName.Text.Trim(), LeftScreenName.Text.Trim(), RightScreenName.Text.Trim(), UpScreenName.Text.Trim(), DownScreenName.Text.Trim());
+        var useTls = TlsToggle.IsOn; FileTransferToggle.IsEnabled = useTls; if (!useTls) FileTransferToggle.IsOn = false;
+        _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ClipboardToggle.IsOn, FileTransferEnabled: FileTransferToggle.IsOn, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: LeftScreenName.Text.Trim(), RightScreenName: RightScreenName.Text.Trim(), UpScreenName: UpScreenName.Text.Trim(), DownScreenName: DownScreenName.Text.Trim());
         try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
     }
 
@@ -138,6 +139,7 @@ public sealed partial class MainPage : Page
 
     private void ConfigureTlsSessions(bool serverRole)
     {
+        if (!_settings.UseTls) { _tls = null; _server = new ControlServer(); _client = new ControlClient(Environment.MachineName); WireSessions(); return; }
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "SSL");
         var trustedPath = Path.Combine(directory, "Fingerprints", serverRole ? "TrustedClients.txt" : "TrustedServers.txt");
         var trusted = File.Exists(trustedPath) ? InputLeapFingerprints.Read(trustedPath) : [];

@@ -34,6 +34,7 @@
             <StackPanel Orientation="Horizontal" Spacing="16">
                 <ToggleSwitch x:Name="ClipboardToggle" Header="Share clipboard" Toggled="SettingsChanged" />
                 <ToggleSwitch x:Name="FileTransferToggle" Header="Enable file transfer" Toggled="SettingsChanged" />
+                <ToggleSwitch x:Name="TlsToggle" Header="Use TLS" IsOn="True" Toggled="SettingsChanged" />
             </StackPanel>
             <Expander Header="Server configuration">
                 <StackPanel Spacing="6">

@@ -11,6 +11,7 @@ public sealed record InputLeapSettings(
     bool ClipboardSharingEnabled = true,
     bool FileTransferEnabled = true,
     string Language = "en-US",
+    bool UseTls = true,
     string LocalScreenName = "",
     string LeftScreenName = "",
     string RightScreenName = "",
@@ -19,7 +20,7 @@ public sealed record InputLeapSettings(
 {
     public InputLeapSettings Validate()
     {
-        if (string.IsNullOrWhiteSpace(ServerHost) || Port is < 1 or > 65535 || Language is not ("en-US" or "zh-Hans")) throw new InvalidDataException("Invalid InputLeap settings.");
+        if (string.IsNullOrWhiteSpace(ServerHost) || Port is < 1 or > 65535 || Language is not ("en-US" or "zh-Hans") || (!UseTls && FileTransferEnabled)) throw new InvalidDataException("Invalid InputLeap settings.");
         return this;
     }
 

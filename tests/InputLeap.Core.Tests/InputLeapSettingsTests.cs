@@ -17,4 +17,11 @@ public sealed class InputLeapSettingsTests
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
+
+    [TestMethod]
+    public void InsecureControlCannotEnableFileTransfer()
+    {
+        Assert.Throws<InvalidDataException>(() => new InputLeapSettings(FileTransferEnabled: true, UseTls: false).Validate());
+        Assert.IsFalse(new InputLeapSettings(FileTransferEnabled: false, UseTls: false).Validate().UseTls);
+    }
 }

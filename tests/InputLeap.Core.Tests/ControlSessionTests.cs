@@ -1,4 +1,8 @@
 using InputLeap.Core;
+using InputLeap.Protocol;
+using System.Net;
+using System.Net.Sockets;
+using System.Buffers.Binary;
 
 namespace InputLeap.Core.Tests;
 
@@ -12,6 +16,37 @@ public sealed class ControlSessionTests
         await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port);
         await WaitForAsync(() => server.State == SessionState.Ready && client.State == SessionState.Ready);
         Assert.AreEqual(1, server.ClientCount); await client.DisconnectAsync(); await server.StopAsync();
+    }
+
+    [TestMethod]
+    public async Task ClientNegotiatesTheServerProtocolMinor()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        var client = new ControlClient("windows-test");
+        var accept = listener.AcceptTcpClientAsync(); await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port);
+        using var peer = await accept; var stream = peer.GetStream(); await stream.WriteAsync(ControlWire.Hello(1, 6).EncodeFramed());
+        var filter = new PacketStreamFilter(); var buffer = new byte[64]; byte[]? payload = null;
+        while ((payload = filter.PopNextPacket()) is null) { var count = await stream.ReadAsync(buffer); filter.Append(buffer.AsSpan(0, count)); }
+        var response = ControlWire.ReadHello(Message.Decode(payload));
+        Assert.AreEqual((ushort)1, response.Major); Assert.AreEqual((ushort)6, response.Minor); Assert.AreEqual("windows-test", response.Name);
+        await client.DisconnectAsync(); listener.Stop();
+    }
+
+    [TestMethod]
+    public async Task ClientIsReadyWhenAnOriginalServerStopsAfterInfoAck()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        var client = new ControlClient("windows-test"); var accept = listener.AcceptTcpClientAsync();
+        await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port); using var peer = await accept; var stream = peer.GetStream();
+        await stream.WriteAsync(ControlWire.Hello(1, 6).EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.QueryInfo().EncodeFramed()); Assert.AreEqual("DINF", (await ReadMessageAsync(stream)).Code);
+        await stream.WriteAsync(ControlWire.InfoAck().EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
+        await client.DisconnectAsync(); listener.Stop();
+    }
+
+    private static async Task<Message> ReadMessageAsync(Stream stream)
+    {
+        var header = new byte[4]; await stream.ReadExactlyAsync(header); var body = new byte[checked((int)BinaryPrimitives.ReadUInt32BigEndian(header))]; await stream.ReadExactlyAsync(body); return Message.Decode(body);
     }
     private static async Task WaitForAsync(Func<bool> ready)
     {
