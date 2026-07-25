@@ -25,11 +25,27 @@ public sealed record InputLeapSettings(
     bool RequireClientCertificate = false,
     string LogLevel = "Info",
     bool LogToFile = false,
-    string LogFile = "")
+    string LogFile = "",
+    bool SwitchAfterWaiting = false,
+    int SwitchAfterWaitingMilliseconds = 250,
+    bool SwitchOnDoubleTap = false,
+    int SwitchOnDoubleTapMilliseconds = 250,
+    bool CheckClientsEvery = false,
+    int CheckClientsEveryMilliseconds = 5000,
+    bool UseRelativeMouseMoves = false,
+    bool SynchronizeScreenSavers = true,
+    bool DontTakeForegroundWindow = false,
+    bool IgnoreAutoConfigClients = false,
+    bool DeadCornerTopLeft = false,
+    bool DeadCornerTopRight = false,
+    bool DeadCornerBottomLeft = false,
+    bool DeadCornerBottomRight = false,
+    int DeadCornerSize = 0)
 {
     public InputLeapSettings Validate()
     {
         if (string.IsNullOrWhiteSpace(ServerHost) || Port is < 1 or > 65535 || Language is not ("en-US" or "zh-Hans") || (!UseTls && FileTransferEnabled)) throw new InvalidDataException("Invalid InputLeap settings.");
+        if (SwitchAfterWaitingMilliseconds is < 0 or > 60_000 || SwitchOnDoubleTapMilliseconds is < 0 or > 60_000 || CheckClientsEveryMilliseconds is < 0 or > 60_000 || DeadCornerSize is < 0 or > 100) throw new InvalidDataException("Invalid advanced server settings.");
         if (!string.IsNullOrWhiteSpace(FileTransferDirectory)) try { _ = Path.GetFullPath(FileTransferDirectory); } catch (Exception error) when (error is ArgumentException or NotSupportedException) { throw new InvalidDataException("Invalid file transfer directory.", error); }
         return this;
     }

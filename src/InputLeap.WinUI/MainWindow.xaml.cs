@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
         {
             page.AttachClipboardListener(WinRT.Interop.WindowNative.GetWindowHandle(this));
             page.SessionStateChanged += state => _tray.SetToolTip($"InputLeap: {state}");
+            page.ServerConfigurationVisibilityChanged += visible => AppWindow.Resize(visible ? new SizeInt32(1022, 720) : new SizeInt32(680, 610));
             Closed += (_, _) => { page.DetachClipboardListener(); _tray.Dispose(); };
         }
     }
