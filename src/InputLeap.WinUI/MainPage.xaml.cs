@@ -32,12 +32,13 @@ public sealed partial class MainPage : Page
         InitializeComponent();
         try { _settings = _settingsStore.Load(); } catch { }
         _loadingSettings = true;
-        RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port;
+        RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port;
         ClipboardToggle.IsOn = _settings.ClipboardSharingEnabled; FileTransferToggle.IsOn = _settings.FileTransferEnabled; TlsToggle.IsOn = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
         FileTransferDirectory.Text = _settings.FileTransferDirectory;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
         LeftScreenName.Text = _settings.LeftScreenName; RightScreenName.Text = _settings.RightScreenName; UpScreenName.Text = _settings.UpScreenName; DownScreenName.Text = _settings.DownScreenName;
         LanguageSelection.SelectedIndex = _settings.Language == "zh-Hans" ? 1 : 0; ApplyLanguage(); _loadingSettings = false;
+        IpAddressText.Text = $"IP addresses: {string.Join(", ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(network => network.GetIPProperties().UnicastAddresses).Select(address => address.Address).Where(address => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))}";
         FileTransferCacheCleanup.CleanStale(TransferCache, TimeSpan.FromDays(7), DateTime.UtcNow);
         WireSessions();
     }
@@ -46,6 +47,17 @@ public sealed partial class MainPage : Page
     public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; _filePaste.CancelAll(); }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
+    private void RoleEnabled_Click(object sender, RoutedEventArgs args)
+    {
+        if (_loadingSettings) return;
+        if (sender is CheckBox checkBox && checkBox == ServerEnabled && ServerEnabled.IsChecked == true) { ClientEnabled.IsChecked = false; RoleSelection.SelectedIndex = 0; }
+        else if (sender is CheckBox && ClientEnabled.IsChecked == true) { ServerEnabled.IsChecked = false; RoleSelection.SelectedIndex = 1; }
+        else if (ServerEnabled.IsChecked != true && ClientEnabled.IsChecked != true)
+        {
+            if (RoleSelection.SelectedIndex == 0) ServerEnabled.IsChecked = true; else ClientEnabled.IsChecked = true;
+        }
+        ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; SaveSettings();
+    }
     private void LanguageSelection_Changed(object sender, SelectionChangedEventArgs args)
     {
         if (_loadingSettings) return;
@@ -142,6 +154,15 @@ public sealed partial class MainPage : Page
 
     private void StartMenu_Click(object sender, RoutedEventArgs e) => StartButton_Click(sender, e);
     private void StopMenu_Click(object sender, RoutedEventArgs e) => StopButton_Click(sender, e);
+    private async void ReloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        _serverInput?.Dispose(); _serverInput = null;
+        if (_fileReceiver is not null) await _fileReceiver.DisposeAsync();
+        _fileReceiver = null;
+        await _client.DisconnectAsync();
+        await _server.StopAsync();
+        StartButton_Click(sender, e);
+    }
     private async void SaveMenu_Click(object sender, RoutedEventArgs e)
     {
         SaveSettings();
@@ -159,7 +180,7 @@ public sealed partial class MainPage : Page
         try { await QuicFileTransferSender.SendFileAsync(file.Path, host, 24801, _tls); }
         catch { UpdateState(SessionState.Failed); }
     }
-    private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) { ServerConfigurationExpander.IsExpanded = true; LocalScreenName.Focus(FocusState.Programmatic); }
+    private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) { ServerConfigurationExpander.Visibility = Visibility.Visible; ServerConfigurationExpander.IsExpanded = true; LeftScreenName.Focus(FocusState.Programmatic); }
     private async void AboutMenu_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = XamlRoot, Title = "InputLeap", Content = T("Native Windows InputLeap peer"), CloseButtonText = T("Close") }.ShowAsync();
     private void ExitMenu_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
 
@@ -244,10 +265,10 @@ public sealed partial class MainPage : Page
     {
         InputLeapMenu.Title = "InputLeap"; FileMenu.Title = T("File"); ServerMenu.Title = T("Server"); HelpMenu.Title = T("Help");
         StartMenuItem.Text = T("Start"); StopMenuItem.Text = T("Stop"); ExitMenuItem.Text = T("Exit"); SendFileMenuItem.Text = T("Send File..."); SaveMenuItem.Text = T("Save configuration"); ServerConfigurationMenuItem.Text = T("Server configuration"); AboutMenuItem.Text = T("About InputLeap");
-        ProductTitle.Text = "InputLeap"; ProductSubtitle.Text = T("Share this computer's keyboard and pointer with other devices."); RoleSelection.Header = T("Role"); RoleSelection.Items[0] = T("Server — share this computer's input"); RoleSelection.Items[1] = T("Client — receive input from another computer");
-        ServerHost.Header = T("Server host"); PortBox.Header = T("Port"); ClipboardToggle.Header = T("Share clipboard"); FileTransferToggle.Header = T("Enable file transfer"); TlsToggle.Header = T("Use TLS"); FileTransferDirectory.Header = T("File transfer folder"); LanguageSelection.Header = T("Language");
-        ServerConfigurationExpander.Header = T("Server configuration"); LocalScreenName.Header = T("This computer screen name"); LeftScreenName.Header = T("Left screen"); RightScreenName.Header = T("Right screen"); UpScreenName.Header = T("Top screen"); DownScreenName.Header = T("Bottom screen"); ServerConfigurationHint.Text = T("Move to a configured desktop edge to switch. Scroll Lock returns input to this computer.");
-        StartButton.Content = T("Start"); StopButton.Content = T("Stop"); UpdateState(RoleSelection.SelectedIndex == 0 ? _server.State : _client.State);
+        ServerEnabled.Content = T("Server (share this computer's mouse and keyboard)"); ClientEnabled.Content = T("Client (use another computer's mouse and keyboard)"); ScreenNameLabel.Text = T("Screen name:"); ServerHostLabel.Text = T("Server IP:"); ConfigureServerButton.Content = T("Configure Server..."); AutoConfigToggle.Content = T("Auto config");
+        PortBox.Header = T("Port"); ClipboardToggle.Header = T("Share clipboard"); FileTransferToggle.Header = T("Enable file transfer"); TlsToggle.Header = T("Use TLS"); FileTransferDirectory.Header = T("File transfer folder"); LanguageSelection.Header = T("Language");
+        ServerConfigurationExpander.Header = T("Server configuration"); LeftScreenName.Header = T("Left screen"); RightScreenName.Header = T("Right screen"); UpScreenName.Header = T("Top screen"); DownScreenName.Header = T("Bottom screen"); ServerConfigurationHint.Text = T("Move to a configured desktop edge to switch. Scroll Lock returns input to this computer.");
+        StartButton.Content = T("Start"); StopButton.Content = T("Stop"); ReloadButton.Content = T("Reload"); UpdateState(RoleSelection.SelectedIndex == 0 ? _server.State : _client.State);
     }
 
     private void UpdateState(SessionState state)
@@ -265,6 +286,7 @@ public sealed partial class MainPage : Page
             _ => T("InputLeap is not running."),
         };
         StatusBar.Severity = state is SessionState.Ready ? InfoBarSeverity.Success : state is SessionState.Failed ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
-        StartButton.IsEnabled = state is SessionState.Disconnected or SessionState.Failed;
+        StartButton.Visibility = state is SessionState.Disconnected or SessionState.Failed ? Visibility.Visible : Visibility.Collapsed;
+        StopButton.Visibility = state is SessionState.Disconnected or SessionState.Failed ? Visibility.Collapsed : Visibility.Visible;
     }
 }

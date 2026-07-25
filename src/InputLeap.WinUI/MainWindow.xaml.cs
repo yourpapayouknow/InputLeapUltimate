@@ -12,7 +12,14 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        AppWindow.Resize(new SizeInt32(620, 470));
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.Resize(new SizeInt32(680, 610));
+        if (AppWindow.TitleBar is { } titleBar)
+        {
+            titleBar.ButtonBackgroundColor = global::Windows.UI.Color.FromArgb(0, 0, 0, 0);
+            titleBar.ButtonInactiveBackgroundColor = global::Windows.UI.Color.FromArgb(0, 0, 0, 0);
+        }
         _tray = new NativeTrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), "InputLeap: Disconnected");
         _tray.ActivateRequested += Activate;
         _tray.ExitRequested += Close;

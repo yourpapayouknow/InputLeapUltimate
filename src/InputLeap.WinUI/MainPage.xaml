@@ -1,65 +1,84 @@
 <Page
     x:Class="InputLeap.WinUI.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:InputLeap.WinUI">
-    <Grid Padding="16" RowSpacing="12">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Padding="12,4,12,12" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <MenuBar>
             <MenuBarItem x:Name="InputLeapMenu" Title="InputLeap">
                 <MenuFlyoutItem x:Name="StartMenuItem" Text="Start" Click="StartMenu_Click" />
                 <MenuFlyoutItem x:Name="StopMenuItem" Text="Stop" Click="StopMenu_Click" />
+                <MenuFlyoutItem x:Name="ServerConfigurationMenuItem" Text="Server configuration" Click="ServerConfigurationMenu_Click" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem x:Name="SendFileMenuItem" Text="Send File..." Click="SendFileMenu_Click" />
+                <MenuFlyoutItem x:Name="SaveMenuItem" Text="Save configuration" Click="SaveMenu_Click" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Name="ExitMenuItem" Text="Exit" Click="ExitMenu_Click" />
             </MenuBarItem>
-            <MenuBarItem x:Name="FileMenu" Title="File"><MenuFlyoutItem x:Name="SendFileMenuItem" Text="Send File..." Click="SendFileMenu_Click" /><MenuFlyoutItem x:Name="SaveMenuItem" Text="Save configuration" Click="SaveMenu_Click" /></MenuBarItem>
-            <MenuBarItem x:Name="ServerMenu" Title="Server"><MenuFlyoutItem x:Name="ServerConfigurationMenuItem" Text="Server configuration" Click="ServerConfigurationMenu_Click" /></MenuBarItem>
+            <MenuBarItem x:Name="FileMenu" Title="File" Visibility="Collapsed" />
+            <MenuBarItem x:Name="ServerMenu" Title="Server" Visibility="Collapsed" />
             <MenuBarItem x:Name="HelpMenu" Title="Help"><MenuFlyoutItem x:Name="AboutMenuItem" Text="About InputLeap" Click="AboutMenu_Click" /></MenuBarItem>
         </MenuBar>
-        <StackPanel Grid.Row="1" Spacing="8">
-            <TextBlock x:Name="ProductTitle" Text="InputLeap" Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock x:Name="ProductSubtitle" Text="Share this computer's keyboard and pointer with other devices." />
-        </StackPanel>
-        <StackPanel Grid.Row="2" Spacing="8" VerticalAlignment="Top">
-            <RadioButtons x:Name="RoleSelection" Header="Role" SelectedIndex="0" SelectionChanged="SettingsChanged">
-                <x:String>Server — share this computer's input</x:String>
-                <x:String>Client — receive input from another computer</x:String>
-            </RadioButtons>
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="120" /></Grid.ColumnDefinitions>
-                <TextBox x:Name="ServerHost" Header="Server host" LostFocus="SettingsChanged" />
-                <NumberBox x:Name="PortBox" Grid.Column="1" Header="Port" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" LostFocus="SettingsChanged" />
-            </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="16">
-                <ToggleSwitch x:Name="ClipboardToggle" Header="Share clipboard" Toggled="SettingsChanged" />
-                <ToggleSwitch x:Name="FileTransferToggle" Header="Enable file transfer" Toggled="SettingsChanged" />
-                <ToggleSwitch x:Name="TlsToggle" Header="Use TLS" IsOn="True" Toggled="SettingsChanged" />
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8">
+                <RadioButtons x:Name="RoleSelection" Visibility="Collapsed" SelectedIndex="0" SelectionChanged="SettingsChanged">
+                    <x:String>Server</x:String><x:String>Client</x:String>
+                </RadioButtons>
+                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
+                    <StackPanel x:Name="ServerSection" Spacing="7">
+                        <CheckBox x:Name="ServerEnabled" Content="Server (share this computer's mouse and keyboard)" Click="RoleEnabled_Click" />
+                        <TextBlock x:Name="IpAddressText" TextWrapping="Wrap" Opacity="0.75" Margin="4,0,0,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="ConfigureServerButton" Content="Configure Server..." Click="ServerConfigurationMenu_Click" />
+                            <NumberBox x:Name="PortBox" Header="Port" Width="130" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Compact" LostFocus="SettingsChanged" />
+                        </StackPanel>
+                        <Expander x:Name="ServerConfigurationExpander" Header="Server configuration" Visibility="Collapsed">
+                            <StackPanel Spacing="6">
+                                <TextBox x:Name="LeftScreenName" Header="Left screen" LostFocus="SettingsChanged" />
+                                <TextBox x:Name="RightScreenName" Header="Right screen" LostFocus="SettingsChanged" />
+                                <TextBox x:Name="UpScreenName" Header="Top screen" LostFocus="SettingsChanged" />
+                                <TextBox x:Name="DownScreenName" Header="Bottom screen" LostFocus="SettingsChanged" />
+                                <TextBlock x:Name="ServerConfigurationHint" Text="Move to a configured desktop edge to switch. Scroll Lock returns input to this computer." TextWrapping="Wrap" Opacity="0.75" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+                <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
+                    <StackPanel x:Name="ClientSection" Spacing="7">
+                        <CheckBox x:Name="ClientEnabled" Content="Client (use another computer's mouse and keyboard)" Click="RoleEnabled_Click" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ScreenNameLabel" Text="Screen name:" VerticalAlignment="Center" />
+                            <TextBox x:Name="LocalScreenName" Grid.Column="1" LostFocus="SettingsChanged" />
+                        </Grid>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="120" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ServerHostLabel" Text="Server IP:" VerticalAlignment="Center" />
+                            <TextBox x:Name="ServerHost" Grid.Column="1" LostFocus="SettingsChanged" />
+                        </Grid>
+                        <CheckBox x:Name="AutoConfigToggle" Content="Auto config" IsEnabled="False" />
+                    </StackPanel>
+                </Border>
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <ToggleSwitch x:Name="ClipboardToggle" Header="Share clipboard" Toggled="SettingsChanged" />
+                    <ToggleSwitch x:Name="FileTransferToggle" Grid.Column="1" Header="Enable file transfer" Toggled="SettingsChanged" />
+                    <ToggleSwitch x:Name="TlsToggle" Grid.Column="2" Header="Use TLS" IsOn="True" Toggled="SettingsChanged" />
+                </Grid>
+                <TextBox x:Name="FileTransferDirectory" Header="File transfer folder" LostFocus="SettingsChanged" />
+                <ComboBox x:Name="LanguageSelection" Header="Language" Width="160" SelectionChanged="LanguageSelection_Changed"><ComboBoxItem>English</ComboBoxItem><ComboBoxItem>简体中文</ComboBoxItem></ComboBox>
             </StackPanel>
-            <TextBox x:Name="FileTransferDirectory" Header="File transfer folder" LostFocus="SettingsChanged" />
-            <ComboBox x:Name="LanguageSelection" Header="Language" Width="160" SelectionChanged="LanguageSelection_Changed"><ComboBoxItem>English</ComboBoxItem><ComboBoxItem>简体中文</ComboBoxItem></ComboBox>
-            <Expander x:Name="ServerConfigurationExpander" Header="Server configuration">
-                <StackPanel Spacing="6">
-                    <TextBox x:Name="LocalScreenName" Header="This computer screen name" LostFocus="SettingsChanged" />
-                    <Grid ColumnSpacing="8" RowSpacing="6">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                        <TextBox x:Name="LeftScreenName" Header="Left screen" LostFocus="SettingsChanged" />
-                        <TextBox x:Name="RightScreenName" Grid.Column="1" Header="Right screen" LostFocus="SettingsChanged" />
-                        <TextBox x:Name="UpScreenName" Grid.Row="1" Header="Top screen" LostFocus="SettingsChanged" />
-                        <TextBox x:Name="DownScreenName" Grid.Row="1" Grid.Column="1" Header="Bottom screen" LostFocus="SettingsChanged" />
-                    </Grid>
-                    <TextBlock x:Name="ServerConfigurationHint" Text="Move to a configured desktop edge to switch. Scroll Lock returns input to this computer." TextWrapping="Wrap" />
-                </StackPanel>
-            </Expander>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="StartButton" Content="Start" Click="StartButton_Click" />
-                <Button x:Name="StopButton" Content="Stop" Click="StopButton_Click" />
-            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2" ColumnSpacing="8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <InfoBar x:Name="StatusBar" IsOpen="True" IsClosable="False" Severity="Informational" Title="Stopped" Message="InputLeap is not running." />
-        </StackPanel>
+            <Button x:Name="ReloadButton" Grid.Column="1" Content="Reload" Click="ReloadButton_Click" />
+            <Button x:Name="StopButton" Grid.Column="2" Content="Stop" Click="StopButton_Click" />
+            <Button x:Name="StartButton" Grid.Column="2" Content="Start" Click="StartButton_Click" Visibility="Collapsed" />
+        </Grid>
     </Grid>
 </Page>

@@ -2,17 +2,21 @@
     x:Class="InputLeap.WinUI.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:InputLeap.WinUI"
     Title="InputLeap">
     <Window.SystemBackdrop>
         <MicaBackdrop Kind="BaseAlt" />
     </Window.SystemBackdrop>
-    <Grid>
+    <Grid Background="Transparent">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="40" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TitleBar Title="InputLeap" />
+        <Grid x:Name="AppTitleBar" Padding="12,0,132,0" Background="Transparent">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Image Source="Assets/InputLeap.ico" Width="20" Height="20" />
+                <TextBlock Text="InputLeap" Style="{StaticResource SubtitleTextBlockStyle}" />
+            </StackPanel>
+        </Grid>
         <Frame x:Name="RootFrame" Grid.Row="1" />
     </Grid>
 </Window>
