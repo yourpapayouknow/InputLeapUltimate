@@ -301,8 +301,8 @@ public sealed partial class MainPage : Page
     {
         if (state is SessionState.Disconnected or SessionState.Failed) { try { _remoteInput.ReleaseModifiers(); } catch { } }
         SessionStateChanged?.Invoke(state);
-        StatusBar.Title = T(state.ToString());
-        StatusBar.Message = state switch
+        StatusTitle.Text = T(state.ToString());
+        StatusMessage.Text = state switch
         {
             SessionState.Connecting when RoleSelection.SelectedIndex == 0 => string.Format(T("Listening for InputLeap clients on port {0}."), _settings.Port),
             SessionState.Connecting => T("Connecting to the InputLeap server."),
@@ -311,7 +311,6 @@ public sealed partial class MainPage : Page
             SessionState.Failed => T("InputLeap could not start or connect."),
             _ => T("InputLeap is not running."),
         };
-        StatusBar.Severity = state is SessionState.Ready ? InfoBarSeverity.Success : state is SessionState.Failed ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
         StartButton.Visibility = state is SessionState.Disconnected or SessionState.Failed ? Visibility.Visible : Visibility.Collapsed;
         StopButton.Visibility = state is SessionState.Disconnected or SessionState.Failed ? Visibility.Collapsed : Visibility.Visible;
     }
