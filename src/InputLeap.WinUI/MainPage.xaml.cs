@@ -17,6 +17,11 @@ public sealed partial class MainPage : Page
     private NativeClipboardListener? _clipboard;
     private DelayedFileDropClipboard? _fileDropClipboard;
     private ServerInputCaptureSession? _serverInput;
+    private ControlTlsConfiguration? _tls;
+    private QuicFileTransferReceiver? _fileReceiver;
+    private FileClipboardOfferSource? _outgoingFiles;
+    private readonly Dictionary<Guid, FileClipboardItem> _incomingFiles = [];
+    private readonly string _transferCache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "Transfers");
     private uint _clipboardSequence;
     private bool _loadingSettings;
 
@@ -32,8 +37,8 @@ public sealed partial class MainPage : Page
         WireSessions();
     }
 
-    public void AttachClipboardListener(nint window) { _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.Attach(); }
-    public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _serverInput?.Dispose(); _serverInput = null; _filePaste.CancelAll(); }
+    public void AttachClipboardListener(nint window) { _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.FilesChanged += SendFileOfferAsync; _clipboard.Attach(); }
+    public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; _filePaste.CancelAll(); }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
 
@@ -77,14 +82,16 @@ public sealed partial class MainPage : Page
         {
             if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer)
             {
+                foreach (var item in offer.Items) _incomingFiles[item.Id] = item;
                 _filePaste.Install(offer, SendFileRequest); _fileDropClipboard?.Dispose();
                 _fileDropClipboard = new DelayedFileDropClipboard(async () =>
                 {
                     var paths = await Task.WhenAll(offer.Items.Select(item => _filePaste.ResolveAsync(item.Id)));
                     return paths.Where(path => path is not null).Cast<string>().ToArray();
                 });
-                try { _fileDropClipboard.Publish(); } catch { UpdateState(SessionState.Failed); }
+                try { _clipboard?.SuppressNextFileChange(); _fileDropClipboard.Publish(); } catch { UpdateState(SessionState.Failed); }
             }
+            else if (fileClipboard.Type == "request" && fileClipboard.Request is { } fileRequest && RoleSelection.SelectedIndex == 1) SendRequestedFilesAsync(fileRequest, _settings.ServerHost);
             else if (fileClipboard.Type == "cancel" && fileClipboard.Request is { } request) _filePaste.Cancel(request);
         });
     }
@@ -112,20 +119,21 @@ public sealed partial class MainPage : Page
                 await _server.StartAsync(_settings.Port);
                 _serverInput ??= new ServerInputCaptureSession(_server);
                 _serverInput.Start();
+                await StartFileReceiverAsync();
             }
-            else { ConfigureTlsSessions(false); await _client.ConnectAsync(_settings.ServerHost, _settings.Port); }
+            else { ConfigureTlsSessions(false); await _client.ConnectAsync(_settings.ServerHost, _settings.Port); await StartFileReceiverAsync(); }
         }
         catch { UpdateState(SessionState.Failed); }
     }
 
-    private async void StopButton_Click(object sender, RoutedEventArgs e) { _serverInput?.Dispose(); _serverInput = null; await _client.DisconnectAsync(); await _server.StopAsync(); }
+    private async void StopButton_Click(object sender, RoutedEventArgs e) { _serverInput?.Dispose(); _serverInput = null; if (_fileReceiver is not null) await _fileReceiver.DisposeAsync(); _fileReceiver = null; await _client.DisconnectAsync(); await _server.StopAsync(); }
 
     private void WireSessions()
     {
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _server.ClipboardReceived += ApplyRemoteClipboard; _client.ClipboardReceived += ApplyRemoteClipboard; _client.InputReceived += ApplyRemoteInput;
-        _server.FileClipboardReceived += ApplyRemoteFileClipboard; _client.FileClipboardReceived += ApplyRemoteFileClipboard;
+        _server.FileClipboardReceived += ApplyRemoteFileClipboard; _server.FileClipboardReceivedFrom += (peer, message) => HandleServerFileClipboard(peer, message); _client.FileClipboardReceived += ApplyRemoteFileClipboard;
     }
 
     private void ConfigureTlsSessions(bool serverRole)
@@ -133,8 +141,8 @@ public sealed partial class MainPage : Page
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "SSL");
         var trustedPath = Path.Combine(directory, "Fingerprints", serverRole ? "TrustedClients.txt" : "TrustedServers.txt");
         var trusted = File.Exists(trustedPath) ? InputLeapFingerprints.Read(trustedPath) : [];
-        var tls = ControlTlsConfiguration.FromPem(Path.Combine(directory, "InputLeap.pem"), trusted, true, fingerprint => ConfirmTrust(trustedPath, fingerprint));
-        _server = new ControlServer(tls); _client = new ControlClient(Environment.MachineName, tls); WireSessions();
+        _tls = ControlTlsConfiguration.FromPem(Path.Combine(directory, "InputLeap.pem"), trusted, true, fingerprint => ConfirmTrust(trustedPath, fingerprint));
+        _server = new ControlServer(_tls); _client = new ControlClient(Environment.MachineName, _tls); WireSessions();
     }
 
     private bool ConfirmTrust(string path, byte[] fingerprint)
@@ -151,6 +159,46 @@ public sealed partial class MainPage : Page
             catch { decision.TrySetResult(false); }
         })) return false;
         return decision.Task.GetAwaiter().GetResult();
+    }
+
+    private async void SendFileOfferAsync(IReadOnlyList<string> paths)
+    {
+        if (!_settings.FileTransferEnabled) return;
+        try
+        {
+            _outgoingFiles = FileClipboardOfferSource.FromPaths(paths);
+            var message = ControlMessages.FileClipboard(FileClipboardMessage.FromOffer(_outgoingFiles.Offer).Encode());
+            if (RoleSelection.SelectedIndex == 0 && _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready) await _server.BroadcastAsync(message);
+            else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready) await _client.SendAsync(message);
+        }
+        catch { UpdateState(SessionState.Failed); }
+    }
+
+    private void HandleServerFileClipboard(ControlPeer peer, Message message)
+    {
+        if (ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) && fileClipboard?.Type == "request" && fileClipboard.Request is { } request) SendRequestedFilesAsync(request, peer.Host);
+    }
+
+    private async void SendRequestedFilesAsync(FileClipboardRequest request, string host)
+    {
+        if (_outgoingFiles is null || _tls is null) return;
+        try { await new OutgoingFileTransferService(_outgoingFiles, new OutgoingFileTransferCache(Path.Combine(_transferCache, "outgoing")), _tls).SendRequestedAsync(request, host); }
+        catch (InvalidDataException) { }
+        catch { UpdateState(SessionState.Failed); }
+    }
+
+    private async Task StartFileReceiverAsync()
+    {
+        if (!_settings.FileTransferEnabled || _tls is null || _fileReceiver is not null) return;
+        _fileReceiver = new QuicFileTransferReceiver(Path.Combine(_transferCache, "incoming"), _tls, CompleteIncomingFile);
+        await _fileReceiver.StartAsync(24801);
+    }
+
+    private void CompleteIncomingFile(Guid? transferId, string path)
+    {
+        if (transferId is not { } itemId || !_incomingFiles.Remove(itemId, out var item)) return;
+        try { _filePaste.Complete(itemId, new IncomingFileTransferService(Path.Combine(_transferCache, "expanded")).Complete(item, path)); }
+        catch { _filePaste.CancelAll(); DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed)); }
     }
 
     private void UpdateState(SessionState state)
