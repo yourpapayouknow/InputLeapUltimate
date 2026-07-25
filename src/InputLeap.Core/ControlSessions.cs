@@ -127,6 +127,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     }
 
     private readonly Dictionary<Guid, Peer> _clients = [];
+    private readonly Dictionary<Guid, Guid> _fileOfferSources = [];
     private ScreenInputRouter? _inputRouter;
     private TcpListener? _listener;
     private CancellationTokenSource? _cancel;
@@ -185,6 +186,14 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         await SendAsync(peer, message, cancellationToken); return true;
     }
 
+    public async Task<bool> SendFileClipboardRequestToSourceAsync(FileClipboardRequest request, CancellationToken cancellationToken = default)
+    {
+        Peer? peer;
+        lock (_clients) peer = _fileOfferSources.TryGetValue(request.OfferId, out var sourceId) && _clients.TryGetValue(sourceId, out var source) ? source : null;
+        if (peer is null) return false;
+        await SendAsync(peer, ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode()), cancellationToken); return true;
+    }
+
     public void ConfigureInputRouting(ServerScreenLayout layout) => _inputRouter = new ScreenInputRouter(layout);
     public bool SwitchActiveScreen(ScreenDirection direction) => _inputRouter?.Switch(direction) == true;
     public void ReturnInputToLocal() => _inputRouter?.ReturnToLocal();
@@ -221,7 +230,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         catch { SetState(SessionState.Failed); }
         finally
         {
-            lock (_clients) _clients.Remove(id); client.Dispose(); peer?.SendGate.Dispose();
+            lock (_clients) { _clients.Remove(id); foreach (var offer in _fileOfferSources.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray()) _fileOfferSources.Remove(offer); } client.Dispose(); peer?.SendGate.Dispose();
             if (!token.IsCancellationRequested && ClientCount == 0 && State != SessionState.Failed) SetState(SessionState.Connecting);
         }
     }
@@ -240,9 +249,9 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP":
                 ClipboardReceived?.Invoke(message); await BroadcastExceptAsync(sourceId, message, token); break;
-            case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _):
-                throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DFCB":
+                if (!ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer) lock (_clients) _fileOfferSources[offer.Id] = sourceId;
                 FileClipboardReceived?.Invoke(message); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height), message); await BroadcastExceptAsync(sourceId, message, token); break;
         }
     }

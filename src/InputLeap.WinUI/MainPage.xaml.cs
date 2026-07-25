@@ -111,7 +111,7 @@ public sealed partial class MainPage : Page
         var message = ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode());
         try
         {
-            if (RoleSelection.SelectedIndex == 0) await _server.BroadcastAsync(message);
+            if (RoleSelection.SelectedIndex == 0) await _server.SendFileClipboardRequestToSourceAsync(request);
             else await _client.SendAsync(message);
         }
         catch { UpdateState(SessionState.Failed); }
