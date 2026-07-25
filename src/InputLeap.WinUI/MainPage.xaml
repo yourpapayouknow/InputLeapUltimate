@@ -10,12 +10,15 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <MenuBar>
-            <MenuBarItem Title="InputLeap" />
-            <MenuBarItem Title="File" />
-            <MenuBarItem Title="Edit" />
-            <MenuBarItem Title="Server" />
-            <MenuBarItem Title="Window" />
-            <MenuBarItem Title="Help" />
+            <MenuBarItem Title="InputLeap">
+                <MenuFlyoutItem Text="Start" Click="StartMenu_Click" />
+                <MenuFlyoutItem Text="Stop" Click="StopMenu_Click" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Exit" Click="ExitMenu_Click" />
+            </MenuBarItem>
+            <MenuBarItem Title="File"><MenuFlyoutItem Text="Save configuration" Click="SaveMenu_Click" /></MenuBarItem>
+            <MenuBarItem Title="Server"><MenuFlyoutItem Text="Server configuration" Click="ServerConfigurationMenu_Click" /></MenuBarItem>
+            <MenuBarItem Title="Help"><MenuFlyoutItem Text="About InputLeap" Click="AboutMenu_Click" /></MenuBarItem>
         </MenuBar>
         <StackPanel Grid.Row="1" Spacing="8">
             <TextBlock Text="InputLeap" Style="{StaticResource TitleTextBlockStyle}" />
@@ -36,7 +39,7 @@
                 <ToggleSwitch x:Name="FileTransferToggle" Header="Enable file transfer" Toggled="SettingsChanged" />
                 <ToggleSwitch x:Name="TlsToggle" Header="Use TLS" IsOn="True" Toggled="SettingsChanged" />
             </StackPanel>
-            <Expander Header="Server configuration">
+            <Expander x:Name="ServerConfigurationExpander" Header="Server configuration">
                 <StackPanel Spacing="6">
                     <TextBox x:Name="LocalScreenName" Header="This computer screen name" LostFocus="SettingsChanged" />
                     <Grid ColumnSpacing="8" RowSpacing="6">

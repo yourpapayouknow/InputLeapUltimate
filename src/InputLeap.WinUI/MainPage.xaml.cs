@@ -129,6 +129,13 @@ public sealed partial class MainPage : Page
 
     private async void StopButton_Click(object sender, RoutedEventArgs e) { _serverInput?.Dispose(); _serverInput = null; if (_fileReceiver is not null) await _fileReceiver.DisposeAsync(); _fileReceiver = null; await _client.DisconnectAsync(); await _server.StopAsync(); }
 
+    private void StartMenu_Click(object sender, RoutedEventArgs e) => StartButton_Click(sender, e);
+    private void StopMenu_Click(object sender, RoutedEventArgs e) => StopButton_Click(sender, e);
+    private void SaveMenu_Click(object sender, RoutedEventArgs e) => SaveSettings();
+    private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) { ServerConfigurationExpander.IsExpanded = true; LocalScreenName.Focus(FocusState.Programmatic); }
+    private async void AboutMenu_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = XamlRoot, Title = "InputLeap", Content = "Native Windows InputLeap peer", CloseButtonText = "Close" }.ShowAsync();
+    private void ExitMenu_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
+
     private void WireSessions()
     {
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
