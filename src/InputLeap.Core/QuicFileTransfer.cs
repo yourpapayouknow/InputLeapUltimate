@@ -45,13 +45,16 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
 
     private async Task ReceiveAsync(QuicConnection connection, CancellationToken token)
     {
+        string? partial = null;
+        try
+        {
         await using (connection)
         await using (var stream = await connection.AcceptInboundStreamAsync(token))
         {
             var offer = await ReadAsync(stream, token);
             if (offer.Type != "offer" || offer.Manifest is not { Count: 1 }) { await WriteAsync(stream, QuicFileMessage.Reject("expected one file"), token); return; }
             var item = offer.Manifest[0].Validate(); var directory = Path.Combine(destinationDirectory, item.TransferId?.ToString() ?? "direct"); Directory.CreateDirectory(directory);
-            var destination = Path.Combine(directory, Path.GetFileName(item.FileName)); var partial = destination + ".partial";
+            var destination = Path.Combine(directory, Path.GetFileName(item.FileName)); partial = destination + ".partial";
             await WriteAsync(stream, QuicFileMessage.Accept(), token);
             ulong receivedSize = 0;
             await using (var output = File.Create(partial))
@@ -72,6 +75,8 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
             if (!string.Equals(QuicFileWire.Sha256Hex(partial), item.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("QUIC checksum mismatch.");
             File.Move(partial, destination, true); await WriteAsync(stream, QuicFileMessage.Complete(item.Sha256), token); received?.Invoke(item.TransferId, destination);
         }
+        }
+        finally { if (partial is not null && File.Exists(partial)) try { File.Delete(partial); } catch { } }
     }
 
     private static SslServerAuthenticationOptions ServerAuthentication(ControlTlsConfiguration configuration) => new()
