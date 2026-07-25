@@ -6,6 +6,7 @@ using InputLeap.Protocol;
 namespace InputLeap.Core;
 
 public enum SessionState { Disconnected, Connecting, Handshaking, Ready, Failed }
+public sealed record ControlPeer(string Name, string Host);
 
 public sealed class ControlClient(string name, ControlTlsConfiguration? tls = null)
 {
@@ -111,6 +112,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         public Stream Stream { get; } = stream;
         public SemaphoreSlim SendGate { get; } = new(1, 1);
         public string? Name { get; set; }
+        public string Host => ((IPEndPoint)Client.Client.RemoteEndPoint!).Address.ToString();
     }
 
     private readonly Dictionary<Guid, Peer> _clients = [];
@@ -123,6 +125,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
     public event Action<Message>? FileClipboardReceived;
+    public event Action<ControlPeer, Message>? FileClipboardReceivedFrom;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
     public Task StartAsync(int port, CancellationToken cancellationToken = default)
@@ -197,7 +200,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
             case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _):
                 throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DFCB":
-                FileClipboardReceived?.Invoke(message); await BroadcastExceptAsync(sourceId, message, token); break;
+                FileClipboardReceived?.Invoke(message); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host), message); await BroadcastExceptAsync(sourceId, message, token); break;
         }
     }
 
