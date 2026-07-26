@@ -40,7 +40,7 @@ public sealed class ScreenGridEditor : Canvas
     }
 
     private Brush Stroke => (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
-    private double GridWidth => Math.Max(1, ActualWidth);
+    private double GridWidth => Math.Max(200, ActualWidth);
     private double CellWidth => (GridWidth - Gap * 4) / 5;
     private double CellHeight => (GridHeight - Gap * 2) / 3;
 
