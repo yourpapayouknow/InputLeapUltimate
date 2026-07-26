@@ -3,6 +3,8 @@ using InputLeap.Protocol;
 using InputLeap.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace InputLeap.WinUI;
 
@@ -27,6 +29,7 @@ public sealed partial class MainPage : Page
     private uint _clipboardSequence;
     private bool _loadingSettings;
     private nint _window;
+    private string?[][] _screenGrid = [];
 
     public MainPage()
     {
@@ -38,9 +41,10 @@ public sealed partial class MainPage : Page
         FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
         SettingsScreenName.Text = LocalScreenName.Text;
-        ConfigLeftScreenName.Text = _settings.LeftScreenName; ConfigRightScreenName.Text = _settings.RightScreenName; ConfigUpScreenName.Text = _settings.UpScreenName; ConfigDownScreenName.Text = _settings.DownScreenName; ConfigServerScreenName.Text = LocalScreenName.Text;
+        _screenGrid = _settings.GetServerScreenGrid(LocalScreenName.Text);
         SwitchAfterWaitingToggle.IsChecked = _settings.SwitchAfterWaiting; SwitchAfterWaitingMilliseconds.Value = _settings.SwitchAfterWaitingMilliseconds; SwitchOnDoubleTapToggle.IsChecked = _settings.SwitchOnDoubleTap; SwitchOnDoubleTapMilliseconds.Value = _settings.SwitchOnDoubleTapMilliseconds; CheckClientsEveryToggle.IsChecked = _settings.CheckClientsEvery; CheckClientsEveryMilliseconds.Value = _settings.CheckClientsEveryMilliseconds; UseRelativeMouseMovesToggle.IsChecked = _settings.UseRelativeMouseMoves; SynchronizeScreenSaversToggle.IsChecked = _settings.SynchronizeScreenSavers; DontTakeForegroundWindowToggle.IsChecked = _settings.DontTakeForegroundWindow; IgnoreAutoConfigClientsToggle.IsChecked = _settings.IgnoreAutoConfigClients; DeadCornerTopLeftToggle.IsChecked = _settings.DeadCornerTopLeft; DeadCornerTopRightToggle.IsChecked = _settings.DeadCornerTopRight; DeadCornerBottomLeftToggle.IsChecked = _settings.DeadCornerBottomLeft; DeadCornerBottomRightToggle.IsChecked = _settings.DeadCornerBottomRight; DeadCornerSize.Value = _settings.DeadCornerSize;
         LanguageSelection.SelectedIndex = _settings.Language == "zh-Hans" ? 1 : 0; ApplyLanguage(); _loadingSettings = false;
+        BuildScreenGrid();
         IpAddressText.Text = $"IP addresses: {string.Join(", ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(network => network.GetIPProperties().UnicastAddresses).Select(address => address.Address).Where(address => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))}";
         UpdateFingerprint();
         FileTransferCacheCleanup.CleanStale(TransferCache, TimeSpan.FromDays(7), DateTime.UtcNow);
@@ -63,7 +67,7 @@ public sealed partial class MainPage : Page
     {
         if (sender is TextBox textBox && ReferenceEquals(textBox, LocalScreenName)) SettingsScreenName.Text = LocalScreenName.Text;
         else LocalScreenName.Text = SettingsScreenName.Text;
-        ConfigServerScreenName.Text = LocalScreenName.Text;
+        ReplaceLocalScreenNameInGrid();
         SaveSettings();
     }
 
@@ -84,7 +88,7 @@ public sealed partial class MainPage : Page
         var file = await picker.PickSaveFileAsync();
         if (file is not null) LogFile.Text = file.Path;
     }
-    private void SettingsScreenNameChanged(object sender, RoutedEventArgs args) { LocalScreenName.Text = SettingsScreenName.Text; ConfigServerScreenName.Text = LocalScreenName.Text; }
+    private void SettingsScreenNameChanged(object sender, RoutedEventArgs args) { LocalScreenName.Text = SettingsScreenName.Text; ReplaceLocalScreenNameInGrid(); }
     private void SettingsOk_Click(object sender, RoutedEventArgs args) { LocalScreenName.Text = SettingsScreenName.Text; SaveSettings(); BackToMain_Click(sender, args); }
     private void SettingsCancel_Click(object sender, RoutedEventArgs args) { SettingsScreenName.Text = _settings.LocalScreenName; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress; TlsToggle.IsChecked = _settings.UseTls; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); SettingsView.Visibility = Visibility.Collapsed; MainView.Visibility = Visibility.Visible; }
     private void RoleEnabled_Click(object sender, RoutedEventArgs args)
@@ -111,7 +115,21 @@ public sealed partial class MainPage : Page
         var port = (int)PortBox.Value;
         if (port is < 1 or > 65535) return;
         var useTls = TlsToggle.IsChecked == true; FileTransferToggle.IsEnabled = useTls; if (!useTls) FileTransferToggle.IsChecked = false;
-        _settings = new InputLeapSettings(Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port, ClipboardSharingEnabled: ConfigClipboardToggle.IsChecked == true, FileTransferEnabled: FileTransferToggle.IsChecked == true, Language: _settings.Language, UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), LeftScreenName: ConfigLeftScreenName.Text.Trim(), RightScreenName: ConfigRightScreenName.Text.Trim(), UpScreenName: ConfigUpScreenName.Text.Trim(), DownScreenName: ConfigDownScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim(), MinimizeToTray: MinimizeToTrayToggle.IsChecked == true, HideOnStartup: HideOnStartupToggle.IsChecked == true, ShowTrayIcon: ShowTrayIconToggle.IsChecked == true, NetworkAddress: NetworkAddress.Text.Trim(), RequireClientCertificate: RequireClientCertificateToggle.IsChecked == true, LogLevel: ((ComboBoxItem)LogLevelSelection.SelectedItem).Content?.ToString() ?? "Info", LogToFile: LogToFileToggle.IsChecked == true, LogFile: LogFile.Text.Trim(), SwitchAfterWaiting: SwitchAfterWaitingToggle.IsChecked == true, SwitchAfterWaitingMilliseconds: (int)SwitchAfterWaitingMilliseconds.Value, SwitchOnDoubleTap: SwitchOnDoubleTapToggle.IsChecked == true, SwitchOnDoubleTapMilliseconds: (int)SwitchOnDoubleTapMilliseconds.Value, CheckClientsEvery: CheckClientsEveryToggle.IsChecked == true, CheckClientsEveryMilliseconds: (int)CheckClientsEveryMilliseconds.Value, UseRelativeMouseMoves: UseRelativeMouseMovesToggle.IsChecked == true, SynchronizeScreenSavers: SynchronizeScreenSaversToggle.IsChecked == true, DontTakeForegroundWindow: DontTakeForegroundWindowToggle.IsChecked == true, IgnoreAutoConfigClients: IgnoreAutoConfigClientsToggle.IsChecked == true, DeadCornerTopLeft: DeadCornerTopLeftToggle.IsChecked == true, DeadCornerTopRight: DeadCornerTopRightToggle.IsChecked == true, DeadCornerBottomLeft: DeadCornerBottomLeftToggle.IsChecked == true, DeadCornerBottomRight: DeadCornerBottomRightToggle.IsChecked == true, DeadCornerSize: (int)DeadCornerSize.Value);
+        _settings = new InputLeapSettings(
+            Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port,
+            ClipboardSharingEnabled: ConfigClipboardToggle.IsChecked == true, FileTransferEnabled: FileTransferToggle.IsChecked == true, Language: _settings.Language,
+            UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim(),
+            MinimizeToTray: MinimizeToTrayToggle.IsChecked == true, HideOnStartup: HideOnStartupToggle.IsChecked == true, ShowTrayIcon: ShowTrayIconToggle.IsChecked == true,
+            NetworkAddress: NetworkAddress.Text.Trim(), RequireClientCertificate: RequireClientCertificateToggle.IsChecked == true,
+            LogLevel: ((ComboBoxItem)LogLevelSelection.SelectedItem).Content?.ToString() ?? "Info", LogToFile: LogToFileToggle.IsChecked == true, LogFile: LogFile.Text.Trim(),
+            SwitchAfterWaiting: SwitchAfterWaitingToggle.IsChecked == true, SwitchAfterWaitingMilliseconds: (int)SwitchAfterWaitingMilliseconds.Value,
+            SwitchOnDoubleTap: SwitchOnDoubleTapToggle.IsChecked == true, SwitchOnDoubleTapMilliseconds: (int)SwitchOnDoubleTapMilliseconds.Value,
+            CheckClientsEvery: CheckClientsEveryToggle.IsChecked == true, CheckClientsEveryMilliseconds: (int)CheckClientsEveryMilliseconds.Value,
+            UseRelativeMouseMoves: UseRelativeMouseMovesToggle.IsChecked == true, SynchronizeScreenSavers: SynchronizeScreenSaversToggle.IsChecked == true,
+            DontTakeForegroundWindow: DontTakeForegroundWindowToggle.IsChecked == true, IgnoreAutoConfigClients: IgnoreAutoConfigClientsToggle.IsChecked == true,
+            DeadCornerTopLeft: DeadCornerTopLeftToggle.IsChecked == true, DeadCornerTopRight: DeadCornerTopRightToggle.IsChecked == true,
+            DeadCornerBottomLeft: DeadCornerBottomLeftToggle.IsChecked == true, DeadCornerBottomRight: DeadCornerBottomRightToggle.IsChecked == true,
+            DeadCornerSize: (int)DeadCornerSize.Value, ServerScreenGrid: CloneScreenGrid());
         UpdateFingerprint();
         try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
     }
@@ -241,9 +259,90 @@ public sealed partial class MainPage : Page
     }
     private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) => ShowServerConfiguration();
     private void BackToMain_Click(object sender, RoutedEventArgs e) { SaveSettings(); SettingsView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; ServerConfigurationEditor.Visibility = Visibility.Collapsed; MainView.Visibility = Visibility.Visible; ServerConfigurationVisibilityChanged?.Invoke(false); }
-    private void ServerFileTransferToggle_Toggled(object sender, RoutedEventArgs e) { FileTransferToggle.IsChecked = ConfigServerFileTransferToggle.IsChecked; SaveSettings(); }
-    private void ServerConfigurationOk_Click(object sender, RoutedEventArgs e) => BackToMain_Click(sender, e);
-    private void ServerConfigurationCancel_Click(object sender, RoutedEventArgs e) => BackToMain_Click(sender, e);
+    private void ServerFileTransferToggle_Toggled(object sender, RoutedEventArgs e) => FileTransferToggle.IsChecked = ConfigServerFileTransferToggle.IsChecked;
+    private void ServerConfigurationOk_Click(object sender, RoutedEventArgs e) { SaveSettings(); CloseServerConfiguration(); }
+    private void ServerConfigurationCancel_Click(object sender, RoutedEventArgs e) { _screenGrid = _settings.GetServerScreenGrid(LocalScreenName.Text); CloseServerConfiguration(); }
+    private void CloseServerConfiguration() { ServerConfigurationEditor.Visibility = Visibility.Collapsed; MainView.Visibility = Visibility.Visible; ServerConfigurationVisibilityChanged?.Invoke(false); }
+    private string?[][] CloneScreenGrid() => _screenGrid.Select(row => row.ToArray()).ToArray();
+
+    private void ReplaceLocalScreenNameInGrid()
+    {
+        if (_screenGrid.Length != 3) return;
+        var oldName = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
+        var newName = LocalScreenName.Text.Trim();
+        for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++)
+        {
+            if (string.Equals(_screenGrid[row][column], oldName, StringComparison.OrdinalIgnoreCase)) _screenGrid[row][column] = newName;
+        }
+        if (!_screenGrid.SelectMany(row => row).Any(name => string.Equals(name, newName, StringComparison.OrdinalIgnoreCase))) _screenGrid[1][2] = newName;
+        BuildScreenGrid();
+    }
+
+    private void BuildScreenGrid()
+    {
+        if (ScreenGridHost is null || _screenGrid.Length != 3) return;
+        var grid = new Grid { RowSpacing = 4, ColumnSpacing = 4 };
+        for (var index = 0; index < 3; index++) grid.RowDefinitions.Add(new RowDefinition());
+        for (var index = 0; index < 5; index++) grid.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++)
+        {
+            var cell = new Border { BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1), AllowDrop = true, Tag = (row, column) };
+            cell.DragOver += ScreenGrid_DragOver; cell.Drop += ScreenCell_Drop;
+            Grid.SetRow(cell, row); Grid.SetColumn(cell, column);
+            if (_screenGrid[row][column] is { } screenName)
+            {
+                var button = new Button { Content = screenName, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, CanDrag = true, Tag = screenName };
+                button.DragStarting += Screen_DragStarting; button.DoubleTapped += Screen_DoubleTapped;
+                cell.Child = button;
+            }
+            grid.Children.Add(cell);
+        }
+        ScreenGridHost.Child = grid;
+    }
+
+    private void NewScreen_DragStarting(UIElement sender, DragStartingEventArgs args) => args.Data.SetText("new-screen");
+    private void Screen_DragStarting(UIElement sender, DragStartingEventArgs args) => args.Data.SetText($"screen:{((FrameworkElement)sender).Tag}");
+    private void ScreenGrid_DragOver(object sender, DragEventArgs args) => args.AcceptedOperation = DataPackageOperation.Move;
+    private async void ScreenCell_Drop(object sender, DragEventArgs args)
+    {
+        if (sender is not FrameworkElement { Tag: ValueTuple<int, int> target } || !args.DataView.Contains(StandardDataFormats.Text)) return;
+        var payload = await args.DataView.GetTextAsync();
+        if (payload == "new-screen") { await EditScreenAsync(target.Item1, target.Item2); return; }
+        if (!payload.StartsWith("screen:", StringComparison.Ordinal)) return;
+        MoveScreen(payload[7..], target.Item1, target.Item2);
+    }
+    private async void ScreenTrash_Drop(object sender, DragEventArgs args)
+    {
+        if (!args.DataView.Contains(StandardDataFormats.Text)) return;
+        var payload = await args.DataView.GetTextAsync();
+        if (payload.StartsWith("screen:", StringComparison.Ordinal)) RemoveScreen(payload[7..]);
+    }
+    private async void Screen_DoubleTapped(object sender, DoubleTappedRoutedEventArgs args)
+    {
+        if (sender is not FrameworkElement { Tag: string name }) return;
+        for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++) if (string.Equals(_screenGrid[row][column], name, StringComparison.OrdinalIgnoreCase)) { await EditScreenAsync(row, column); return; }
+    }
+    private async Task EditScreenAsync(int row, int column)
+    {
+        var input = new TextBox { Text = _screenGrid[row][column] ?? "", PlaceholderText = "Screen name" };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = _screenGrid[row][column] is null ? "New Screen" : "Edit Screen", Content = input, PrimaryButtonText = "OK", CloseButtonText = "Cancel" };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        var name = input.Text.Trim();
+        if (name.Length == 0 || name.IndexOfAny(['\r', '\n', '\t', ':']) >= 0 || _screenGrid.SelectMany(items => items).Any(item => !string.Equals(item, _screenGrid[row][column], StringComparison.OrdinalIgnoreCase) && string.Equals(item, name, StringComparison.OrdinalIgnoreCase))) return;
+        _screenGrid[row][column] = name; BuildScreenGrid();
+    }
+    private void MoveScreen(string name, int targetRow, int targetColumn)
+    {
+        for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++) if (string.Equals(_screenGrid[row][column], name, StringComparison.OrdinalIgnoreCase))
+        {
+            (_screenGrid[row][column], _screenGrid[targetRow][targetColumn]) = (_screenGrid[targetRow][targetColumn], _screenGrid[row][column]); BuildScreenGrid(); return;
+        }
+    }
+    private void RemoveScreen(string name)
+    {
+        for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++) if (string.Equals(_screenGrid[row][column], name, StringComparison.OrdinalIgnoreCase)) _screenGrid[row][column] = null;
+        BuildScreenGrid();
+    }
     private async void AboutMenu_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = XamlRoot, Title = "InputLeap", Content = T("Native Windows InputLeap peer"), CloseButtonText = T("Close") }.ShowAsync();
     private void ExitMenu_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
 
@@ -332,7 +431,7 @@ public sealed partial class MainPage : Page
     }
 
     public void ShowSettings() { SaveSettings(); MainView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; SettingsView.Visibility = Visibility.Visible; }
-    public void ShowServerConfiguration() { SaveSettings(); MainView.Visibility = Visibility.Collapsed; SettingsView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; ServerConfigurationEditor.Visibility = Visibility.Visible; ServerConfigurationVisibilityChanged?.Invoke(true); ConfigLeftScreenName.Focus(FocusState.Programmatic); }
+    public void ShowServerConfiguration() { SaveSettings(); _screenGrid = _settings.GetServerScreenGrid(LocalScreenName.Text); BuildScreenGrid(); MainView.Visibility = Visibility.Collapsed; SettingsView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; ServerConfigurationEditor.Visibility = Visibility.Visible; ServerConfigurationVisibilityChanged?.Invoke(true); }
     public void Start() => StartButton_Click(this, new RoutedEventArgs());
     public void Stop() => StopButton_Click(this, new RoutedEventArgs());
     public void SaveConfiguration() => SaveMenu_Click(this, new RoutedEventArgs());

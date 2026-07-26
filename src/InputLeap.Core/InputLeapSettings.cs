@@ -40,28 +40,41 @@ public sealed record InputLeapSettings(
     bool DeadCornerTopRight = false,
     bool DeadCornerBottomLeft = false,
     bool DeadCornerBottomRight = false,
-    int DeadCornerSize = 0)
+    int DeadCornerSize = 0,
+    string?[][]? ServerScreenGrid = null)
 {
     public InputLeapSettings Validate()
     {
         if (string.IsNullOrWhiteSpace(ServerHost) || Port is < 1 or > 65535 || Language is not ("en-US" or "zh-Hans") || (!UseTls && FileTransferEnabled)) throw new InvalidDataException("Invalid InputLeap settings.");
         if (SwitchAfterWaitingMilliseconds is < 0 or > 60_000 || SwitchOnDoubleTapMilliseconds is < 0 or > 60_000 || CheckClientsEveryMilliseconds is < 0 or > 60_000 || DeadCornerSize is < 0 or > 100) throw new InvalidDataException("Invalid advanced server settings.");
+        if (ServerScreenGrid is not null) ValidateScreenGrid(ServerScreenGrid);
         if (!string.IsNullOrWhiteSpace(FileTransferDirectory)) try { _ = Path.GetFullPath(FileTransferDirectory); } catch (Exception error) when (error is ArgumentException or NotSupportedException) { throw new InvalidDataException("Invalid file transfer directory.", error); }
         return this;
+    }
+
+    public string?[][] GetServerScreenGrid(string defaultLocalScreenName)
+    {
+        if (ServerScreenGrid is not null)
+        {
+            ValidateScreenGrid(ServerScreenGrid);
+            return ServerScreenGrid.Select(row => row.ToArray()).ToArray();
+        }
+        var local = string.IsNullOrWhiteSpace(LocalScreenName) ? defaultLocalScreenName : LocalScreenName.Trim();
+        var migrated = new string?[][] { [null, null, UpScreenName.TrimOrNull(), null, null], [null, LeftScreenName.TrimOrNull(), local, RightScreenName.TrimOrNull(), null], [null, null, DownScreenName.TrimOrNull(), null, null] };
+        ValidateScreenGrid(migrated);
+        return migrated;
     }
 
     public ServerScreenLayout CreateServerScreenLayout(string defaultLocalScreenName)
     {
         var local = string.IsNullOrWhiteSpace(LocalScreenName) ? defaultLocalScreenName : LocalScreenName.Trim();
-        var names = new[] { local, LeftScreenName, RightScreenName, UpScreenName, DownScreenName }.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim()).ToArray();
-        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length) throw new InvalidDataException("Screen names must be unique.");
-        return new ServerScreenLayout(local, [[null, UpScreenName.TrimOrNull(), null], [LeftScreenName.TrimOrNull(), local, RightScreenName.TrimOrNull()], [null, DownScreenName.TrimOrNull(), null]]);
+        return new ServerScreenLayout(local, GetServerScreenGrid(defaultLocalScreenName));
     }
 
     public string ToServerConfiguration(string defaultLocalScreenName)
     {
         var local = string.IsNullOrWhiteSpace(LocalScreenName) ? defaultLocalScreenName : LocalScreenName.Trim();
-        var grid = new string?[][] { [null, UpScreenName.TrimOrNull(), null], [LeftScreenName.TrimOrNull(), local, RightScreenName.TrimOrNull()], [null, DownScreenName.TrimOrNull(), null] };
+        var grid = GetServerScreenGrid(defaultLocalScreenName);
         var screens = grid.SelectMany(row => row).Where(name => name is not null).Cast<string>().ToArray();
         if (screens.Any(name => name.IndexOfAny(['\r', '\n', '\t', ':']) >= 0) || screens.Distinct(StringComparer.OrdinalIgnoreCase).Count() != screens.Length) throw new InvalidDataException("Invalid screen name.");
         var output = new System.Text.StringBuilder("section: screens\n");
@@ -77,6 +90,13 @@ public sealed record InputLeapSettings(
             if (row + 1 < grid.Length && grid[row + 1][column] is { } down) output.Append("\t\tdown = ").Append(down).Append('\n');
         }
         return output.Append("end\n").ToString();
+    }
+
+    private static void ValidateScreenGrid(string?[][] grid)
+    {
+        if (grid.Length != 3 || grid.Any(row => row.Length != 5)) throw new InvalidDataException("Invalid server screen grid.");
+        var names = grid.SelectMany(row => row).Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!.Trim()).ToArray();
+        if (names.Any(name => name.IndexOfAny(['\r', '\n', '\t', ':']) >= 0) || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length) throw new InvalidDataException("Invalid screen name.");
     }
 }
 

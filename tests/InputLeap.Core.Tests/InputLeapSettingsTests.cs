@@ -45,4 +45,13 @@ public sealed class InputLeapSettingsTests
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
+
+    [TestMethod]
+    public void UsesThePersistedFiveColumnScreenGrid()
+    {
+        var grid = new string?[][] { [null, null, null, null, null], [null, "left", "server", "right", null], [null, null, null, null, null] };
+        var settings = new InputLeapSettings(LocalScreenName: "server", ServerScreenGrid: grid);
+        Assert.AreEqual("left", settings.CreateServerScreenLayout("ignored").Neighbor("server", ScreenDirection.Left));
+        Assert.AreEqual("right", settings.CreateServerScreenLayout("ignored").Neighbor("server", ScreenDirection.Right));
+    }
 }
