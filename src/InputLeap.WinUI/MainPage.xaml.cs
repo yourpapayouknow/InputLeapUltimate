@@ -286,14 +286,18 @@ public sealed partial class MainPage : Page
         for (var index = 0; index < 5; index++) grid.ColumnDefinitions.Add(new ColumnDefinition());
         for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++)
         {
-            var cell = new Border { BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1), AllowDrop = true, Tag = (row, column) };
+            var cell = new Border { BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1), MinHeight = 78, AllowDrop = true, Tag = (row, column) };
             cell.DragOver += ScreenGrid_DragOver; cell.Drop += ScreenCell_Drop;
             Grid.SetRow(cell, row); Grid.SetColumn(cell, column);
             if (_screenGrid[row][column] is { } screenName)
             {
-                var button = new Button { Content = screenName, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, CanDrag = true, Tag = screenName };
-                button.DragStarting += Screen_DragStarting; button.DoubleTapped += Screen_DoubleTapped;
-                cell.Child = button;
+                var card = new Border { BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, CanDrag = true, Tag = screenName };
+                var contents = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                contents.Children.Add(new SymbolIcon { Symbol = Symbol.Remote, HorizontalAlignment = HorizontalAlignment.Center });
+                contents.Children.Add(new TextBlock { Text = screenName, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 120 });
+                card.Child = contents;
+                card.DragStarting += Screen_DragStarting; card.DoubleTapped += Screen_DoubleTapped;
+                cell.Child = card;
             }
             grid.Children.Add(cell);
         }
