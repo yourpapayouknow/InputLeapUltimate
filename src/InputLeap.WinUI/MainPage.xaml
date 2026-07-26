@@ -1,7 +1,8 @@
 <Page
     x:Class="InputLeap.WinUI.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:InputLeap.WinUI">
     <Grid>
         <Grid x:Name="MainView" Padding="12,4,12,12" RowSpacing="4">
             <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -58,11 +59,7 @@
         <Grid x:Name="ServerConfigurationEditor" Visibility="Collapsed" Padding="14,12,14,14" RowSpacing="10">
             <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <TabView IsAddTabButtonVisible="False">
-                <TabViewItem IsClosable="False" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"><TabViewItem.Header><TextBlock Text="Screens and links" Width="140" TextAlignment="Center"/></TabViewItem.Header><Grid Padding="14" RowSpacing="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition Width="*"/><ColumnDefinition Width="76"/></Grid.ColumnDefinitions><Border x:Name="ScreenTrash" AllowDrop="True" Drop="ScreenTrash_Drop" DragOver="ScreenGrid_DragOver" Padding="4"><StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><SymbolIcon Symbol="Delete" Width="36" Height="36" HorizontalAlignment="Center"/><TextBlock Text="Trash" TextAlignment="Center"/></StackPanel></Border><TextBlock Grid.Column="1" Text="Configure the layout of your InputLeap server configuration." HorizontalAlignment="Center" VerticalAlignment="Center"/><Border x:Name="NewScreenSource" Grid.Column="2" CanDrag="True" DragStarting="NewScreen_DragStarting" Padding="4"><StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"><SymbolIcon Symbol="Remote" Width="36" Height="36" HorizontalAlignment="Center"/><TextBlock Text="New Screen" TextAlignment="Center"/></StackPanel></Border></Grid>
-                    <Border x:Name="ScreenGridHost" Grid.Row="1" Height="273" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="6"/>
-                    <TextBlock Grid.Row="2" Text="Drag new screens to the grid or move existing ones around.&#x0a;Drag a screen to the trashcan to delete it.&#x0a;Double click on a screen to edit its settings." TextAlignment="Center"/>
-                </Grid></TabViewItem>
+                <TabViewItem IsClosable="False" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"><TabViewItem.Header><TextBlock Text="Screens and links" Width="140" TextAlignment="Center"/></TabViewItem.Header><local:ScreenGridEditor x:Name="ScreenGrid" Margin="14"/></TabViewItem>
                 <TabViewItem IsClosable="False" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"><TabViewItem.Header><TextBlock Text="Hotkeys" Width="90" TextAlignment="Center"/></TabViewItem.Header><Grid Padding="14" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                     <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="10"><Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid><TextBlock Text="Hotkeys" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Top"/><ListView Margin="0,24,0,0"/></Grid><StackPanel Grid.Column="1" Spacing="8"><Button Content="New"/><Button Content="Edit" IsEnabled="False"/><Button Content="Remove" IsEnabled="False"/></StackPanel></Grid></Border>
                     <Border Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="10"><Grid ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid><TextBlock Text="Actions" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Top"/><ListView Margin="0,24,0,0"/></Grid><StackPanel Grid.Column="1" Spacing="8"><Button Content="New" IsEnabled="False"/><Button Content="Edit" IsEnabled="False"/><Button Content="Remove" IsEnabled="False"/></StackPanel></Grid></Border>

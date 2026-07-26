@@ -3,8 +3,6 @@ using InputLeap.Protocol;
 using InputLeap.Windows;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace InputLeap.WinUI;
 
@@ -34,6 +32,10 @@ public sealed partial class MainPage : Page
     public MainPage()
     {
         InitializeComponent();
+        ScreenGrid.NewScreenRequested += (row, column) => _ = EditScreenAsync(row, column);
+        ScreenGrid.ScreenMoved += MoveScreen;
+        ScreenGrid.ScreenRemoved += RemoveScreen;
+        ScreenGrid.ScreenEditRequested += (row, column) => _ = EditScreenAsync(row, column);
         try { _settings = _settingsStore.Load(); } catch { }
         _loadingSettings = true;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
@@ -280,51 +282,7 @@ public sealed partial class MainPage : Page
 
     private void BuildScreenGrid()
     {
-        if (ScreenGridHost is null || _screenGrid.Length != 3) return;
-        var grid = new Grid { RowSpacing = 4, ColumnSpacing = 4 };
-        for (var index = 0; index < 3; index++) grid.RowDefinitions.Add(new RowDefinition());
-        for (var index = 0; index < 5; index++) grid.ColumnDefinitions.Add(new ColumnDefinition());
-        for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++)
-        {
-            var cell = new Border { BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1), MinHeight = 78, AllowDrop = true, Tag = (row, column) };
-            cell.DragOver += ScreenGrid_DragOver; cell.Drop += ScreenCell_Drop;
-            Grid.SetRow(cell, row); Grid.SetColumn(cell, column);
-            if (_screenGrid[row][column] is { } screenName)
-            {
-                var card = new Border { BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, CanDrag = true, Tag = screenName };
-                var contents = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                contents.Children.Add(new SymbolIcon { Symbol = Symbol.Remote, HorizontalAlignment = HorizontalAlignment.Center });
-                contents.Children.Add(new TextBlock { Text = screenName, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 120 });
-                card.Child = contents;
-                card.DragStarting += Screen_DragStarting; card.DoubleTapped += Screen_DoubleTapped;
-                cell.Child = card;
-            }
-            grid.Children.Add(cell);
-        }
-        ScreenGridHost.Child = grid;
-    }
-
-    private void NewScreen_DragStarting(UIElement sender, DragStartingEventArgs args) => args.Data.SetText("new-screen");
-    private void Screen_DragStarting(UIElement sender, DragStartingEventArgs args) => args.Data.SetText($"screen:{((FrameworkElement)sender).Tag}");
-    private void ScreenGrid_DragOver(object sender, DragEventArgs args) => args.AcceptedOperation = DataPackageOperation.Move;
-    private async void ScreenCell_Drop(object sender, DragEventArgs args)
-    {
-        if (sender is not FrameworkElement { Tag: ValueTuple<int, int> target } || !args.DataView.Contains(StandardDataFormats.Text)) return;
-        var payload = await args.DataView.GetTextAsync();
-        if (payload == "new-screen") { await EditScreenAsync(target.Item1, target.Item2); return; }
-        if (!payload.StartsWith("screen:", StringComparison.Ordinal)) return;
-        MoveScreen(payload[7..], target.Item1, target.Item2);
-    }
-    private async void ScreenTrash_Drop(object sender, DragEventArgs args)
-    {
-        if (!args.DataView.Contains(StandardDataFormats.Text)) return;
-        var payload = await args.DataView.GetTextAsync();
-        if (payload.StartsWith("screen:", StringComparison.Ordinal)) RemoveScreen(payload[7..]);
-    }
-    private async void Screen_DoubleTapped(object sender, DoubleTappedRoutedEventArgs args)
-    {
-        if (sender is not FrameworkElement { Tag: string name }) return;
-        for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++) if (string.Equals(_screenGrid[row][column], name, StringComparison.OrdinalIgnoreCase)) { await EditScreenAsync(row, column); return; }
+        if (_screenGrid.Length == 3) ScreenGrid.SetScreens(_screenGrid);
     }
     private async Task EditScreenAsync(int row, int column)
     {
