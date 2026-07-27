@@ -30,7 +30,8 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
 
     public async Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
     {
-        await DisconnectAsync(); _host = host; _port = port; _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _client = new TcpClient(); SetState(SessionState.Connecting);
+        await DisconnectAsync(); while (Volatile.Read(ref _reconnecting) != 0) await Task.Delay(10, cancellationToken);
+        _host = host; _port = port; _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _client = new TcpClient(); SetState(SessionState.Connecting);
         try
         {
             await _client.ConnectAsync(host, port, _cancel.Token); SetState(SessionState.Handshaking);

@@ -27,6 +27,16 @@ public sealed class ReconnectTests
         await client.DisconnectAsync(); await server.StopAsync();
     }
 
+    [TestMethod]
+    public async Task NewConnectReplacesPendingReconnect()
+    {
+        static int FreePort() { var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); probe.Start(); var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port; probe.Stop(); return port; }
+        var client = new ControlClient("reconnect-test"); await client.ConnectAsync("127.0.0.1", FreePort());
+        var port = FreePort(); await client.ConnectAsync("127.0.0.1", port); var server = new ControlServer(); await server.StartAsync(port);
+        await WaitForAsync(() => client.State == SessionState.Ready && server.State == SessionState.Ready, 100);
+        await client.DisconnectAsync(); await server.StopAsync();
+    }
+
     private static async Task WaitForAsync(Func<bool> ready, int attempts = 50)
     {
         for (var i = 0; i < attempts && !ready(); i++) await Task.Delay(50);
