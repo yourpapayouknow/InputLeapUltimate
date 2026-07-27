@@ -186,7 +186,8 @@ public sealed partial class MainPage : Page
             if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer)
             {
                 _outgoingFiles = null;
-                _filePaste.Install(offer, SendFileRequest); _fileDropClipboard?.Dispose();
+                var serverRole = RoleSelection.SelectedIndex == 0;
+                _filePaste.Install(offer, request => _ = SendFileRequestAsync(request, serverRole)); _fileDropClipboard?.Dispose();
                 _fileDropClipboard = new DelayedFileDropClipboard(async () =>
                 {
                     var paths = await Task.WhenAll(offer.Items.Select(item => _filePaste.ResolveAsync(item.Id)));
@@ -199,14 +200,14 @@ public sealed partial class MainPage : Page
         });
     }
 
-    private async void SendFileRequest(FileClipboardRequest request)
+    private async Task SendFileRequestAsync(FileClipboardRequest request, bool serverRole)
     {
         try
         {
-            if (RoleSelection.SelectedIndex == 0) await _server.SendFileClipboardRequestToSourceAsync(request);
+            if (serverRole) await _server.SendFileClipboardRequestToSourceAsync(request);
             else await _client.SendFileClipboardAsync(FileClipboardMessage.FromRequest(request));
         }
-        catch { UpdateState(SessionState.Failed); }
+        catch { DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed)); }
     }
 
     private async void StartButton_Click(object sender, RoutedEventArgs e)
