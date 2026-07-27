@@ -33,6 +33,35 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task ClientIgnoresFileClipboardBelowProtocol17()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        var client = new ControlClient("windows-test"); var received = false; client.FileClipboardReceived += _ => received = true;
+        var accept = listener.AcceptTcpClientAsync(); await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port);
+        using var peer = await accept; var stream = peer.GetStream();
+        await stream.WriteAsync(ControlWire.Hello(1, 6).EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.SetOptions([]).EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
+        Assert.IsFalse(client.SupportsFileClipboard);
+        await stream.WriteAsync(new Message("DFCB", [1]).EncodeFramed()); await Task.Delay(100);
+        Assert.IsFalse(received); Assert.AreEqual(SessionState.Ready, client.State);
+        await client.DisconnectAsync(); listener.Stop();
+    }
+
+    [TestMethod]
+    public async Task ServerIgnoresFileClipboardBelowProtocol17()
+    {
+        var server = new ControlServer(); var received = false; server.FileClipboardReceived += _ => received = true;
+        await server.StartAsync(0); using var client = new TcpClient(); await client.ConnectAsync(IPAddress.Loopback, server.Port); var stream = client.GetStream();
+        _ = await ReadMessageAsync(stream); await stream.WriteAsync(ControlWire.HelloBack("legacy", 1, 6).EncodeFramed());
+        Assert.AreEqual("QINF", (await ReadMessageAsync(stream)).Code);
+        await stream.WriteAsync(ControlWire.Info(1920, 1080).EncodeFramed()); _ = await ReadMessageAsync(stream); _ = await ReadMessageAsync(stream);
+        await WaitForAsync(() => server.State == SessionState.Ready);
+        await stream.WriteAsync(new Message("DFCB", [1]).EncodeFramed()); await Task.Delay(100);
+        Assert.IsFalse(received); Assert.AreEqual(1, server.ClientCount);
+        await server.StopAsync();
+    }
+
+    [TestMethod]
     public async Task ClientIsReadyWhenAnOriginalServerStopsAfterInfoAck()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();

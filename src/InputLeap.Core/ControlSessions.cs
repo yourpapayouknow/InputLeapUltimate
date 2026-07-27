@@ -17,8 +17,10 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     private string? _host;
     private int _port;
     private int _reconnecting;
+    private int _negotiatedProtocolMinor = -1;
     public SessionState State { get; private set; } = SessionState.Disconnected;
     public ClientOptions Options { get; private set; } = new();
+    public bool SupportsFileClipboard => Volatile.Read(ref _negotiatedProtocolMinor) >= ControlWire.Minor;
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
     public event Action<Message>? FileClipboardReceived;
@@ -38,11 +40,13 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     }
 
     public Task SendAsync(Message message, CancellationToken cancellationToken = default)
-        => _stream is null ? Task.FromException(new InvalidOperationException("Control session is not connected.")) : SendAsync(message, _stream, cancellationToken);
+        => message.Code == "DFCB" && !SupportsFileClipboard ? Task.CompletedTask
+        : _stream is null ? Task.FromException(new InvalidOperationException("Control session is not connected."))
+        : SendAsync(message, _stream, cancellationToken);
 
     public Task DisconnectAsync()
     {
-        _cancel?.Cancel(); _stream = null; _client?.Dispose(); _client = null; SetState(SessionState.Disconnected); return Task.CompletedTask;
+        _cancel?.Cancel(); _stream = null; _client?.Dispose(); _client = null; Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); SetState(SessionState.Disconnected); return Task.CompletedTask;
     }
 
     private async Task ReceiveAsync(Stream stream, CancellationToken token)
@@ -61,7 +65,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             if (!token.IsCancellationRequested) { SetState(SessionState.Disconnected); _ = ReconnectAsync(token); }
         }
         catch when (token.IsCancellationRequested) { }
-        catch { if (!token.IsCancellationRequested) { stream.Dispose(); _client?.Dispose(); SetState(SessionState.Failed); _ = ReconnectAsync(token); } }
+        catch { if (!token.IsCancellationRequested) { Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); stream.Dispose(); _client?.Dispose(); SetState(SessionState.Failed); _ = ReconnectAsync(token); } }
     }
 
     private async Task HandleAsync(Message message, Stream stream, CancellationToken token)
@@ -71,6 +75,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case Message.HandshakeCode:
                 var hello = ControlWire.ReadHello(message);
                 if (hello.Major != ControlWire.Major) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                Interlocked.Exchange(ref _negotiatedProtocolMinor, Math.Min(hello.Minor, ControlWire.Minor));
                 await SendAsync(ControlWire.HelloBack(name, ControlWire.Major, Math.Min(hello.Minor, ControlWire.Minor)), stream, token); break;
             case "QINF": await SendAsync(ControlWire.Info(1920, 1080), stream, token); break;
             case "CIAK": SetState(SessionState.Ready); break;
@@ -79,6 +84,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case "CALV": await SendAsync(new Message("CALV", []), stream, token); await SendAsync(new Message("CNOP", []), stream, token); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP": ClipboardReceived?.Invoke(message); break;
+            case "DFCB" when !SupportsFileClipboard: break;
             case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DFCB": FileClipboardReceived?.Invoke(message); break;
             case "CINN" or "DKDN" or "DKRP" or "DKUP" or "DMDN" or "DMUP" or "DMMV" or "DMRM" or "DMWM" or "COUT": InputReceived?.Invoke(message); break;
@@ -103,7 +109,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 {
                     await Task.Delay(TimeSpan.FromSeconds(1), token); var client = new TcpClient(); SetState(SessionState.Connecting); await client.ConnectAsync(_host, _port, token);
                     Stream stream = client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateClientAsync(stream, _host, tls, token);
-                    _client?.Dispose(); _client = client; _stream = stream; SetState(SessionState.Handshaking); _ = ReceiveAsync(stream, token); return;
+                    _client?.Dispose(); _client = client; _stream = stream; Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); SetState(SessionState.Handshaking); _ = ReceiveAsync(stream, token); return;
                 }
                 catch (OperationCanceledException) { return; }
                 catch { SetState(SessionState.Failed); }
@@ -123,6 +129,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         public string? Name { get; set; }
         public ushort Width { get; set; }
         public ushort Height { get; set; }
+        public ushort? ProtocolMinor { get; set; }
         public string Host => ((IPEndPoint)Client.Client.RemoteEndPoint!).Address.ToString();
     }
 
@@ -182,7 +189,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public async Task<bool> SendToClientAsync(string name, Message message, CancellationToken cancellationToken = default)
     {
         Peer? peer; lock (_clients) peer = _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (peer is null) return false;
+        if (peer is null || message.Code == "DFCB" && peer.ProtocolMinor is not >= ControlWire.Minor) return false;
         await SendAsync(peer, message, cancellationToken); return true;
     }
 
@@ -190,7 +197,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     {
         Peer? peer;
         lock (_clients) peer = _fileOfferSources.TryGetValue(request.OfferId, out var sourceId) && _clients.TryGetValue(sourceId, out var source) ? source : null;
-        if (peer is null) return false;
+        if (peer?.ProtocolMinor is not >= ControlWire.Minor) return false;
         await SendAsync(peer, ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode()), cancellationToken); return true;
     }
 
@@ -242,7 +249,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
             case Message.HandshakeCode:
                 var hello = ControlWire.ReadHello(message);
                 if (hello.Name is null || hello.Major != ControlWire.Major) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
-                peer.Name = hello.Name; await SendAsync(peer, ControlWire.QueryInfo(), token); break;
+                peer.Name = hello.Name; peer.ProtocolMinor = Math.Min(hello.Minor, ControlWire.Minor); await SendAsync(peer, ControlWire.QueryInfo(), token); break;
             case "DINF":
                 var info = ControlWire.ReadInfo(message); peer.Width = info.Width; peer.Height = info.Height; await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _):
@@ -250,6 +257,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
             case "DCLP":
                 ClipboardReceived?.Invoke(message); await BroadcastExceptAsync(sourceId, message, token); break;
             case "DFCB":
+                if (peer.ProtocolMinor is not >= ControlWire.Minor) break;
                 if (!ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
                 if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer) lock (_clients) _fileOfferSources[offer.Id] = sourceId;
                 FileClipboardReceived?.Invoke(message); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height), message); await BroadcastExceptAsync(sourceId, message, token); break;
@@ -258,7 +266,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 
     private async Task BroadcastExceptAsync(Guid sourceId, Message message, CancellationToken token)
     {
-        Peer[] peers; lock (_clients) peers = _clients.Where(pair => pair.Key != sourceId).Select(pair => pair.Value).ToArray();
+        Peer[] peers; lock (_clients) peers = _clients.Where(pair => pair.Key != sourceId && (message.Code != "DFCB" || pair.Value.ProtocolMinor is >= ControlWire.Minor)).Select(pair => pair.Value).ToArray();
         await Task.WhenAll(peers.Select(peer => SendAsync(peer, message, token)));
     }
 
