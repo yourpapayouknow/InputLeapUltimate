@@ -10,13 +10,13 @@ public sealed class ClipboardRelayTests
     public async Task ServerReceivesClientClipboardFrame()
     {
         var server = new ControlServer(); var client = new ControlClient("windows-test");
-        var received = new TaskCompletionSource<Message>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var received = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         server.ClipboardReceived += message => { received.TrySetResult(message); };
         await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port);
         await WaitForAsync(() => server.State == SessionState.Ready && client.State == SessionState.Ready);
 
-        await client.SendAsync(ControlMessages.Clipboard(0, 1, 0, [1, 2, 3]));
-        Assert.AreEqual("DCLP", (await received.Task.WaitAsync(TimeSpan.FromSeconds(3))).Code);
+        await client.SendClipboardAsync(0, 1, 0, [1, 2, 3]);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, await received.Task.WaitAsync(TimeSpan.FromSeconds(3)));
         await client.DisconnectAsync(); await server.StopAsync();
     }
 

@@ -23,7 +23,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     public ClientOptions Options { get; private set; } = new();
     public bool SupportsFileClipboard => Volatile.Read(ref _negotiatedProtocolMinor) >= ControlWire.Minor;
     public event Action<SessionState>? StateChanged;
-    public event Action<Message>? ClipboardReceived;
+    public event Action<byte[]>? ClipboardReceived;
     public event Action<FileClipboardMessage>? FileClipboardReceived;
     public event Action<Message>? InputReceived;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
@@ -53,6 +53,9 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
 
     public Task SendFileClipboardAsync(FileClipboardMessage message, CancellationToken cancellationToken = default)
         => SendAsync(ControlMessages.FileClipboard(message.Encode()), cancellationToken);
+
+    public Task SendClipboardAsync(byte id, uint sequence, byte mark, byte[] data, CancellationToken cancellationToken = default)
+        => SendAsync(ControlMessages.Clipboard(id, sequence, mark, data), cancellationToken);
 
     public Task DisconnectAsync()
     {
@@ -104,7 +107,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case "CALV": await SendAsync(new Message("CALV", []), stream, token); await SendAsync(new Message("CNOP", []), stream, token); break;
             case "DCLP":
                 if (!ControlMessages.TryReadClipboard(message, out var clipboardData)) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
-                if (Options.ClipboardSharingEnabled && (Options.MaximumClipboardSize is not { } maximum || clipboardData.Length <= maximum)) ClipboardReceived?.Invoke(message);
+                if (Options.ClipboardSharingEnabled && (Options.MaximumClipboardSize is not { } maximum || clipboardData.Length <= maximum)) ClipboardReceived?.Invoke(clipboardData);
                 break;
             case "DFCB":
                 if (!SupportsFileClipboard) break;
@@ -212,7 +215,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         }
     }
     public event Action<SessionState>? StateChanged;
-    public event Action<Message>? ClipboardReceived;
+    public event Action<byte[]>? ClipboardReceived;
     public event Action<FileClipboardMessage>? FileClipboardReceived;
     public event Action<ControlPeer, FileClipboardMessage>? FileClipboardReceivedFrom;
     public event Action<ControlPeer>? FileClipboardPeerDisconnected;
@@ -245,6 +248,9 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 
     public Task<bool> SendFileClipboardToClientAsync(string name, FileClipboardMessage message, CancellationToken cancellationToken = default)
         => SendToClientAsync(name, ControlMessages.FileClipboard(message.Encode()), cancellationToken);
+
+    public Task<bool> SendClipboardToClientAsync(string name, byte id, uint sequence, byte mark, byte[] data, CancellationToken cancellationToken = default)
+        => SendToClientAsync(name, ControlMessages.Clipboard(id, sequence, mark, data), cancellationToken);
 
     public async Task<bool> SendFileClipboardRequestToSourceAsync(FileClipboardRequest request, CancellationToken cancellationToken = default)
     {
@@ -321,10 +327,9 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 peer.Name = hello.Name; peer.ProtocolMinor = Math.Min(hello.Minor, ControlWire.Minor); await SendAsync(peer, ControlWire.QueryInfo(), token); break;
             case "DINF":
                 var info = ControlWire.ReadInfo(message); peer.Width = Math.Max((ushort)1, info.Width); peer.Height = Math.Max((ushort)1, info.Height); await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
-            case "DCLP" when !ControlMessages.TryReadClipboard(message, out _):
-                throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP":
-                ClipboardReceived?.Invoke(message); await BroadcastExceptAsync(sourceId, message, token); break;
+                if (!ControlMessages.TryReadClipboard(message, out var clipboardData)) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                ClipboardReceived?.Invoke(clipboardData); await BroadcastExceptAsync(sourceId, message, token); break;
             case "DFCB":
                 if (peer.ProtocolMinor is not >= ControlWire.Minor) break;
                 if (!ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);

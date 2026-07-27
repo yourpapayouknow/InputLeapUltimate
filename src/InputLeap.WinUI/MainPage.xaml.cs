@@ -157,19 +157,19 @@ public sealed partial class MainPage : Page
     private async void SendClipboardAsync(string text)
     {
         if (!_settings.ClipboardSharingEnabled) return;
-        var message = ControlMessages.Clipboard(0, unchecked(++_clipboardSequence), 0, TextClipboardCodec.Encode(text));
+        var sequence = unchecked(++_clipboardSequence); var data = TextClipboardCodec.Encode(text);
         try
         {
-            if (RoleSelection.SelectedIndex == 0 && _server.TryGetClipboardPeer(out var peer)) await _server.SendToClientAsync(peer.Name, message);
-            else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready) await _client.SendAsync(message);
+            if (RoleSelection.SelectedIndex == 0 && _server.TryGetClipboardPeer(out var peer)) await _server.SendClipboardToClientAsync(peer.Name, 0, sequence, 0, data);
+            else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready) await _client.SendClipboardAsync(0, sequence, 0, data);
         }
         catch { UpdateState(SessionState.Failed); }
     }
 
-    private void ApplyRemoteClipboard(Message message)
+    private void ApplyRemoteClipboard(byte[] data)
     {
         if (!_settings.ClipboardSharingEnabled) return;
-        var text = ControlMessages.TryReadClipboard(message, out var data) ? TextClipboardCodec.Decode(data) : null;
+        var text = TextClipboardCodec.Decode(data);
         if (text is not null) DispatcherQueue.TryEnqueue(() => _clipboard?.TrySetRemoteText(text));
     }
 
