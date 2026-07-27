@@ -6,7 +6,7 @@ public enum MacOSNetworkInterfaces {
         guard getifaddrs(&head) == 0, let head else { return [] }
         defer { freeifaddrs(head) }
 
-        var addresses: [String] = []
+        var addresses: Set<String> = []
         var cursor: UnsafeMutablePointer<ifaddrs>? = head
         while let interface = cursor {
             defer { cursor = interface.pointee.ifa_next }
@@ -30,7 +30,7 @@ public enum MacOSNetworkInterfaces {
             ) == 0 else { continue }
 
             let value = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            if !addresses.contains(value) { addresses.append(value) }
+            addresses.insert(value)
         }
         return addresses.sorted()
     }
