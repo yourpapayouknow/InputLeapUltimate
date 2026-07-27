@@ -72,6 +72,8 @@ public sealed class ControlSessionTests
         Assert.AreEqual("QINF", (await ReadMessageAsync(stream)).Code);
         await stream.WriteAsync(ControlWire.Info(1920, 1080).EncodeFramed()); _ = await ReadMessageAsync(stream); _ = await ReadMessageAsync(stream);
         await WaitForAsync(() => server.State == SessionState.Ready);
+        var cancel = new FileClipboardRequest(Guid.NewGuid(), [Guid.NewGuid()]);
+        await server.BroadcastAsync(ControlMessages.FileClipboard(FileClipboardMessage.FromCancel(cancel).Encode())); await Task.Delay(100); Assert.IsFalse(stream.DataAvailable);
         await stream.WriteAsync(new Message("DFCB", [1]).EncodeFramed()); await Task.Delay(100);
         Assert.IsFalse(received); Assert.AreEqual(1, server.ClientCount);
         await server.StopAsync();

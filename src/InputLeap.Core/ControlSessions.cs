@@ -165,6 +165,16 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
             peer = new ControlPeer(active.Name, active.Host, active.Width, active.Height); return true;
         }
     }
+    public bool TryGetFileClipboardPeer(out ControlPeer peer)
+    {
+        lock (_clients)
+        {
+            var name = _inputRouter is { IsLocal: false } router ? router.ActiveScreenName : null;
+            var active = name is null ? (_clients.Count == 1 ? _clients.Values.First() : null) : _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (active is not { Name: { } peerName, ProtocolMinor: >= ControlWire.Minor }) { peer = default!; return false; }
+            peer = new ControlPeer(peerName, active.Host, active.Width, active.Height); return true;
+        }
+    }
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
     public event Action<Message>? FileClipboardReceived;
@@ -186,7 +196,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 
     public async Task BroadcastAsync(Message message, CancellationToken cancellationToken = default)
     {
-        Peer[] peers; lock (_clients) peers = _clients.Values.ToArray();
+        Peer[] peers; lock (_clients) peers = _clients.Values.Where(peer => message.Code != "DFCB" || peer.ProtocolMinor is >= ControlWire.Minor).ToArray();
         await Task.WhenAll(peers.Select(peer => SendAsync(peer, message, cancellationToken)));
     }
 
