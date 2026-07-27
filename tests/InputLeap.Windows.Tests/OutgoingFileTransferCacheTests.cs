@@ -19,4 +19,19 @@ public sealed class OutgoingFileTransferCacheTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    [TestMethod]
+    public void FailedArchiveCreationRemovesPartialCache()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var directory = Path.Combine(root, "Project"); Directory.CreateDirectory(directory);
+            var source = FileClipboardOfferSource.FromPaths([directory]); var item = source.Offer.Items.Single(); var cacheRoot = Path.Combine(root, "cache");
+            var itemCache = Path.Combine(cacheRoot, item.Id.ToString("N")); Directory.CreateDirectory(itemCache); File.WriteAllText(Path.Combine(itemCache, "Project.zip"), "occupied");
+            Assert.Throws<IOException>(() => new OutgoingFileTransferCache(cacheRoot).Prepare(source, item.Id));
+            Assert.IsFalse(Directory.Exists(itemCache));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
 }

@@ -12,8 +12,9 @@ public sealed class OutgoingFileTransferCache(string cacheDirectory)
         var item = source.Offer.Items.Single(candidate => candidate.Id == itemId);
         if (item.Kind == FileClipboardItemKind.File) return new OutgoingFilePayload(itemId, path, false);
         var directory = Path.Combine(cacheDirectory, itemId.ToString("N")); Directory.CreateDirectory(directory);
-        var archive = Path.Combine(directory, item.Name + ".zip"); SafeDirectoryArchive.Create(path, archive);
-        return new OutgoingFilePayload(itemId, archive, true);
+        var archive = Path.Combine(directory, item.Name + ".zip");
+        try { SafeDirectoryArchive.Create(path, archive); return new OutgoingFilePayload(itemId, archive, true); }
+        catch { Clean(itemId); throw; }
     }
 
     public void Clean(Guid itemId)
