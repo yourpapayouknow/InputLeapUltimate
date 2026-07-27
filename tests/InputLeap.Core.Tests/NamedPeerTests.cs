@@ -34,6 +34,17 @@ public sealed class NamedPeerTests
         await client.DisconnectAsync(); await server.StopAsync();
     }
 
+    [TestMethod]
+    public async Task ActiveScreenReturnsLocalWhenClientDisconnects()
+    {
+        var server = new ControlServer(); var client = new ControlClient("right");
+        server.ConfigureInputRouting(new ServerScreenLayout("server", [["server", "right"]]));
+        await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port); await WaitForAsync(() => client.State == SessionState.Ready);
+        Assert.IsTrue(server.SwitchActiveScreen(ScreenDirection.Right)); Assert.IsTrue(server.IsInputRemote);
+        await client.DisconnectAsync(); await WaitForAsync(() => !server.IsInputRemote);
+        await server.StopAsync();
+    }
+
     private static async Task WaitForAsync(Func<bool> ready)
     {
         for (var i = 0; i < 60 && !ready(); i++) await Task.Delay(50);

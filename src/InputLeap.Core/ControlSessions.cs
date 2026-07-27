@@ -240,6 +240,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         finally
         {
             lock (_clients) { _clients.Remove(id); foreach (var offer in _fileOfferSources.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray()) _fileOfferSources.Remove(offer); } client.Dispose(); peer?.SendGate.Dispose();
+            if (peer?.Name is { } name && _inputRouter is { IsLocal: false } router && string.Equals(router.ActiveScreenName, name, StringComparison.OrdinalIgnoreCase)) router.ReturnToLocal();
             if (!token.IsCancellationRequested && ClientCount == 0) SetState(SessionState.Connecting);
         }
     }
