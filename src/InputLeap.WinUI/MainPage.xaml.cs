@@ -313,7 +313,7 @@ public sealed partial class MainPage : Page
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _server.ClipboardReceived += ApplyRemoteClipboard; _client.ClipboardReceived += ApplyRemoteClipboard; _client.InputReceived += ApplyRemoteInput;
-        _server.FileClipboardReceived += ApplyRemoteFileClipboard; _server.FileClipboardReceivedFrom += (peer, message) => HandleServerFileClipboard(peer, message); _client.FileClipboardReceived += ApplyRemoteFileClipboard;
+        _server.FileClipboardReceived += ApplyRemoteFileClipboard; _server.FileClipboardReceivedFrom += (peer, message) => HandleServerFileClipboard(peer, message); _server.FileClipboardPeerDisconnected += _ => _filePaste.CancelAll(); _client.FileClipboardReceived += ApplyRemoteFileClipboard;
     }
 
     private void ConfigureTlsSessions(bool serverRole)

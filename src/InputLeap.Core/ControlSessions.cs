@@ -168,6 +168,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public event Action<Message>? ClipboardReceived;
     public event Action<Message>? FileClipboardReceived;
     public event Action<ControlPeer, Message>? FileClipboardReceivedFrom;
+    public event Action<ControlPeer>? FileClipboardPeerDisconnected;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
     public Task StartAsync(int port, CancellationToken cancellationToken = default)
@@ -239,7 +240,9 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         catch { }
         finally
         {
+            var disconnectedFilePeer = !token.IsCancellationRequested && peer is { Name: { } peerName, ProtocolMinor: >= ControlWire.Minor } ? new ControlPeer(peerName, peer.Host, peer.Width, peer.Height) : null;
             lock (_clients) { _clients.Remove(id); foreach (var offer in _fileOfferSources.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray()) _fileOfferSources.Remove(offer); } client.Dispose(); peer?.SendGate.Dispose();
+            if (disconnectedFilePeer is not null) FileClipboardPeerDisconnected?.Invoke(disconnectedFilePeer);
             if (peer?.Name is { } name && _inputRouter is { IsLocal: false } router && string.Equals(router.ActiveScreenName, name, StringComparison.OrdinalIgnoreCase)) router.ReturnToLocal();
             if (!token.IsCancellationRequested && ClientCount == 0) SetState(SessionState.Connecting);
         }

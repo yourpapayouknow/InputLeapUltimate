@@ -35,6 +35,17 @@ public sealed class FileClipboardRelayTests
         await source.DisconnectAsync(); await other.DisconnectAsync(); await server.StopAsync();
     }
 
+    [TestMethod]
+    public async Task ServerReportsFilePeerDisconnect()
+    {
+        var server = new ControlServer(); var client = new ControlClient("source"); var disconnected = new TaskCompletionSource<ControlPeer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.FileClipboardPeerDisconnected += peer => disconnected.TrySetResult(peer);
+        await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port); await WaitForAsync(() => client.State == SessionState.Ready);
+        await client.DisconnectAsync();
+        Assert.AreEqual("source", (await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(3))).Name);
+        await server.StopAsync();
+    }
+
     private static async Task WaitForAsync(Func<bool> ready)
     {
         for (var i = 0; i < 50 && !ready(); i++) await Task.Delay(50);
