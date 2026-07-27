@@ -211,14 +211,14 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public async Task BroadcastAsync(Message message, CancellationToken cancellationToken = default)
     {
         Peer[] peers; lock (_clients) peers = _clients.Values.Where(peer => message.Code != "DFCB" || peer.ProtocolMinor is >= ControlWire.Minor).ToArray();
-        await Task.WhenAll(peers.Select(peer => SendAsync(peer, message, cancellationToken)));
+        await Task.WhenAll(peers.Select(peer => TrySendAsync(peer, message, cancellationToken)));
     }
 
     public async Task<bool> SendToClientAsync(string name, Message message, CancellationToken cancellationToken = default)
     {
         Peer? peer; lock (_clients) peer = _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
         if (peer is null || message.Code == "DFCB" && peer.ProtocolMinor is not >= ControlWire.Minor) return false;
-        await SendAsync(peer, message, cancellationToken); return true;
+        return await TrySendAsync(peer, message, cancellationToken);
     }
 
     public async Task<bool> SendFileClipboardRequestToSourceAsync(FileClipboardRequest request, CancellationToken cancellationToken = default)
@@ -226,7 +226,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         Peer? peer;
         lock (_clients) peer = _fileOfferSources.TryGetValue(request.OfferId, out var sourceId) && _clients.TryGetValue(sourceId, out var source) ? source : null;
         if (peer?.ProtocolMinor is not >= ControlWire.Minor) return false;
-        await SendAsync(peer, ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode()), cancellationToken); return true;
+        return await TrySendAsync(peer, ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode()), cancellationToken);
     }
 
     public void ConfigureInputRouting(ServerScreenLayout layout) => _inputRouter = new ScreenInputRouter(layout);
@@ -311,7 +311,14 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     private async Task BroadcastExceptAsync(Guid sourceId, Message message, CancellationToken token)
     {
         Peer[] peers; lock (_clients) peers = _clients.Where(pair => pair.Key != sourceId && (message.Code != "DFCB" || pair.Value.ProtocolMinor is >= ControlWire.Minor)).Select(pair => pair.Value).ToArray();
-        await Task.WhenAll(peers.Select(peer => SendAsync(peer, message, token)));
+        await Task.WhenAll(peers.Select(peer => TrySendAsync(peer, message, token)));
+    }
+
+    private static async Task<bool> TrySendAsync(Peer peer, Message message, CancellationToken token)
+    {
+        try { await SendAsync(peer, message, token); return true; }
+        catch (IOException) when (!token.IsCancellationRequested) { return false; }
+        catch (ObjectDisposedException) when (!token.IsCancellationRequested) { return false; }
     }
 
     private static async Task SendAsync(Peer peer, Message message, CancellationToken token)
