@@ -62,10 +62,16 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 if (read == 0) break; filter.Append(buffer.AsSpan(0, read));
                 while (filter.PopNextPacket() is { } payload) await HandleAsync(Message.Decode(payload), stream, token);
             }
-            if (!token.IsCancellationRequested) { Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); SetState(SessionState.Disconnected); _ = ReconnectAsync(token); }
+            if (!token.IsCancellationRequested) HandleConnectionLoss(stream, token);
         }
         catch when (token.IsCancellationRequested) { }
-        catch { if (!token.IsCancellationRequested) { Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); stream.Dispose(); _client?.Dispose(); SetState(SessionState.Failed); _ = ReconnectAsync(token); } }
+        catch { if (!token.IsCancellationRequested) HandleConnectionLoss(stream, token); }
+    }
+
+    private void HandleConnectionLoss(Stream stream, CancellationToken token)
+    {
+        if (!ReferenceEquals(_stream, stream)) return;
+        _stream = null; stream.Dispose(); _client?.Dispose(); Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); SetState(SessionState.Connecting); _ = ReconnectAsync(token);
     }
 
     private async Task HandleAsync(Message message, Stream stream, CancellationToken token)
