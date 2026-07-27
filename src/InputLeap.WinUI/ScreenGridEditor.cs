@@ -23,8 +23,8 @@ public sealed class ScreenGridEditor : Canvas
 
     public ScreenGridEditor()
     {
-        Height = 405;
-        MinHeight = 405;
+        Height = 425;
+        MinHeight = 425;
         Background = new SolidColorBrush(global::Windows.UI.Color.FromArgb(0, 0, 0, 0));
         SizeChanged += (_, _) => Rebuild();
         PointerPressed += OnPointerPressed;
@@ -53,7 +53,7 @@ public sealed class ScreenGridEditor : Canvas
         SetLeft(description, 84); SetTop(description, 10); description.Width = Math.Max(1, GridWidth - 168); description.Height = ToolbarHeight - 10; Children.Add(description);
         AddToolbarCard(Math.Max(0, GridWidth - 76), Symbol.Remote, "New Screen");
         for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++) AddCell(row, column);
-        var instructions = new TextBlock { Text = "Drag new screens to the grid or move existing ones around.\nDrag a screen to the trashcan to delete it.\nDouble click on a screen to edit its settings.", TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, IsHitTestVisible = false, Width = GridWidth, Height = 50 };
+        var instructions = new TextBlock { Text = "Drag new screens to the grid or move existing ones around.\nDrag a screen to the trashcan to delete it.\nDouble click on a screen to edit its settings.", TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, IsHitTestVisible = false, Width = GridWidth, Height = 66 };
         SetTop(instructions, GridTop + GridHeight + 8); Children.Add(instructions);
     }
 
