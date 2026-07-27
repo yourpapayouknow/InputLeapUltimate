@@ -13,8 +13,14 @@ struct WireOracleTests {
     }
 
     @Test func testControlWireFixtures() throws {
-        let fixturePath = "/Users/mac/codexproj/InputleapUltimate/fixtures/control-wire.txt"
-        let content = try String(contentsOfFile: fixturePath, encoding: .utf8)
+        let packageDirectory = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fixtureURL = packageDirectory
+            .deletingLastPathComponent()
+            .appendingPathComponent("fixtures/control-wire.txt")
+        let content = try String(contentsOf: fixtureURL, encoding: .utf8)
         let lines = content.components(separatedBy: .newlines).filter { !$0.isEmpty }
 
         #expect(lines.count == 31, "Expected 31 control wire fixtures")
