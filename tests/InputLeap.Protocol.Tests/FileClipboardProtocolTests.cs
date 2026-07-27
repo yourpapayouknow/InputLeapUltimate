@@ -17,6 +17,10 @@ public sealed class FileClipboardProtocolTests
         CollectionAssert.AreEqual(offer.Encode(), FileClipboardMessage.Decode(offer.Encode()).Encode());
         CollectionAssert.AreEqual(request.Encode(), FileClipboardMessage.Decode(request.Encode()).Encode());
         CollectionAssert.AreEqual(cancel.Encode(), FileClipboardMessage.Decode(cancel.Encode()).Encode());
+        var fixtures = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "file-clipboard-wire.txt")).Select(line => line.Split('=', 2)[1]).ToArray();
+        CollectionAssert.AreEqual(System.Text.Encoding.UTF8.GetBytes(fixtures[0]), offer.Encode());
+        CollectionAssert.AreEqual(System.Text.Encoding.UTF8.GetBytes(fixtures[1]), request.Encode());
+        CollectionAssert.AreEqual(System.Text.Encoding.UTF8.GetBytes(fixtures[2]), cancel.Encode());
     }
 
     [TestMethod]

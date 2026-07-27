@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -58,6 +59,7 @@ public sealed record FileClipboardMessage(string Type, FileClipboardOffer? Offer
 {
     public const byte Version = 1;
     private const int MaximumEncodedSize = 256 * 1024;
+    private static readonly JsonSerializerOptions WireOptions = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { new UppercaseGuidConverter() } };
     public static FileClipboardMessage FromOffer(FileClipboardOffer offer) => new("offer", Offer: offer);
     public static FileClipboardMessage FromRequest(FileClipboardRequest request) => new("request", Request: request);
     public static FileClipboardMessage FromCancel(FileClipboardRequest request) => new("cancel", Request: request);
@@ -67,7 +69,7 @@ public sealed record FileClipboardMessage(string Type, FileClipboardOffer? Offer
         var wire = Type == "offer"
             ? new WireMessage(Version, Type, Offer!.Id, Offer.Items.Select(WireItem.From).ToArray(), null)
             : new WireMessage(Version, Type, Request!.OfferId, null, Request.ItemIds.ToArray());
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(wire);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(wire, WireOptions);
         if (bytes.Length > MaximumEncodedSize) throw new FileClipboardException(FileClipboardError.TooManyItems);
         return bytes;
     }
@@ -76,7 +78,7 @@ public sealed record FileClipboardMessage(string Type, FileClipboardOffer? Offer
     {
         if (bytes.Length > MaximumEncodedSize) throw new FileClipboardException(FileClipboardError.TooManyItems);
         WireMessage wire;
-        try { wire = JsonSerializer.Deserialize<WireMessage>(bytes) ?? throw new JsonException(); }
+        try { wire = JsonSerializer.Deserialize<WireMessage>(bytes, WireOptions) ?? throw new JsonException(); }
         catch (JsonException) { throw new FileClipboardException(FileClipboardError.InvalidMessage); }
         if (wire.Version != Version) throw new FileClipboardException(FileClipboardError.InvalidVersion);
         return wire.Type switch
@@ -88,8 +90,8 @@ public sealed record FileClipboardMessage(string Type, FileClipboardOffer? Offer
         };
     }
 
-    private sealed record WireMessage([property: JsonPropertyName("version")] byte Version, [property: JsonPropertyName("type")] string Type, [property: JsonPropertyName("offerID")] Guid OfferId, [property: JsonPropertyName("items")] WireItem[]? Items, [property: JsonPropertyName("itemIDs")] Guid[]? ItemIds);
-    private sealed record WireItem([property: JsonPropertyName("id")] Guid Id, [property: JsonPropertyName("name")] string Name, [property: JsonPropertyName("kind")] string Kind, [property: JsonPropertyName("size")] ulong Size, [property: JsonPropertyName("modifiedAtMilliseconds")] long? ModifiedAtMilliseconds, [property: JsonPropertyName("archiveFormat")] string? ArchiveFormat)
+    private sealed record WireMessage([property: JsonPropertyName("version"), JsonPropertyOrder(4)] byte Version, [property: JsonPropertyName("type"), JsonPropertyOrder(3)] string Type, [property: JsonPropertyName("offerID"), JsonPropertyOrder(2)] Guid OfferId, [property: JsonPropertyName("items"), JsonPropertyOrder(1)] WireItem[]? Items, [property: JsonPropertyName("itemIDs"), JsonPropertyOrder(0)] Guid[]? ItemIds);
+    private sealed record WireItem([property: JsonPropertyName("id"), JsonPropertyOrder(1)] Guid Id, [property: JsonPropertyName("name"), JsonPropertyOrder(4)] string Name, [property: JsonPropertyName("kind"), JsonPropertyOrder(2)] string Kind, [property: JsonPropertyName("size"), JsonPropertyOrder(5)] ulong Size, [property: JsonPropertyName("modifiedAtMilliseconds"), JsonPropertyOrder(3)] long? ModifiedAtMilliseconds, [property: JsonPropertyName("archiveFormat"), JsonPropertyOrder(0)] string? ArchiveFormat)
     {
         public static WireItem From(FileClipboardItem item) => new(item.Id, item.Name, item.Kind == FileClipboardItemKind.File ? "file" : "directory", item.Size, item.ModifiedAtMilliseconds, item.ArchiveFormat is null ? null : "zip");
         public FileClipboardItem ToItem()
@@ -98,5 +100,11 @@ public sealed record FileClipboardMessage(string Type, FileClipboardOffer? Offer
             FileClipboardArchiveFormat? archive = ArchiveFormat switch { null => null, "zip" => FileClipboardArchiveFormat.Zip, _ => throw new FileClipboardException(FileClipboardError.InvalidMessage) };
             return new FileClipboardItem(Id, Name, kind, Size, ModifiedAtMilliseconds, archive);
         }
+    }
+
+    private sealed class UppercaseGuidConverter : JsonConverter<Guid>
+    {
+        public override Guid Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => reader.TryGetGuid(out var value) ? value : throw new JsonException();
+        public override void Write(Utf8JsonWriter writer, Guid value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString("D").ToUpperInvariant());
     }
 }
