@@ -44,6 +44,18 @@ public sealed class TlsStreamTests
         Assert.AreEqual(SessionState.Ready, server.State); Assert.AreEqual(SessionState.Ready, client.State);
         await client.DisconnectAsync(); await server.StopAsync();
     }
+
+    [TestMethod]
+    public async Task RejectedServerCertificateFailsWithoutReconnect()
+    {
+        using var serverCert = Certificate("control-server"); using var clientCert = Certificate("control-client");
+        var server = new ControlServer(new ControlTlsConfiguration(serverCert, [SHA256.HashData(clientCert.RawData)], true));
+        var client = new ControlClient("tls-client", new ControlTlsConfiguration(clientCert, [new byte[32]], true, _ => false));
+        await server.StartAsync(0); await Assert.ThrowsAsync<System.Security.Authentication.AuthenticationException>(() => client.ConnectAsync("127.0.0.1", server.Port));
+        Assert.AreEqual(SessionState.Failed, client.State); await Task.Delay(1200); Assert.AreEqual(SessionState.Failed, client.State);
+        await client.DisconnectAsync(); await server.StopAsync();
+    }
+
     private static X509Certificate2 Certificate(string name)
     {
         using var key = RSA.Create(2048); var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
