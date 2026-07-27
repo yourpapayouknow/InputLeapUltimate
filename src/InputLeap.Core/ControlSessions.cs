@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using InputLeap.Protocol;
 
 namespace InputLeap.Core;
@@ -36,7 +37,12 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             Stream stream = _client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateClientAsync(stream, host, tls, _cancel.Token);
             _stream = stream; _ = ReceiveAsync(stream, _cancel.Token);
         }
-        catch { SetState(SessionState.Failed); throw; }
+        catch (AuthenticationException) { _client?.Dispose(); _client = null; SetState(SessionState.Failed); throw; }
+        catch when (_cancel?.IsCancellationRequested == true) { _client?.Dispose(); _client = null; SetState(SessionState.Disconnected); throw; }
+        catch (Exception error) when (error is SocketException or IOException)
+        {
+            _client?.Dispose(); _client = null; SetState(SessionState.Connecting); _ = ReconnectAsync(_cancel!.Token);
+        }
     }
 
     public Task SendAsync(Message message, CancellationToken cancellationToken = default)
@@ -114,14 +120,16 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
         {
             while (!token.IsCancellationRequested)
             {
+                TcpClient? client = null;
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(1), token); var client = new TcpClient(); SetState(SessionState.Connecting); await client.ConnectAsync(_host, _port, token);
+                    await Task.Delay(TimeSpan.FromSeconds(1), token); client = new TcpClient(); SetState(SessionState.Connecting); await client.ConnectAsync(_host, _port, token);
                     Stream stream = client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateClientAsync(stream, _host, tls, token);
                     _client?.Dispose(); _client = client; _stream = stream; Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); SetState(SessionState.Handshaking); _ = ReceiveAsync(stream, token); return;
                 }
                 catch (OperationCanceledException) { return; }
-                catch { SetState(SessionState.Failed); }
+                catch (AuthenticationException) { client?.Dispose(); SetState(SessionState.Failed); return; }
+                catch { client?.Dispose(); SetState(SessionState.Connecting); }
             }
         }
         finally { Interlocked.Exchange(ref _reconnecting, 0); }
