@@ -40,6 +40,14 @@ public sealed class CoreLogicTests
     }
 
     [TestMethod]
+    public async Task ServerStopReturnsInputToLocal()
+    {
+        var server = new ControlServer(); server.ConfigureInputRouting(new ServerScreenLayout("server", [["server", "client"]]));
+        await server.StartAsync(0); Assert.IsTrue(server.SwitchActiveScreen(ScreenDirection.Right));
+        await server.StopAsync(); Assert.IsFalse(server.IsInputRemote);
+    }
+
+    [TestMethod]
     public void SettingsBuildsCrossScreenLayoutAndRejectsDuplicateNames()
     {
         var settings = new InputLeapSettings(LocalScreenName: "Windows", LeftScreenName: "Mac", UpScreenName: "Linux");

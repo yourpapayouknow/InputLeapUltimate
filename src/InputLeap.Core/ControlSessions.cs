@@ -175,8 +175,8 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     public SessionState State { get; private set; } = SessionState.Disconnected;
     public int Port => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? 0;
     public int ClientCount { get { lock (_clients) return _clients.Count; } }
-    public string? ActiveScreenName => _inputRouter?.ActiveScreenName;
-    public bool IsInputRemote => _inputRouter is { IsLocal: false };
+    public string? ActiveScreenName { get { lock (_clients) return _inputRouter?.ActiveScreenName; } }
+    public bool IsInputRemote { get { lock (_clients) return _inputRouter is { IsLocal: false }; } }
     public IReadOnlyList<string> ClientNames { get { lock (_clients) return _clients.Values.Where(peer => peer.Name is not null).Select(peer => peer.Name!).ToArray(); } }
     public bool TryGetClientSize(string name, out ushort width, out ushort height)
     {
@@ -229,7 +229,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 
     public Task StopAsync()
     {
-        _cancel?.Cancel(); _listener?.Stop(); lock (_clients) { foreach (var peer in _clients.Values) peer.Client.Dispose(); _clients.Clear(); }
+        _cancel?.Cancel(); _listener?.Stop(); lock (_clients) { foreach (var peer in _clients.Values) peer.Client.Dispose(); _clients.Clear(); _inputRouter?.ReturnToLocal(); }
         SetState(SessionState.Disconnected); return Task.CompletedTask;
     }
 
@@ -260,20 +260,28 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         return await TrySendAsync(peer, ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode()), cancellationToken);
     }
 
-    public void ConfigureInputRouting(ServerScreenLayout layout) => _inputRouter = new ScreenInputRouter(layout);
-    public bool SwitchActiveScreen(ScreenDirection direction) => _inputRouter?.Switch(direction) == true;
+    public void ConfigureInputRouting(ServerScreenLayout layout) { lock (_clients) _inputRouter = new ScreenInputRouter(layout); }
+    public bool SwitchActiveScreen(ScreenDirection direction) { lock (_clients) return _inputRouter?.Switch(direction) == true; }
     public ScreenPointerRoute? EnterRemoteScreen(ScreenDirection direction, int sourceX, int sourceY, int sourceOriginX, int sourceOriginY, int sourceWidth, int sourceHeight)
-        => _inputRouter?.EnterRemote(direction, sourceX, sourceY, sourceOriginX, sourceOriginY, sourceWidth, sourceHeight, ScreenSize);
+    {
+        lock (_clients) return _inputRouter?.EnterRemote(direction, sourceX, sourceY, sourceOriginX, sourceOriginY, sourceWidth, sourceHeight, ScreenSize);
+    }
     public ScreenPointerRoute? MoveRemotePointer(int deltaX, int deltaY, int localOriginX, int localOriginY, int localWidth, int localHeight)
-        => _inputRouter?.MoveRemote(deltaX, deltaY, localOriginX, localOriginY, localWidth, localHeight, ScreenSize);
-    public void ReturnInputToLocal() => _inputRouter?.ReturnToLocal();
+    {
+        lock (_clients) return _inputRouter?.MoveRemote(deltaX, deltaY, localOriginX, localOriginY, localWidth, localHeight, ScreenSize);
+    }
+    public void ReturnInputToLocal() { lock (_clients) _inputRouter?.ReturnToLocal(); }
     public async Task ReturnInputToLocalAsync(CancellationToken cancellationToken = default)
     {
-        if (_inputRouter is { IsLocal: false }) await SendToClientAsync(_inputRouter.ActiveScreenName, new Message("COUT", []), cancellationToken);
-        _inputRouter?.ReturnToLocal();
+        string? active;
+        lock (_clients) { active = _inputRouter is { IsLocal: false } router ? router.ActiveScreenName : null; _inputRouter?.ReturnToLocal(); }
+        if (active is not null) await SendToClientAsync(active, new Message("COUT", []), cancellationToken);
     }
     public Task<bool> SendToActiveClientAsync(Message message, CancellationToken cancellationToken = default)
-        => _inputRouter is { IsLocal: false } ? SendToClientAsync(_inputRouter.ActiveScreenName, message, cancellationToken) : Task.FromResult(false);
+    {
+        string? active; lock (_clients) active = _inputRouter is { IsLocal: false } router ? router.ActiveScreenName : null;
+        return active is null ? Task.FromResult(false) : SendToClientAsync(active, message, cancellationToken);
+    }
 
     private (int Width, int Height)? ScreenSize(string name)
         => TryGetClientSize(name, out var width, out var height) ? (width, height) : null;
@@ -310,9 +318,13 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         finally
         {
             var disconnectedFilePeer = !token.IsCancellationRequested && peer is { Name: { } peerName, ProtocolMinor: >= ControlWire.Minor } ? new ControlPeer(peerName, peer.Host, peer.Width, peer.Height) : null;
-            lock (_clients) { _clients.Remove(id); foreach (var offer in _fileOfferSources.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray()) _fileOfferSources.Remove(offer); } client.Dispose(); peer?.SendGate.Dispose();
+            lock (_clients)
+            {
+                _clients.Remove(id); foreach (var offer in _fileOfferSources.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray()) _fileOfferSources.Remove(offer);
+                if (peer?.Name is { } name && _inputRouter is { IsLocal: false } router && string.Equals(router.ActiveScreenName, name, StringComparison.OrdinalIgnoreCase)) router.ReturnToLocal();
+            }
+            client.Dispose(); peer?.SendGate.Dispose();
             if (disconnectedFilePeer is not null) FileClipboardPeerDisconnected?.Invoke(disconnectedFilePeer);
-            if (peer?.Name is { } name && _inputRouter is { IsLocal: false } router && string.Equals(router.ActiveScreenName, name, StringComparison.OrdinalIgnoreCase)) router.ReturnToLocal();
             if (!token.IsCancellationRequested && ClientCount == 0) SetState(SessionState.Connecting);
         }
     }
