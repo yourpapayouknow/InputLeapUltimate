@@ -77,6 +77,57 @@ func validatedQUICMessageLength(_ data: Data, maximum: Int = quicMaximumMessageS
     return length
 }
 
+private func sendQUICMessage(_ message: QUICFileMessage, over connection: NWConnection) async throws {
+    let jsonData = try JSONEncoder().encode(message)
+    guard jsonData.count <= quicMaximumMessageSize else { throw QUICTransferError.invalidMessageLength }
+    var length = UInt32(jsonData.count).bigEndian
+    var framed = Data()
+    withUnsafeBytes(of: &length) { framed.append(contentsOf: $0) }
+    framed.append(jsonData)
+
+    return try await withCheckedThrowingContinuation { continuation in
+        connection.send(content: framed, completion: .contentProcessed({ error in
+            if let error {
+                continuation.resume(throwing: error)
+            } else {
+                continuation.resume()
+            }
+        }))
+    }
+}
+
+private func receiveQUICMessageData(from connection: NWConnection) async throws -> Data {
+    return try await withCheckedThrowingContinuation { continuation in
+        connection.receive(minimumIncompleteLength: 4, maximumLength: 4) { lengthData, _, _, error in
+            if let error {
+                continuation.resume(throwing: error)
+                return
+            }
+            guard let lengthData else {
+                continuation.resume(throwing: QUICTransferError.invalidMessageLength)
+                return
+            }
+            let length: Int
+            do {
+                length = try validatedQUICMessageLength(lengthData)
+            } catch {
+                continuation.resume(throwing: error)
+                return
+            }
+
+            connection.receive(minimumIncompleteLength: length, maximumLength: length) { bodyData, _, _, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let bodyData, bodyData.count == length {
+                    continuation.resume(returning: bodyData)
+                } else {
+                    continuation.resume(throwing: QUICTransferError.invalidMessageLength)
+                }
+            }
+        }
+    }
+}
+
 func nextQUICReceivedSize(offset: UInt64, dataCount: Int, receivedSize: UInt64, fileSize: UInt64) -> UInt64? {
     guard offset == receivedSize, dataCount <= quicChunkSize else { return nil }
     let (nextSize, overflow) = receivedSize.addingReportingOverflow(UInt64(dataCount))
@@ -220,10 +271,10 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         )
 
         let offerMsg = QUICFileMessage.offer(manifest: [manifest])
-        try await sendMessage(offerMsg, over: conn)
+        try await sendQUICMessage(offerMsg, over: conn)
 
         // Read response
-        let respData = try await receiveMessageData(from: conn)
+        let respData = try await receiveQUICMessageData(from: conn)
         let resp = try JSONDecoder().decode(QUICFileMessage.self, from: respData)
 
         switch resp {
@@ -242,69 +293,19 @@ public final class QUICFileTransferSender: @unchecked Sendable {
 
         while let data = try fileHandle.read(upToCount: quicChunkSize), !data.isEmpty {
             let chunkMsg = QUICFileMessage.chunk(offset: offset, data: data)
-            try await sendMessage(chunkMsg, over: conn)
+            try await sendQUICMessage(chunkMsg, over: conn)
             offset += UInt64(data.count)
         }
 
         let completeMsg = QUICFileMessage.complete(sha256: shaStr)
-        try await sendMessage(completeMsg, over: conn)
+        try await sendQUICMessage(completeMsg, over: conn)
 
-        let acknowledgementData = try await receiveMessageData(from: conn)
+        let acknowledgementData = try await receiveQUICMessageData(from: conn)
         let acknowledgement = try JSONDecoder().decode(QUICFileMessage.self, from: acknowledgementData)
         guard case .complete(let receivedSHA) = acknowledgement,
               receivedSHA == shaStr else { throw QUICTransferError.checksumMismatch }
     }
 
-    private func sendMessage(_ msg: QUICFileMessage, over conn: NWConnection) async throws {
-        let jsonData = try JSONEncoder().encode(msg)
-        guard jsonData.count <= quicMaximumMessageSize else { throw QUICTransferError.invalidMessageLength }
-        var len = UInt32(jsonData.count).bigEndian
-        var framed = Data()
-        withUnsafeBytes(of: &len) { framed.append(contentsOf: $0) }
-        framed.append(jsonData)
-
-        return try await withCheckedThrowingContinuation { continuation in
-            conn.send(content: framed, completion: .contentProcessed({ error in
-                if let error = error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            }))
-        }
-    }
-
-    private func receiveMessageData(from conn: NWConnection) async throws -> Data {
-        return try await withCheckedThrowingContinuation { continuation in
-            conn.receive(minimumIncompleteLength: 4, maximumLength: 4) { lenData, _, _, err in
-                if let err = err {
-                    continuation.resume(throwing: err)
-                    return
-                }
-                guard let lenData else {
-                    continuation.resume(throwing: QUICTransferError.invalidMessageLength)
-                    return
-                }
-                let length: Int
-                do {
-                    length = try validatedQUICMessageLength(lenData)
-                } catch {
-                    continuation.resume(throwing: error)
-                    return
-                }
-
-                conn.receive(minimumIncompleteLength: length, maximumLength: length) { bodyData, _, _, err in
-                    if let err = err {
-                        continuation.resume(throwing: err)
-                    } else if let bodyData, bodyData.count == length {
-                        continuation.resume(returning: bodyData)
-                    } else {
-                        continuation.resume(throwing: QUICTransferError.invalidMessageLength)
-                    }
-                }
-            }
-        }
-    }
 }
 
 public final class QUICFileTransferReceiver: @unchecked Sendable {
@@ -383,7 +384,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
 
     private func processIncomingTransfer(over conn: NWConnection) async throws {
         // Read offer
-        let offerData = try await receiveMessageData(from: conn)
+        let offerData = try await receiveQUICMessageData(from: conn)
         let offerMsg = try JSONDecoder().decode(QUICFileMessage.self, from: offerData)
 
         guard case .offer(let manifestList) = offerMsg,
@@ -391,7 +392,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
               let manifest = manifestList.first,
               manifest.fileSize <= maximumFileSize else {
             let rejectMsg = QUICFileMessage.reject(reason: "Invalid offer")
-            try await sendMessage(rejectMsg, over: conn)
+            try await sendQUICMessage(rejectMsg, over: conn)
             return
         }
 
@@ -399,7 +400,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         let safeFileName = (manifest.fileName as NSString).lastPathComponent
         guard !safeFileName.isEmpty && safeFileName != ".." && safeFileName != "." else {
             let rejectMsg = QUICFileMessage.reject(reason: "Unsafe file name")
-            try await sendMessage(rejectMsg, over: conn)
+            try await sendQUICMessage(rejectMsg, over: conn)
             return
         }
 
@@ -415,7 +416,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
 
         // Accept transfer
         let acceptMsg = QUICFileMessage.accept
-        try await sendMessage(acceptMsg, over: conn)
+        try await sendQUICMessage(acceptMsg, over: conn)
 
         // Temporary file
         let tempURL = transferDirectory.appendingPathComponent(".inputleap_tmp_\(UUID().uuidString)")
@@ -436,7 +437,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         }
 
         while true {
-            let msgData = try await receiveMessageData(from: conn)
+            let msgData = try await receiveQUICMessageData(from: conn)
             let msg = try JSONDecoder().decode(QUICFileMessage.self, from: msgData)
 
             switch msg {
@@ -462,7 +463,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                     committed = true
                     onFileReceived(manifest.transferID, finalURL)
                     print("[QUIC Receiver] File successfully received and verified: \(finalURL.path)")
-                    try? await sendMessage(.complete(sha256: actualSHA), over: conn)
+                    try? await sendQUICMessage(.complete(sha256: actualSHA), over: conn)
                     return
                 } else {
                     throw QUICTransferError.checksumMismatch
@@ -475,54 +476,4 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         }
     }
 
-    private func sendMessage(_ msg: QUICFileMessage, over conn: NWConnection) async throws {
-        let jsonData = try JSONEncoder().encode(msg)
-        guard jsonData.count <= quicMaximumMessageSize else { throw QUICTransferError.invalidMessageLength }
-        var len = UInt32(jsonData.count).bigEndian
-        var framed = Data()
-        withUnsafeBytes(of: &len) { framed.append(contentsOf: $0) }
-        framed.append(jsonData)
-
-        return try await withCheckedThrowingContinuation { continuation in
-            conn.send(content: framed, completion: .contentProcessed({ error in
-                if let error = error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            }))
-        }
-    }
-
-    private func receiveMessageData(from conn: NWConnection) async throws -> Data {
-        return try await withCheckedThrowingContinuation { continuation in
-            conn.receive(minimumIncompleteLength: 4, maximumLength: 4) { lenData, _, _, err in
-                if let err = err {
-                    continuation.resume(throwing: err)
-                    return
-                }
-                guard let lenData else {
-                    continuation.resume(throwing: QUICTransferError.invalidMessageLength)
-                    return
-                }
-                let length: Int
-                do {
-                    length = try validatedQUICMessageLength(lenData)
-                } catch {
-                    continuation.resume(throwing: error)
-                    return
-                }
-
-                conn.receive(minimumIncompleteLength: length, maximumLength: length) { bodyData, _, _, err in
-                    if let err = err {
-                        continuation.resume(throwing: err)
-                    } else if let bodyData, bodyData.count == length {
-                        continuation.resume(returning: bodyData)
-                    } else {
-                        continuation.resume(throwing: QUICTransferError.invalidMessageLength)
-                    }
-                }
-            }
-        }
-    }
 }
