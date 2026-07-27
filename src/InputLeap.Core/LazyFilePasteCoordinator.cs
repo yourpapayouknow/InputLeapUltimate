@@ -21,6 +21,7 @@ public sealed class LazyFilePasteCoordinator
     {
         lock (_gate)
         {
+            foreach (var entry in _entries.Values) entry.Completion.TrySetResult(null);
             _entries.Clear();
             foreach (var item in offer.Items) _entries[item.Id] = new Entry(offer, item, sendRequest);
         }
@@ -45,7 +46,7 @@ public sealed class LazyFilePasteCoordinator
 
     public void Cancel(FileClipboardRequest request)
     {
-        lock (_gate) foreach (var id in request.ItemIds.Where(id => _entries.TryGetValue(id, out var entry) && entry.Offer.Id == request.OfferId)) _entries[id].Completion.TrySetResult(null);
+        lock (_gate) foreach (var id in request.ItemIds.Where(id => _entries.TryGetValue(id, out var entry) && entry.Offer.Id == request.OfferId)) { _entries[id].Completion.TrySetResult(null); _entries.Remove(id); }
     }
 
     public void CancelAll()

@@ -21,9 +21,19 @@ public sealed class LazyFilePasteCoordinatorTests
     [TestMethod]
     public async Task CancelWakesPendingPaste()
     {
-        var offerId = Guid.NewGuid(); var itemId = Guid.NewGuid(); var coordinator = new LazyFilePasteCoordinator();
-        coordinator.Install(new FileClipboardOffer(offerId, [new FileClipboardItem(itemId, "a.txt", FileClipboardItemKind.File, 1)]), _ => { });
-        var pending = coordinator.ResolveAsync(itemId); coordinator.Cancel(new FileClipboardRequest(offerId, [itemId]));
+        var offerId = Guid.NewGuid(); var requestedId = Guid.NewGuid(); var idleId = Guid.NewGuid(); var calls = 0; var coordinator = new LazyFilePasteCoordinator();
+        coordinator.Install(new FileClipboardOffer(offerId, [new FileClipboardItem(requestedId, "a.txt", FileClipboardItemKind.File, 1), new FileClipboardItem(idleId, "b.txt", FileClipboardItemKind.File, 1)]), _ => calls++);
+        var pending = coordinator.ResolveAsync(requestedId); coordinator.Cancel(new FileClipboardRequest(offerId, [requestedId, idleId]));
+        Assert.IsNull(await pending); Assert.IsNull(await coordinator.ResolveAsync(idleId)); Assert.AreEqual(1, calls);
+    }
+
+    [TestMethod]
+    public async Task NewOfferWakesPendingPaste()
+    {
+        var itemId = Guid.NewGuid(); var coordinator = new LazyFilePasteCoordinator();
+        coordinator.Install(new FileClipboardOffer(Guid.NewGuid(), [new FileClipboardItem(itemId, "old.txt", FileClipboardItemKind.File, 1)]), _ => { });
+        var pending = coordinator.ResolveAsync(itemId);
+        coordinator.Install(new FileClipboardOffer(Guid.NewGuid(), [new FileClipboardItem(Guid.NewGuid(), "new.txt", FileClipboardItemKind.File, 1)]), _ => { });
         Assert.IsNull(await pending);
     }
 }
