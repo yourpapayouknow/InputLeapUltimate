@@ -159,7 +159,7 @@ public sealed partial class MainPage : Page
         var message = ControlMessages.Clipboard(0, unchecked(++_clipboardSequence), 0, TextClipboardCodec.Encode(text));
         try
         {
-            if (RoleSelection.SelectedIndex == 0 && _server.TryGetFileClipboardPeer(out var peer)) await _server.SendToClientAsync(peer.Name, message);
+            if (RoleSelection.SelectedIndex == 0 && _server.TryGetClipboardPeer(out var peer)) await _server.SendToClientAsync(peer.Name, message);
             else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready) await _client.SendAsync(message);
         }
         catch { UpdateState(SessionState.Failed); }

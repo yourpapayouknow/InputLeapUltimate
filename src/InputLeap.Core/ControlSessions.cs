@@ -175,9 +175,17 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     {
         lock (_clients)
         {
-            var name = _inputRouter is { IsLocal: false } router ? router.ActiveScreenName : null;
-            var active = name is null ? (_clients.Count == 1 ? _clients.Values.First() : null) : _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+            var active = SelectedClipboardPeer();
             if (active is not { Name: { } peerName, ProtocolMinor: >= ControlWire.Minor }) { peer = default!; return false; }
+            peer = new ControlPeer(peerName, active.Host, active.Width, active.Height); return true;
+        }
+    }
+    public bool TryGetClipboardPeer(out ControlPeer peer)
+    {
+        lock (_clients)
+        {
+            var active = SelectedClipboardPeer();
+            if (active?.Name is not { } peerName) { peer = default!; return false; }
             peer = new ControlPeer(peerName, active.Host, active.Width, active.Height); return true;
         }
     }
@@ -238,6 +246,12 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 
     private (int Width, int Height)? ScreenSize(string name)
         => TryGetClientSize(name, out var width, out var height) ? (width, height) : null;
+
+    private Peer? SelectedClipboardPeer()
+    {
+        var name = _inputRouter is { IsLocal: false } router ? router.ActiveScreenName : null;
+        return name is null ? (_clients.Count == 1 ? _clients.Values.First() : null) : _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
 
     private async Task AcceptAsync(CancellationToken token)
     {
