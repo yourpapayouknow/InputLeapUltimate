@@ -30,22 +30,26 @@ public sealed class DelayedFileDropClipboard(Func<Task<IReadOnlyList<string>>> r
 
     private void Run()
     {
+        DelayedFileDropDataObject? dataObject = null; var initialized = false;
         try
         {
             if (OleInitialize(0) < 0) throw new COMException("OLE initialization failed.");
+            initialized = true;
             PeekMessage(out _, 0, 0, 0, 0); _threadId = GetCurrentThreadId();
-            if (OleSetClipboard(new DelayedFileDropDataObject(resolvePaths)) < 0) throw new COMException("OleSetClipboard failed.");
+            dataObject = new DelayedFileDropDataObject(resolvePaths);
+            if (OleSetClipboard(dataObject) < 0) throw new COMException("OleSetClipboard failed.");
             _ready.Set();
             while (GetMessage(out var message, 0, 0, 0) > 0) { TranslateMessage(ref message); DispatchMessage(ref message); }
-            OleSetClipboard(null); OleUninitialize();
         }
         catch (Exception error) { _error = error; _ready.Set(); }
+        finally { if (dataObject is not null && OleIsCurrentClipboard(dataObject) == 0) OleSetClipboard(null); if (initialized) OleUninitialize(); }
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Msg { public nint Window; public uint Message; public nuint WParam; public nint LParam; public uint Time; public int X, Y; public uint Private; }
     [DllImport("ole32.dll")] private static extern int OleInitialize(nint reserved);
     [DllImport("ole32.dll")] private static extern void OleUninitialize();
     [DllImport("ole32.dll")] private static extern int OleSetClipboard(IDataObject? data);
+    [DllImport("ole32.dll")] private static extern int OleIsCurrentClipboard(IDataObject data);
     [DllImport("user32.dll")] private static extern bool PeekMessage(out Msg message, nint window, uint min, uint max, uint remove);
     [DllImport("user32.dll")] private static extern int GetMessage(out Msg message, nint window, uint min, uint max);
     [DllImport("user32.dll")] private static extern bool TranslateMessage(ref Msg message);
