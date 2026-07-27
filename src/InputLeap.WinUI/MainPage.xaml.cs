@@ -22,7 +22,6 @@ public sealed partial class MainPage : Page
     private ControlTlsConfiguration? _tls;
     private QuicFileTransferReceiver? _fileReceiver;
     private FileClipboardOfferSource? _outgoingFiles;
-    private readonly Dictionary<Guid, FileClipboardItem> _incomingFiles = [];
     private string TransferCache => string.IsNullOrWhiteSpace(_settings.FileTransferDirectory) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "Transfers") : _settings.FileTransferDirectory;
     private uint _clipboardSequence;
     private bool _loadingSettings;
@@ -54,7 +53,7 @@ public sealed partial class MainPage : Page
     }
 
     public void AttachClipboardListener(nint window) { _window = window; _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.FilesChanged += SendFileOfferAsync; _clipboard.Attach(); }
-    public void DetachClipboardListener() { _clipboard?.Dispose(); _fileDropClipboard?.Dispose(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; _filePaste.CancelAll(); }
+    public void DetachClipboardListener() { _clipboard?.Dispose(); ClearFileClipboardState(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
     private void SettingsValueChanged(object sender, RoutedEventArgs args)
@@ -185,7 +184,7 @@ public sealed partial class MainPage : Page
         {
             if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer)
             {
-                foreach (var item in offer.Items) _incomingFiles[item.Id] = item;
+                _outgoingFiles = null;
                 _filePaste.Install(offer, SendFileRequest); _fileDropClipboard?.Dispose();
                 _fileDropClipboard = new DelayedFileDropClipboard(async () =>
                 {
@@ -352,12 +351,11 @@ public sealed partial class MainPage : Page
 
     private async void SendFileOfferAsync(IReadOnlyList<string> paths)
     {
+        ClearFileClipboardState();
         var running = RoleSelection.SelectedIndex == 0
             ? _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready
             : _client.State == SessionState.Ready;
         if (!_settings.FileTransferEnabled || !running) return;
-        _outgoingFiles = null;
-        _filePaste.CancelAll();
         if (paths.Count == 0) return;
         try
         {
@@ -391,9 +389,14 @@ public sealed partial class MainPage : Page
 
     private void CompleteIncomingFile(Guid? transferId, string path)
     {
-        if (transferId is not { } itemId || !_incomingFiles.Remove(itemId, out var item)) return;
+        if (transferId is not { } itemId || _filePaste.Item(itemId) is not { } item) return;
         try { _filePaste.Complete(itemId, new IncomingFileTransferService(Path.Combine(TransferCache, "expanded")).Complete(item, path)); }
         catch { _filePaste.Fail(itemId); DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed)); }
+    }
+
+    private void ClearFileClipboardState()
+    {
+        _outgoingFiles = null; _filePaste.CancelAll(); _fileDropClipboard?.Dispose(); _fileDropClipboard = null;
     }
 
     private string T(string key) => UiStrings.Get(_settings.Language, key);
@@ -414,7 +417,8 @@ public sealed partial class MainPage : Page
 
     private void UpdateState(SessionState state)
     {
-        if (state is SessionState.Disconnected or SessionState.Connecting or SessionState.Failed) { try { _remoteInput.ReleaseModifiers(); } catch { } }
+        if (!DispatcherQueue.HasThreadAccess) { DispatcherQueue.TryEnqueue(() => UpdateState(state)); return; }
+        if (state is SessionState.Disconnected or SessionState.Connecting or SessionState.Failed) { try { _remoteInput.ReleaseModifiers(); } catch { } ClearFileClipboardState(); }
         SessionStateChanged?.Invoke(state);
         StatusTitle.Text = T(state.ToString());
         StatusMessage.Text = state switch

@@ -39,6 +39,11 @@ public sealed class LazyFilePasteCoordinator
         return entry.Completion.Task;
     }
 
+    public FileClipboardItem? Item(Guid transferId)
+    {
+        lock (_gate) return _entries.TryGetValue(transferId, out var entry) ? entry.Item : null;
+    }
+
     public void Complete(Guid transferId, string path)
     {
         lock (_gate) if (_entries.TryGetValue(transferId, out var entry)) entry.Completion.TrySetResult(path);
