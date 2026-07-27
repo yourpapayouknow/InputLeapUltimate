@@ -10,8 +10,9 @@ public sealed class ControlTlsTests
     [TestMethod]
     public void FingerprintsRoundTripAndPinCertificates()
     {
-        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()); var path = Path.Combine(directory, "trusted-servers.txt"); var fingerprint = SHA256.HashData([1, 2, 3]);
-        InputLeapFingerprints.Trust(path, fingerprint); CollectionAssert.AreEqual(fingerprint, InputLeapFingerprints.Read(path).Single());
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()); var path = Path.Combine(directory, "trusted-servers.txt"); var fingerprint = SHA256.HashData([1, 2, 3]); var existing = SHA256.HashData([4, 5, 6]);
+        Directory.CreateDirectory(directory); File.WriteAllText(path, $"v2:sha256:{Convert.ToHexStringLower(existing)}");
+        InputLeapFingerprints.Trust(path, fingerprint); var stored = InputLeapFingerprints.Read(path); Assert.HasCount(2, stored); CollectionAssert.AreEqual(fingerprint, stored[1]); Directory.Delete(directory, true);
         using var cert = CreateCertificate(); var config = new ControlTlsConfiguration(cert, [SHA256.HashData(cert.RawData)], true);
         Assert.IsTrue(config.Trusts(cert)); Assert.IsFalse(config.Trusts(null)); Assert.AreEqual(95, InputLeapFingerprints.Format(fingerprint).Length);
     }

@@ -34,6 +34,8 @@ public sealed class ControlTlsConfiguration
 
 public static class InputLeapFingerprints
 {
+    private static readonly object TrustGate = new();
+
     public static IReadOnlyList<byte[]> Read(string path)
     {
         var fingerprints = File.ReadLines(path).Select(line => line.Split(':', 3)).Where(parts => parts.Length == 3 && parts[0] == "v2" && parts[1] == "sha256").Select(parts => TryParse(parts[2])).Where(x => x is not null).Cast<byte[]>().ToArray();
@@ -43,10 +45,20 @@ public static class InputLeapFingerprints
     {
         if (fingerprint.Length != 32) throw new ArgumentException("Fingerprint must be SHA-256.", nameof(fingerprint));
         var line = $"v2:sha256:{Convert.ToHexStringLower(fingerprint)}";
-        var existing = File.Exists(path) ? File.ReadAllLines(path) : [];
-        if (existing.Contains(line, StringComparer.Ordinal)) return;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.AppendAllText(path, line + Environment.NewLine);
+        lock (TrustGate)
+        {
+            var existing = File.Exists(path) ? File.ReadAllText(path) : "";
+            if (existing.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Contains(line, StringComparer.Ordinal)) return;
+            var directory = Path.GetDirectoryName(path)!; Directory.CreateDirectory(directory);
+            var temporary = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                var separator = existing.Length == 0 || existing.EndsWith('\n') ? "" : Environment.NewLine;
+                File.WriteAllText(temporary, existing + separator + line + Environment.NewLine);
+                File.Move(temporary, path, true);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
     }
     public static string Format(byte[] fingerprint) => fingerprint.Length == 32 ? Convert.ToHexString(fingerprint).Chunk(2).Select(x => new string(x)).Aggregate((a, b) => a + ":" + b) : throw new ArgumentException("Fingerprint must be SHA-256.");
     private static byte[]? TryParse(string value)
