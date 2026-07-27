@@ -4,11 +4,26 @@ using System.Text;
 
 namespace InputLeap.Windows;
 
+[ComVisible(true)]
+[Guid("3D8B0590-F691-11D2-8EA9-006097DF5BD4")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IDataObjectAsyncCapability
+{
+    void SetAsyncMode([MarshalAs(UnmanagedType.Bool)] bool asyncMode);
+    void GetAsyncMode([MarshalAs(UnmanagedType.Bool)] out bool asyncMode);
+    void StartOperation(nint reserved);
+    void InOperation([MarshalAs(UnmanagedType.Bool)] out bool inOperation);
+    void EndOperation(int result, nint reserved, uint effects);
+}
+
 /// <summary>Explorer asks this COM data object for CF_HDROP only when the user pastes.</summary>
-public sealed class DelayedFileDropDataObject(Func<Task<IReadOnlyList<string>>> resolvePaths) : IDataObject
+[ComVisible(true)]
+public sealed class DelayedFileDropDataObject(Func<Task<IReadOnlyList<string>>> resolvePaths) : IDataObject, IDataObjectAsyncCapability
 {
     private const short CfHDrop = 15;
     private const uint GmemMoveable = 0x0002;
+    private volatile bool _asyncMode;
+    private volatile bool _inOperation;
 
     public void GetData(ref FORMATETC format, out STGMEDIUM medium)
     {
@@ -26,6 +41,11 @@ public sealed class DelayedFileDropDataObject(Func<Task<IReadOnlyList<string>>> 
     public int DAdvise(ref FORMATETC format, ADVF advf, IAdviseSink adviseSink, out int connection) { connection = 0; return unchecked((int)0x80004001); }
     public void DUnadvise(int connection) => throw new COMException("Not supported.", unchecked((int)0x80004001));
     public int EnumDAdvise(out IEnumSTATDATA enumAdvise) { enumAdvise = null!; return unchecked((int)0x80004001); }
+    public void SetAsyncMode(bool asyncMode) => _asyncMode = asyncMode;
+    public void GetAsyncMode(out bool asyncMode) => asyncMode = _asyncMode;
+    public void StartOperation(nint reserved) => _inOperation = true;
+    public void InOperation(out bool inOperation) => inOperation = _inOperation;
+    public void EndOperation(int result, nint reserved, uint effects) => _inOperation = false;
 
     private static nint CreateDropFiles(IReadOnlyList<string> paths)
     {

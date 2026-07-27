@@ -17,4 +17,13 @@ public sealed class DelayedFileDropDataObjectTests
         try { Assert.AreEqual(1, calls); Assert.AreEqual(TYMED.TYMED_HGLOBAL, medium.tymed); Assert.AreNotEqual(0, medium.unionmember); }
         finally { Marshal.FreeHGlobal(medium.unionmember); }
     }
+
+    [TestMethod]
+    public void ExposesShellAsyncOperationState()
+    {
+        IDataObjectAsyncCapability data = new DelayedFileDropDataObject(() => Task.FromResult<IReadOnlyList<string>>([]));
+        data.SetAsyncMode(true); data.GetAsyncMode(out var asyncMode); Assert.IsTrue(asyncMode);
+        data.StartOperation(0); data.InOperation(out var active); Assert.IsTrue(active);
+        data.EndOperation(0, 0, 0); data.InOperation(out active); Assert.IsFalse(active);
+    }
 }
