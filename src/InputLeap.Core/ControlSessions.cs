@@ -8,7 +8,7 @@ namespace InputLeap.Core;
 public enum SessionState { Disconnected, Connecting, Handshaking, Ready, Failed }
 public sealed record ControlPeer(string Name, string Host, ushort Width, ushort Height);
 
-public sealed class ControlClient(string name, ControlTlsConfiguration? tls = null)
+public sealed class ControlClient(string name, ControlTlsConfiguration? tls = null, Func<(ushort Width, ushort Height)>? screenSize = null)
 {
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private TcpClient? _client;
@@ -77,7 +77,8 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 if (hello.Major != ControlWire.Major) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
                 Interlocked.Exchange(ref _negotiatedProtocolMinor, Math.Min(hello.Minor, ControlWire.Minor));
                 await SendAsync(ControlWire.HelloBack(name, ControlWire.Major, Math.Min(hello.Minor, ControlWire.Minor)), stream, token); break;
-            case "QINF": await SendAsync(ControlWire.Info(1920, 1080), stream, token); break;
+            case "QINF":
+                var (width, height) = screenSize?.Invoke() ?? ((ushort)1920, (ushort)1080); await SendAsync(ControlWire.Info(width, height), stream, token); break;
             case "CIAK": break;
             case "CROP": Options = new ClientOptions(); break;
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;

@@ -11,7 +11,7 @@ public sealed partial class MainPage : Page
     public event Action<SessionState>? SessionStateChanged;
     public event Action<bool>? ServerConfigurationVisibilityChanged;
     private ControlServer _server = new();
-    private ControlClient _client = new(Environment.MachineName);
+    private ControlClient _client = new(Environment.MachineName, screenSize: DesktopSize);
     private readonly RemoteInputApplier _remoteInput = new(new WindowsInputInjector());
     private readonly LazyFilePasteCoordinator _filePaste = new();
     private readonly InputLeapSettingsStore _settingsStore = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "settings.json"));
@@ -319,12 +319,18 @@ public sealed partial class MainPage : Page
     private void ConfigureTlsSessions(bool serverRole)
     {
         var clientName = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
-        if (!_settings.UseTls) { _tls = null; _server = new ControlServer(); _client = new ControlClient(clientName); WireSessions(); return; }
+        if (!_settings.UseTls) { _tls = null; _server = new ControlServer(); _client = new ControlClient(clientName, screenSize: DesktopSize); WireSessions(); return; }
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "SSL");
         var trustedPath = Path.Combine(directory, "Fingerprints", serverRole ? "TrustedClients.txt" : "TrustedServers.txt");
         var trusted = File.Exists(trustedPath) ? InputLeapFingerprints.Read(trustedPath) : [];
         _tls = ControlTlsConfiguration.FromPem(Path.Combine(directory, "InputLeap.pem"), trusted, true, fingerprint => ConfirmTrust(trustedPath, fingerprint));
-        _server = new ControlServer(_tls); _client = new ControlClient(clientName, _tls); WireSessions();
+        _server = new ControlServer(_tls); _client = new ControlClient(clientName, _tls, DesktopSize); WireSessions();
+    }
+
+    private static (ushort Width, ushort Height) DesktopSize()
+    {
+        var bounds = VirtualDesktopBounds.Current;
+        return ((ushort)Math.Clamp(bounds.Width, 0, ushort.MaxValue), (ushort)Math.Clamp(bounds.Height, 0, ushort.MaxValue));
     }
 
     private bool ConfirmTrust(string path, byte[] fingerprint)

@@ -118,6 +118,18 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task ClientReportsCurrentScreenSize()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        var client = new ControlClient("windows-test", screenSize: () => (3000, 2000)); var accept = listener.AcceptTcpClientAsync();
+        await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port); using var peer = await accept; var stream = peer.GetStream();
+        await stream.WriteAsync(ControlWire.Hello().EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.QueryInfo().EncodeFramed()); var info = ControlWire.ReadInfo(await ReadMessageAsync(stream));
+        Assert.AreEqual((ushort)3000, info.Width); Assert.AreEqual((ushort)2000, info.Height);
+        await client.DisconnectAsync(); listener.Stop();
+    }
+
+    [TestMethod]
     public async Task ClientAnswersKeepAliveWithKeepAliveAndNoOp()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
