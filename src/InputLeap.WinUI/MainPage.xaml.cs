@@ -252,7 +252,7 @@ public sealed partial class MainPage : Page
     }
     private async void SendFileMenu_Click(object sender, RoutedEventArgs e)
     {
-        var host = RoleSelection.SelectedIndex == 0 && _server.TryGetActivePeer(out var peer) ? peer.Host : RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready ? _settings.ServerHost : null;
+        var host = RoleSelection.SelectedIndex == 0 && _server.TryGetClipboardPeer(out var peer) ? peer.Host : RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready ? _settings.ServerHost : null;
         if (!_settings.FileTransferEnabled || _tls is null || host is null) return;
         var picker = new global::Windows.Storage.Pickers.FileOpenPicker(); picker.FileTypeFilter.Add("*"); WinRT.Interop.InitializeWithWindow.Initialize(picker, _window);
         var file = await picker.PickSingleFileAsync(); if (file is null) return;
