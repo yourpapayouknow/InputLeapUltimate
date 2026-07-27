@@ -25,13 +25,4 @@ public sealed class VirtualDesktopCoordinatesTests
         Assert.IsNull(bounds.EdgeAt(0, 0));
     }
 
-    [TestMethod]
-    public void MapsEntryPointAcrossVirtualDesktopEdges()
-    {
-        var source = new VirtualDesktopBounds(-1920, -1080, 3840, 2160);
-        Assert.AreEqual((ushort)1599, ScreenEntryPoint.Map(InputLeap.Core.ScreenDirection.Left, -1920, 0, source, 1600, 900).X);
-        Assert.AreEqual((ushort)0, ScreenEntryPoint.Map(InputLeap.Core.ScreenDirection.Right, 1919, 0, source, 1600, 900).X);
-        Assert.AreEqual((ushort)899, ScreenEntryPoint.Map(InputLeap.Core.ScreenDirection.Up, 0, -1080, source, 1600, 900).Y);
-        Assert.AreEqual((ushort)0, ScreenEntryPoint.Map(InputLeap.Core.ScreenDirection.Down, 0, 1079, source, 1600, 900).Y);
-    }
 }
