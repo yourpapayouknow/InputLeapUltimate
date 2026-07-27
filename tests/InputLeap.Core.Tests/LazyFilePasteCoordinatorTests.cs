@@ -45,4 +45,14 @@ public sealed class LazyFilePasteCoordinatorTests
         var pending = coordinator.ResolveAsync(itemId); coordinator.HandleSessionState(SessionState.Connecting);
         Assert.IsNull(await pending);
     }
+
+    [TestMethod]
+    public async Task FailedItemDoesNotCancelOtherItems()
+    {
+        var failedId = Guid.NewGuid(); var completedId = Guid.NewGuid(); var coordinator = new LazyFilePasteCoordinator();
+        coordinator.Install(new FileClipboardOffer(Guid.NewGuid(), [new FileClipboardItem(failedId, "bad", FileClipboardItemKind.Directory, 0, archiveFormat: FileClipboardArchiveFormat.Zip), new FileClipboardItem(completedId, "good.txt", FileClipboardItemKind.File, 1)]), _ => { });
+        var failed = coordinator.ResolveAsync(failedId); var completed = coordinator.ResolveAsync(completedId);
+        coordinator.Fail(failedId); coordinator.Complete(completedId, "C:\\cache\\good.txt");
+        Assert.IsNull(await failed); Assert.AreEqual("C:\\cache\\good.txt", await completed);
+    }
 }

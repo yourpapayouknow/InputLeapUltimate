@@ -387,7 +387,7 @@ public sealed partial class MainPage : Page
     {
         if (transferId is not { } itemId || !_incomingFiles.Remove(itemId, out var item)) return;
         try { _filePaste.Complete(itemId, new IncomingFileTransferService(Path.Combine(TransferCache, "expanded")).Complete(item, path)); }
-        catch { _filePaste.CancelAll(); DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed)); }
+        catch { _filePaste.Fail(itemId); DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed)); }
     }
 
     private string T(string key) => UiStrings.Get(_settings.Language, key);

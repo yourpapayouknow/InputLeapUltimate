@@ -44,6 +44,11 @@ public sealed class LazyFilePasteCoordinator
         lock (_gate) if (_entries.TryGetValue(transferId, out var entry)) entry.Completion.TrySetResult(path);
     }
 
+    public void Fail(Guid transferId)
+    {
+        lock (_gate) if (_entries.Remove(transferId, out var entry)) entry.Completion.TrySetResult(null);
+    }
+
     public void Cancel(FileClipboardRequest request)
     {
         lock (_gate) foreach (var id in request.ItemIds.Where(id => _entries.TryGetValue(id, out var entry) && entry.Offer.Id == request.OfferId)) { _entries[id].Completion.TrySetResult(null); _entries.Remove(id); }
