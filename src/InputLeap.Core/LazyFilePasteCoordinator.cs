@@ -53,4 +53,9 @@ public sealed class LazyFilePasteCoordinator
     {
         lock (_gate) { foreach (var entry in _entries.Values) entry.Completion.TrySetResult(null); _entries.Clear(); }
     }
+
+    public void HandleSessionState(SessionState state)
+    {
+        if (state is SessionState.Disconnected or SessionState.Connecting or SessionState.Failed) CancelAll();
+    }
 }

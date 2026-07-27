@@ -310,6 +310,7 @@ public sealed partial class MainPage : Page
 
     private void WireSessions()
     {
+        _server.StateChanged += _filePaste.HandleSessionState; _client.StateChanged += _filePaste.HandleSessionState;
         _server.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _client.StateChanged += state => DispatcherQueue.TryEnqueue(() => UpdateState(state));
         _server.ClipboardReceived += ApplyRemoteClipboard; _client.ClipboardReceived += ApplyRemoteClipboard; _client.InputReceived += ApplyRemoteInput;

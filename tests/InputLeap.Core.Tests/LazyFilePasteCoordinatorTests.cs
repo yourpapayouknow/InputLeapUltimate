@@ -36,4 +36,13 @@ public sealed class LazyFilePasteCoordinatorTests
         coordinator.Install(new FileClipboardOffer(Guid.NewGuid(), [new FileClipboardItem(Guid.NewGuid(), "new.txt", FileClipboardItemKind.File, 1)]), _ => { });
         Assert.IsNull(await pending);
     }
+
+    [TestMethod]
+    public async Task ConnectionLossWakesPendingPaste()
+    {
+        var itemId = Guid.NewGuid(); var coordinator = new LazyFilePasteCoordinator();
+        coordinator.Install(new FileClipboardOffer(Guid.NewGuid(), [new FileClipboardItem(itemId, "a.txt", FileClipboardItemKind.File, 1)]), _ => { });
+        var pending = coordinator.ResolveAsync(itemId); coordinator.HandleSessionState(SessionState.Connecting);
+        Assert.IsNull(await pending);
+    }
 }
