@@ -121,6 +121,17 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task ClientStopsAfterInvalidOptionPairs()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); var client = new ControlClient("windows-test"); var accept = listener.AcceptTcpClientAsync();
+        await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port); using var peer = await accept; var stream = peer.GetStream();
+        await stream.WriteAsync(ControlWire.Hello().EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.SetOptions([ClientOptions.Heartbeat]).EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Failed);
+        await Task.Delay(1200); Assert.AreEqual(SessionState.Failed, client.State);
+        await client.DisconnectAsync(); listener.Stop();
+    }
+
+    [TestMethod]
     public async Task ClientReportsCurrentScreenSize()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();

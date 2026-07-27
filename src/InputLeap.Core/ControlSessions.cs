@@ -94,7 +94,10 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 var (width, height) = screenSize?.Invoke() ?? ((ushort)1920, (ushort)1080); await SendAsync(ControlWire.Info(width, height), stream, token); break;
             case "CIAK": break;
             case "CROP": Options = new ClientOptions(); break;
-            case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
+            case "DSOP":
+                try { Options = new ClientOptions(ControlWire.ReadOptions(message)); }
+                catch (ArgumentException) { FailSession(stream); break; }
+                SetState(SessionState.Ready); break;
             case "CALV": await SendAsync(new Message("CALV", []), stream, token); await SendAsync(new Message("CNOP", []), stream, token); break;
             case "DCLP":
                 if (!ControlMessages.TryReadClipboard(message, out var clipboardData)) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
@@ -112,6 +115,12 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
         await _sendGate.WaitAsync(token);
         try { await stream.WriteAsync(message.EncodeFramed(), token); }
         finally { _sendGate.Release(); }
+    }
+
+    private void FailSession(Stream stream)
+    {
+        if (!ReferenceEquals(_stream, stream)) return;
+        _stream = null; stream.Dispose(); _client?.Dispose(); Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); SetState(SessionState.Failed);
     }
 
     private async Task ReconnectAsync(CancellationToken token)
