@@ -29,9 +29,9 @@ public static class SafeDirectoryArchive
         Directory.CreateDirectory(root);
         foreach (var entry in archive.Entries)
         {
-            if (entry.FullName.EndsWith('/')) { Directory.CreateDirectory(Path.Combine(destinationDirectory, entry.FullName)); continue; }
             var path = Path.GetFullPath(Path.Combine(destinationDirectory, entry.FullName));
-            if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Archive traversal detected.");
+            if (!path.Equals(root, StringComparison.OrdinalIgnoreCase) && !path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Archive traversal detected.");
+            if (entry.FullName.EndsWith('/')) { Directory.CreateDirectory(path); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(path)!); entry.ExtractToFile(path, false);
         }
         return root;
@@ -39,9 +39,9 @@ public static class SafeDirectoryArchive
 
     private static bool IsSafe(ZipArchiveEntry entry, string prefix)
     {
-        var path = entry.FullName; var attributes = unchecked((uint)entry.ExternalAttributes); var unixType = attributes >> 28;
+        var path = entry.FullName.Replace('\\', '/'); var attributes = unchecked((uint)entry.ExternalAttributes); var unixType = attributes >> 28;
         return unixType is 0 or 4 or 8 && (attributes & (uint)FileAttributes.ReparsePoint) == 0
             && path.StartsWith(prefix, StringComparison.Ordinal) && !Path.IsPathRooted(path)
-            && !path.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(part => part is "." or "..");
+            && !path.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(part => part is "." or ".." || part.Contains(':'));
     }
 }

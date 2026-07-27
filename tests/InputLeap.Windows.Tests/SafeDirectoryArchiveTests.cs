@@ -44,4 +44,18 @@ public sealed class SafeDirectoryArchiveTests
         }
         finally { Directory.Delete(temp, true); }
     }
+
+    [TestMethod]
+    [DataRow("Project\\..\\escape/")]
+    [DataRow("Project/file.txt:stream")]
+    public void RejectsWindowsSpecificUnsafePaths(string entryName)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temp);
+        try
+        {
+            var archive = Path.Combine(temp, "unsafe.zip"); using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create)) zip.CreateEntry(entryName);
+            Assert.Throws<InvalidDataException>(() => SafeDirectoryArchive.ExtractSingleRoot(archive, Path.Combine(temp, "out"), "Project"));
+        }
+        finally { Directory.Delete(temp, true); }
+    }
 }
