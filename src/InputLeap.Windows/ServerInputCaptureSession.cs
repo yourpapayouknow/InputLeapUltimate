@@ -32,7 +32,7 @@ public sealed class ServerInputCaptureSession : IDisposable
 
     private bool QueueKey(ushort virtualKey, bool down)
     {
-        if (_server.IsInputRemote && virtualKey == 0x91 && down) { _messages.Writer.TryWrite(new CapturedInput(null, true)); return true; }
+        if (_server.IsInputRemote && virtualKey == 0x91 && down) { CenterCursor(VirtualDesktopBounds.Current); _messages.Writer.TryWrite(new CapturedInput(null, true)); return true; }
         var bit = ModifierBit(virtualKey); if (down) _modifierMask |= bit;
         var queued = Queue(_mapper.Key(virtualKey, down, _modifierMask)); if (!down) _modifierMask &= unchecked((ushort)~bit);
         return queued;
@@ -40,22 +40,32 @@ public sealed class ServerInputCaptureSession : IDisposable
 
     private bool QueueMouse(MouseInputEvent input)
     {
-        if (input.Message == 0x0200 && !_server.IsInputRemote && VirtualDesktopBounds.Current.EdgeAt(input.X, input.Y) is { } direction && _server.SwitchActiveScreen(direction))
+        var message = _mapper.Mouse(input);
+        if (input.Message == 0x0200)
         {
             var bounds = VirtualDesktopBounds.Current;
-            if (_server.ActiveScreenName is { } name && _server.TryGetClientSize(name, out var width, out var height))
+            if (!_server.IsInputRemote)
             {
-                _mapper.Mouse(input); var point = ScreenEntryPoint.Map(direction, input.X, input.Y, bounds, width, height); _messages.Writer.TryWrite(new CapturedInput(ControlMessages.Enter(point.X, point.Y, unchecked(++_enterSequence), _modifierMask), false)); return true;
+                if (bounds.EdgeAt(input.X, input.Y) is not { } direction || _server.EnterRemoteScreen(direction, input.X, input.Y, bounds.X, bounds.Y, bounds.Width, bounds.Height) is not { } entered) return false;
+                _messages.Writer.TryWrite(new CapturedInput(ControlMessages.Enter((ushort)entered.X, (ushort)entered.Y, unchecked(++_enterSequence), _modifierMask), false, entered.ScreenName));
+                CenterCursor(bounds); return true;
             }
-            _server.ReturnInputToLocal();
+            if (message is null || _server.MoveRemotePointer(_mapper.LastDeltaX, _mapper.LastDeltaY, bounds.X, bounds.Y, bounds.Width, bounds.Height) is not { } route) return true;
+            if (route.LeaveScreen is not null) _messages.Writer.TryWrite(new CapturedInput(new Message("COUT", []), false, route.LeaveScreen));
+            if (route.ReturnedLocal) { WarpCursor(route.X, route.Y); return true; }
+            var routed = route.Enter
+                ? ControlMessages.Enter((ushort)route.X, (ushort)route.Y, unchecked(++_enterSequence), _modifierMask)
+                : ControlMessages.MouseMove((ushort)route.X, (ushort)route.Y);
+            _messages.Writer.TryWrite(new CapturedInput(routed, false, route.ScreenName));
+            CenterCursor(bounds); return true;
         }
-        return Queue(_mapper.Mouse(input));
+        return Queue(message);
     }
 
     private bool Queue(Message? message)
     {
         if (!_server.IsInputRemote) return false;
-        if (message is not null) _messages.Writer.TryWrite(new CapturedInput(message, false));
+        if (message is not null) _messages.Writer.TryWrite(new CapturedInput(message, false, _server.ActiveScreenName));
         return true;
     }
 
@@ -65,7 +75,7 @@ public sealed class ServerInputCaptureSession : IDisposable
         {
             await foreach (var input in _messages.Reader.ReadAllAsync(_cancel.Token))
                 if (input.ReturnToLocal) await _server.ReturnInputToLocalAsync(_cancel.Token);
-                else if (input.Message is not null) await _server.SendToActiveClientAsync(input.Message, _cancel.Token);
+                else if (input.Message is not null && input.Target is not null) await _server.SendToClientAsync(input.Target, input.Message, _cancel.Token);
         }
         catch (OperationCanceledException) { }
     }
@@ -79,7 +89,10 @@ public sealed class ServerInputCaptureSession : IDisposable
         _cancel.Dispose();
     }
 
-    private sealed record CapturedInput(Message? Message, bool ReturnToLocal);
+    private void CenterCursor(VirtualDesktopBounds bounds) => WarpCursor(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+    private void WarpCursor(int x, int y) { _mapper.ResetMouse(x, y); _capture.WarpCursor(x, y); }
+
+    private sealed record CapturedInput(Message? Message, bool ReturnToLocal, string? Target = null);
 
     private static ushort ModifierBit(ushort virtualKey) => virtualKey switch { 0x10 or 0xA0 or 0xA1 => 0x0002, 0x11 or 0xA2 or 0xA3 => 0x0004, 0x12 or 0xA4 or 0xA5 => 0x0008, 0x5B or 0x5C => 0x0010, _ => 0 };
 }

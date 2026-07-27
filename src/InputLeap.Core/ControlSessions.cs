@@ -217,6 +217,10 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 
     public void ConfigureInputRouting(ServerScreenLayout layout) => _inputRouter = new ScreenInputRouter(layout);
     public bool SwitchActiveScreen(ScreenDirection direction) => _inputRouter?.Switch(direction) == true;
+    public ScreenPointerRoute? EnterRemoteScreen(ScreenDirection direction, int sourceX, int sourceY, int sourceOriginX, int sourceOriginY, int sourceWidth, int sourceHeight)
+        => _inputRouter?.EnterRemote(direction, sourceX, sourceY, sourceOriginX, sourceOriginY, sourceWidth, sourceHeight, ScreenSize);
+    public ScreenPointerRoute? MoveRemotePointer(int deltaX, int deltaY, int localOriginX, int localOriginY, int localWidth, int localHeight)
+        => _inputRouter?.MoveRemote(deltaX, deltaY, localOriginX, localOriginY, localWidth, localHeight, ScreenSize);
     public void ReturnInputToLocal() => _inputRouter?.ReturnToLocal();
     public async Task ReturnInputToLocalAsync(CancellationToken cancellationToken = default)
     {
@@ -225,6 +229,9 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     }
     public Task<bool> SendToActiveClientAsync(Message message, CancellationToken cancellationToken = default)
         => _inputRouter is { IsLocal: false } ? SendToClientAsync(_inputRouter.ActiveScreenName, message, cancellationToken) : Task.FromResult(false);
+
+    private (int Width, int Height)? ScreenSize(string name)
+        => TryGetClientSize(name, out var width, out var height) ? (width, height) : null;
 
     private async Task AcceptAsync(CancellationToken token)
     {
