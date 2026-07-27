@@ -352,16 +352,17 @@ public sealed partial class MainPage : Page
     private async void SendFileOfferAsync(IReadOnlyList<string> paths)
     {
         ClearFileClipboardState();
-        var running = RoleSelection.SelectedIndex == 0
-            ? _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready
-            : _client.State == SessionState.Ready;
-        if (!_settings.FileTransferEnabled || !running) return;
+        ControlPeer? peer = null;
+        var canSend = RoleSelection.SelectedIndex == 0
+            ? _server.TryGetFileClipboardPeer(out peer)
+            : _client.State == SessionState.Ready && _client.SupportsFileClipboard;
+        if (!_settings.FileTransferEnabled || !canSend) return;
         if (paths.Count == 0) return;
         try
         {
             _outgoingFiles = FileClipboardOfferSource.FromPaths(paths);
             var message = ControlMessages.FileClipboard(FileClipboardMessage.FromOffer(_outgoingFiles.Offer).Encode());
-            if (RoleSelection.SelectedIndex == 0) await _server.BroadcastAsync(message);
+            if (RoleSelection.SelectedIndex == 0) await _server.SendToClientAsync(peer!.Name, message);
             else await _client.SendAsync(message);
         }
         catch { UpdateState(SessionState.Failed); }

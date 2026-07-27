@@ -36,6 +36,19 @@ public sealed class FileClipboardRelayTests
     }
 
     [TestMethod]
+    public async Task ServerDoesNotRelayFileOffersBetweenClients()
+    {
+        var server = new ControlServer(); var source = new ControlClient("source"); var other = new ControlClient("other");
+        var receivedByServer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var relayed = false;
+        server.FileClipboardReceived += _ => receivedByServer.TrySetResult(); other.FileClipboardReceived += _ => relayed = true;
+        var item = new FileClipboardItem(Guid.NewGuid(), "a.txt", FileClipboardItemKind.File, 1);
+        await server.StartAsync(0); await source.ConnectAsync("127.0.0.1", server.Port); await other.ConnectAsync("127.0.0.1", server.Port); await WaitForAsync(() => source.State == SessionState.Ready && other.State == SessionState.Ready);
+        await source.SendAsync(ControlMessages.FileClipboard(FileClipboardMessage.FromOffer(new FileClipboardOffer(Guid.NewGuid(), [item])).Encode()));
+        await receivedByServer.Task.WaitAsync(TimeSpan.FromSeconds(3)); await Task.Delay(100); Assert.IsFalse(relayed);
+        await source.DisconnectAsync(); await other.DisconnectAsync(); await server.StopAsync();
+    }
+
+    [TestMethod]
     public async Task ServerReportsFilePeerDisconnect()
     {
         var server = new ControlServer(); var client = new ControlClient("source"); var disconnected = new TaskCompletionSource<ControlPeer>(TaskCreationOptions.RunContinuationsAsynchronously);

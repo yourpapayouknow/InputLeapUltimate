@@ -304,7 +304,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 if (peer.ProtocolMinor is not >= ControlWire.Minor) break;
                 if (!ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
                 if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer) lock (_clients) _fileOfferSources[offer.Id] = sourceId;
-                FileClipboardReceived?.Invoke(message); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height), message); await BroadcastExceptAsync(sourceId, message, token); break;
+                FileClipboardReceived?.Invoke(message); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height), message); break;
         }
     }
 
