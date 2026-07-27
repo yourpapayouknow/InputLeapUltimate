@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\InputLeap.Core\InputLeap.Core.csproj" />
+    <InternalsVisibleTo Include="InputLeap.Windows.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

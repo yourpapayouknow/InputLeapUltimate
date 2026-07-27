@@ -20,12 +20,13 @@ public sealed class WindowsInputInjector
     public void KeyUp(ushort virtualKey) { Send(Key(virtualKey, true)); _pressedModifiers.Remove(virtualKey); }
     public void SetModifierMask(ushort mask)
     {
+        if (((mask & 0x0001) != 0) != ((GetKeyState(0x14) & 1) != 0)) { Send(Key(0x14, false)); Send(Key(0x14, true)); }
         var desired = new[] { (Mask: (ushort)0x0002, Key: (ushort)0x10), (Mask: (ushort)0x0004, Key: (ushort)0x11), (Mask: (ushort)0x0008, Key: (ushort)0x12), (Mask: (ushort)0x0010, Key: (ushort)0x5B) }.Where(value => (mask & value.Mask) != 0).Select(value => value.Key).ToHashSet();
         foreach (var key in _pressedModifiers.Except(desired).ToArray()) KeyUp(key);
         foreach (var key in desired.Except(_pressedModifiers)) KeyDown(key);
     }
     public void ReleaseModifiers() { foreach (var key in _pressedModifiers.ToArray()) Send(Key(key, true)); _pressedModifiers.Clear(); }
-    private static bool IsModifier(ushort key) => key is 0x10 or 0x11 or 0x12 or 0x5b or 0x5c;
+    private static bool IsModifier(ushort key) => key is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5;
     private static Input Key(ushort key, bool up) => new() { Type = InputKeyboard, Data = new InputUnion { Keyboard = new KeyboardInput { VirtualKey = key, Flags = up ? KeyUpFlag : 0 } } };
     private static Input Button(MouseButton button, bool up) => button switch
     {
@@ -40,6 +41,7 @@ public sealed class WindowsInputInjector
     private static void Send(Input input) { if (SendInput(1, [input], Marshal.SizeOf<Input>()) != 1) throw new InvalidOperationException("SendInput failed; foreground process may be at a higher integrity level."); }
 
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, Input[] inputs, int size);
+    [DllImport("user32.dll")] private static extern short GetKeyState(int virtualKey);
     [StructLayout(LayoutKind.Sequential)] private struct Input { public uint Type; public InputUnion Data; }
     [StructLayout(LayoutKind.Explicit)] private struct InputUnion { [FieldOffset(0)] public MouseInput Mouse; [FieldOffset(0)] public KeyboardInput Keyboard; }
     [StructLayout(LayoutKind.Sequential)] private struct MouseInput { public int Dx; public int Dy; public uint Data; public uint Flags; public uint Time; public nint Extra; }

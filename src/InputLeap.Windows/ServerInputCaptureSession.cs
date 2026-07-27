@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using System.Runtime.InteropServices;
 using InputLeap.Core;
 using InputLeap.Protocol;
 
@@ -27,6 +28,7 @@ public sealed class ServerInputCaptureSession : IDisposable
     public void Start()
     {
         if (_sender is not null) return;
+        _modifierMask = (GetKeyState(0x14) & 1) != 0 ? (ushort)0x0001 : (ushort)0;
         _sender = SendAsync();
         _capture.Start();
     }
@@ -35,9 +37,8 @@ public sealed class ServerInputCaptureSession : IDisposable
     {
         if (_server.IsInputRemote && virtualKey == 0x91 && down) { CenterCursor(VirtualDesktopBounds.Current); _messages.Writer.TryWrite(new CapturedInput(null, true)); return true; }
         var repeat = down && !_pressedKeys.Add(virtualKey); if (!down) _pressedKeys.Remove(virtualKey);
-        var bit = ModifierBit(virtualKey); if (down) _modifierMask |= bit;
-        var queued = Queue(_mapper.Key(virtualKey, down, _modifierMask, repeat)); if (!down) _modifierMask &= unchecked((ushort)~bit);
-        return queued;
+        _modifierMask = UpdateModifierMask(_modifierMask, virtualKey, down, repeat);
+        return Queue(_mapper.Key(virtualKey, down, _modifierMask, repeat));
     }
 
     private bool QueueMouse(MouseInputEvent input)
@@ -96,5 +97,11 @@ public sealed class ServerInputCaptureSession : IDisposable
 
     private sealed record CapturedInput(Message? Message, bool ReturnToLocal, string? Target = null);
 
+    internal static ushort UpdateModifierMask(ushort current, ushort virtualKey, bool down, bool repeat)
+    {
+        if (virtualKey == 0x14 && down && !repeat) current ^= 0x0001;
+        var bit = ModifierBit(virtualKey); return down ? (ushort)(current | bit) : (ushort)(current & ~bit);
+    }
     private static ushort ModifierBit(ushort virtualKey) => virtualKey switch { 0x10 or 0xA0 or 0xA1 => 0x0002, 0x11 or 0xA2 or 0xA3 => 0x0004, 0x12 or 0xA4 or 0xA5 => 0x0008, 0x5B or 0x5C => 0x0010, _ => 0 };
+    [DllImport("user32.dll")] private static extern short GetKeyState(int virtualKey);
 }
