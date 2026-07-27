@@ -78,6 +78,21 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task ServerDropsMalformedPeerWithoutFailingListener()
+    {
+        var server = new ControlServer(); await server.StartAsync(0);
+        using (var malformed = new TcpClient())
+        {
+            await malformed.ConnectAsync(IPAddress.Loopback, server.Port); var stream = malformed.GetStream(); _ = await ReadMessageAsync(stream);
+            await stream.WriteAsync(new Message("DINF", []).EncodeFramed());
+            await WaitForAsync(() => server.ClientCount == 0 && server.State == SessionState.Connecting);
+        }
+        var client = new ControlClient("valid"); await client.ConnectAsync("127.0.0.1", server.Port);
+        await WaitForAsync(() => client.State == SessionState.Ready && server.State == SessionState.Ready);
+        await client.DisconnectAsync(); await server.StopAsync();
+    }
+
+    [TestMethod]
     public async Task ClientWaitsForOptionsAfterInfoAck()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();

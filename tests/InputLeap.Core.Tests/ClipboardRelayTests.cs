@@ -21,14 +21,16 @@ public sealed class ClipboardRelayTests
     }
 
     [TestMethod]
-    public async Task MalformedClipboardFrameFailsClosed()
+    public async Task MalformedClipboardFrameDropsOnlySender()
     {
         var server = new ControlServer(); var client = new ControlClient("windows-test");
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); client.StateChanged += state => { if (state == SessionState.Disconnected) disconnected.TrySetResult(); };
         await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port);
         await WaitForAsync(() => server.State == SessionState.Ready && client.State == SessionState.Ready);
 
         await client.SendAsync(new Message("DCLP", [1, 2, 3]));
-        await WaitForAsync(() => server.State == SessionState.Failed);
+        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await WaitForAsync(() => server.State == SessionState.Ready && client.State == SessionState.Ready);
         await client.DisconnectAsync(); await server.StopAsync();
     }
 

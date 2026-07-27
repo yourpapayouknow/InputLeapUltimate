@@ -236,11 +236,11 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
             }
         }
         catch when (token.IsCancellationRequested) { }
-        catch { SetState(SessionState.Failed); }
+        catch { }
         finally
         {
             lock (_clients) { _clients.Remove(id); foreach (var offer in _fileOfferSources.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray()) _fileOfferSources.Remove(offer); } client.Dispose(); peer?.SendGate.Dispose();
-            if (!token.IsCancellationRequested && ClientCount == 0 && State != SessionState.Failed) SetState(SessionState.Connecting);
+            if (!token.IsCancellationRequested && ClientCount == 0) SetState(SessionState.Connecting);
         }
     }
 
