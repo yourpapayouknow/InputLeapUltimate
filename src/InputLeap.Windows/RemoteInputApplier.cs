@@ -37,6 +37,6 @@ public sealed class RemoteInputApplier(WindowsInputInjector injector)
         catch (ProtocolException) { return false; }
     }
 
-    private static MouseButton Button(byte button) => button switch { 1 => MouseButton.Left, 2 => MouseButton.Middle, 3 => MouseButton.Right, 4 => MouseButton.X1, 5 => MouseButton.X2, _ => throw new ProtocolException(ProtocolErrorCode.FormatMismatch) };
+    private static MouseButton Button(byte button) => button switch { 1 => MouseButton.Left, 2 => MouseButton.Right, 3 => MouseButton.Middle, 4 => MouseButton.X1, 5 => MouseButton.X2, _ => throw new ProtocolException(ProtocolErrorCode.FormatMismatch) };
     private static void EnsureEnd(ProtocolReader reader) { if (reader.BytesRemaining != 0) throw new ProtocolException(ProtocolErrorCode.FormatMismatch); }
 }
