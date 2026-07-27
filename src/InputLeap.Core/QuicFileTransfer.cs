@@ -54,11 +54,13 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
             var offer = await ReadAsync(stream, token);
             if (offer.Type != "offer" || offer.Manifest is not { Count: 1 } || offer.Manifest[0].FileSize > maximumFileSize) { await WriteAsync(stream, QuicFileMessage.Reject("Invalid offer"), token); return; }
             var item = offer.Manifest[0].Validate();
+            var fileName = Path.GetFileName(item.FileName);
+            if (string.IsNullOrEmpty(fileName) || fileName is "." or ".." || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) { await WriteAsync(stream, QuicFileMessage.Reject("Unsafe file name"), token); return; }
             var directory = item.TransferId is { } transferId
                 ? Path.Combine(delayedCacheDirectory ?? Path.Combine(destinationDirectory, ".inputleap-cache"), transferId.ToString())
                 : destinationDirectory;
             Directory.CreateDirectory(directory);
-            var destination = Path.Combine(directory, Path.GetFileName(item.FileName)); partial = Path.Combine(directory, $".inputleap_tmp_{Guid.NewGuid():N}");
+            var destination = Path.Combine(directory, fileName); partial = Path.Combine(directory, $".inputleap_tmp_{Guid.NewGuid():N}");
             await WriteAsync(stream, QuicFileMessage.Accept(), token);
             ulong receivedSize = 0;
             await using (var output = File.Create(partial))
