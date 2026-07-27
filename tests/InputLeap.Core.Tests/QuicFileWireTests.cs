@@ -11,6 +11,7 @@ public sealed class QuicFileWireTests
         var swift = "{\"offer\":{\"manifest\":[{\"relativePath\":\"a.txt\",\"fileName\":\"a.txt\",\"fileSize\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}}"u8.ToArray();
         var message = QuicFileWire.Decode(swift); Assert.AreEqual("offer", message.Type); Assert.AreEqual("a.txt", message.Manifest![0].FileName);
         Assert.AreEqual((uint)QuicFileWire.Encode(message).Length, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(QuicFileWire.Frame(message)));
+        Assert.AreEqual("cancel", QuicFileWire.Decode("{\"cancel\":{}}"u8.ToArray()).Type);
     }
 
     [TestMethod]

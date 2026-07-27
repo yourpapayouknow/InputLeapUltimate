@@ -72,6 +72,7 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
                         if (next is null) throw new InvalidDataException("Invalid QUIC chunk.");
                         await output.WriteAsync(message.Data, token); receivedSize = next.Value; continue;
                     }
+                    if (message.Type == "cancel") return;
                     if (message.Type != "complete" || receivedSize != item.FileSize || !string.Equals(message.Sha256, item.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Invalid QUIC completion.");
                     break;
                 }
