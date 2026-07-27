@@ -8,7 +8,7 @@ using System.Runtime.Versioning;
 namespace InputLeap.Core;
 
 [SupportedOSPlatform("windows")]
-public sealed class QuicFileTransferReceiver(string destinationDirectory, ControlTlsConfiguration tls, Action<Guid?, string>? received = null) : IAsyncDisposable
+public sealed class QuicFileTransferReceiver(string destinationDirectory, ControlTlsConfiguration tls, Action<Guid?, string>? received = null, ulong maximumFileSize = QuicFileMessage.MaximumFileSize) : IAsyncDisposable
 {
     private static readonly SslApplicationProtocol Alpn = new(QuicFileMessage.ApplicationProtocol);
     private QuicListener? _listener;
@@ -52,7 +52,7 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
         await using (var stream = await connection.AcceptInboundStreamAsync(token))
         {
             var offer = await ReadAsync(stream, token);
-            if (offer.Type != "offer" || offer.Manifest is not { Count: 1 }) { await WriteAsync(stream, QuicFileMessage.Reject("expected one file"), token); return; }
+            if (offer.Type != "offer" || offer.Manifest is not { Count: 1 } || offer.Manifest[0].FileSize > maximumFileSize) { await WriteAsync(stream, QuicFileMessage.Reject("Invalid offer"), token); return; }
             var item = offer.Manifest[0].Validate(); var directory = Path.Combine(destinationDirectory, item.TransferId?.ToString() ?? "direct"); Directory.CreateDirectory(directory);
             var destination = Path.Combine(directory, Path.GetFileName(item.FileName)); partial = destination + ".partial";
             await WriteAsync(stream, QuicFileMessage.Accept(), token);

@@ -27,6 +27,21 @@ public sealed class QuicFileTransferTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    [TestMethod]
+    public async Task ReceiverRejectsOversizeOffer()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        using var serverCertificate = Certificate("quic-server"); using var clientCertificate = Certificate("quic-client");
+        try
+        {
+            var source = Path.Combine(root, "source.txt"); await File.WriteAllTextAsync(source, "too large");
+            await using var receiver = new QuicFileTransferReceiver(Path.Combine(root, "incoming"), new ControlTlsConfiguration(serverCertificate, [SHA256.HashData(clientCertificate.RawData)], true), maximumFileSize: 1);
+            await receiver.StartAsync(0);
+            await Assert.ThrowsAsync<InvalidDataException>(() => QuicFileTransferSender.SendFileAsync(source, "127.0.0.1", receiver.Port, new ControlTlsConfiguration(clientCertificate, [SHA256.HashData(serverCertificate.RawData)], true)));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     private static X509Certificate2 Certificate(string name)
     {
         using var key = RSA.Create(2048); var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);

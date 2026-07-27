@@ -19,6 +19,7 @@ public sealed record QuicFileMessage(string Type, IReadOnlyList<QuicFileManifest
     public const string ApplicationProtocol = "inputleap-file";
     public const int MaximumMessageSize = 1024 * 1024;
     public const int ChunkSize = 64 * 1024;
+    public const ulong MaximumFileSize = 10UL * 1024 * 1024 * 1024;
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
     public static QuicFileMessage Offer(IReadOnlyList<QuicFileManifest> manifest) => new("offer", Manifest: manifest);
     public static QuicFileMessage Accept() => new("accept");
