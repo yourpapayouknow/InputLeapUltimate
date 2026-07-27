@@ -62,14 +62,16 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
-    public async Task ClientIsReadyWhenAnOriginalServerStopsAfterInfoAck()
+    public async Task ClientWaitsForOptionsAfterInfoAck()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
         var client = new ControlClient("windows-test"); var accept = listener.AcceptTcpClientAsync();
         await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port); using var peer = await accept; var stream = peer.GetStream();
         await stream.WriteAsync(ControlWire.Hello(1, 6).EncodeFramed()); _ = await ReadMessageAsync(stream);
         await stream.WriteAsync(ControlWire.QueryInfo().EncodeFramed()); Assert.AreEqual("DINF", (await ReadMessageAsync(stream)).Code);
-        await stream.WriteAsync(ControlWire.InfoAck().EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
+        await stream.WriteAsync(ControlWire.InfoAck().EncodeFramed()); await Task.Delay(100);
+        Assert.AreEqual(SessionState.Handshaking, client.State);
+        await stream.WriteAsync(ControlWire.SetOptions([]).EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
         await client.DisconnectAsync(); listener.Stop();
     }
 
@@ -81,7 +83,8 @@ public sealed class ControlSessionTests
         await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port); using var peer = await accept; var stream = peer.GetStream();
         await stream.WriteAsync(ControlWire.Hello(1, 6).EncodeFramed()); _ = await ReadMessageAsync(stream);
         await stream.WriteAsync(ControlWire.QueryInfo().EncodeFramed()); _ = await ReadMessageAsync(stream);
-        await stream.WriteAsync(ControlWire.InfoAck().EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
+        await stream.WriteAsync(ControlWire.InfoAck().EncodeFramed());
+        await stream.WriteAsync(ControlWire.SetOptions([]).EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
         await stream.WriteAsync(new Message("CALV", []).EncodeFramed()); Assert.AreEqual("CALV", (await ReadMessageAsync(stream)).Code); Assert.AreEqual("CNOP", (await ReadMessageAsync(stream)).Code);
         await client.DisconnectAsync(); listener.Stop();
     }
@@ -107,7 +110,8 @@ public sealed class ControlSessionTests
         var accept = listener.AcceptTcpClientAsync(); await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port); using var peer = await accept; var stream = peer.GetStream();
         await stream.WriteAsync(ControlWire.Hello(1, 6).EncodeFramed()); _ = await ReadMessageAsync(stream);
         await stream.WriteAsync(ControlWire.QueryInfo().EncodeFramed()); _ = await ReadMessageAsync(stream);
-        await stream.WriteAsync(ControlWire.InfoAck().EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
+        await stream.WriteAsync(ControlWire.InfoAck().EncodeFramed());
+        await stream.WriteAsync(ControlWire.SetOptions([]).EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
         var writer = new ProtocolWriter(); writer.WriteUInt16(10); writer.WriteUInt16(20); writer.WriteUInt32(1); writer.WriteUInt16(2); await stream.WriteAsync(new Message("CINN", writer.Data).EncodeFramed());
         Assert.AreEqual("CINN", (await received.Task.WaitAsync(TimeSpan.FromSeconds(2))).Code);
         await client.DisconnectAsync(); listener.Stop();

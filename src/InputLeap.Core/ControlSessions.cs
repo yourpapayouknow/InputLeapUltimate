@@ -78,7 +78,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 Interlocked.Exchange(ref _negotiatedProtocolMinor, Math.Min(hello.Minor, ControlWire.Minor));
                 await SendAsync(ControlWire.HelloBack(name, ControlWire.Major, Math.Min(hello.Minor, ControlWire.Minor)), stream, token); break;
             case "QINF": await SendAsync(ControlWire.Info(1920, 1080), stream, token); break;
-            case "CIAK": SetState(SessionState.Ready); break;
+            case "CIAK": break;
             case "CROP": Options = new ClientOptions(); break;
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
             case "CALV": await SendAsync(new Message("CALV", []), stream, token); await SendAsync(new Message("CNOP", []), stream, token); break;
