@@ -8,8 +8,8 @@ public sealed class CapturedInputMessageMapper
     public short LastDeltaX { get; private set; }
     public short LastDeltaY { get; private set; }
 
-    public Message? Key(ushort virtualKey, bool down, ushort mask = 0)
-        => InputLeapKeyMap.TryFromVirtualKey(virtualKey, out var keyId) ? down ? ControlMessages.KeyDown(keyId, mask) : ControlMessages.KeyUp(keyId, mask) : null;
+    public Message? Key(ushort virtualKey, bool down, ushort mask = 0, bool repeat = false)
+        => InputLeapKeyMap.TryFromVirtualKey(virtualKey, out var keyId) ? repeat ? ControlMessages.KeyRepeat(keyId, mask) : down ? ControlMessages.KeyDown(keyId, mask) : ControlMessages.KeyUp(keyId, mask) : null;
 
     public Message? Mouse(MouseInputEvent input)
     {

@@ -25,5 +25,7 @@ public sealed class CapturedInputMessageMapperTests
     {
         var message = new CapturedInputMessageMapper().Key((ushort)'A', true, 0x0006)!; var reader = new ProtocolReader(message.Body);
         Assert.AreEqual((ushort)'a', reader.ReadUInt16()); Assert.AreEqual((ushort)0x0006, reader.ReadUInt16()); Assert.AreEqual((ushort)0, reader.ReadUInt16());
+        var repeat = new CapturedInputMessageMapper().Key((ushort)'A', true, 0x0006, repeat: true)!; var repeatReader = new ProtocolReader(repeat.Body);
+        Assert.AreEqual("DKRP", repeat.Code); Assert.AreEqual((ushort)'a', repeatReader.ReadUInt16()); Assert.AreEqual((ushort)0x0006, repeatReader.ReadUInt16()); Assert.AreEqual((ushort)1, repeatReader.ReadUInt16());
     }
 }

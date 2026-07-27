@@ -5,6 +5,10 @@ public static class ControlMessages
 {
     public static Message KeyDown(ushort key, ushort mask = 0, ushort button = 0) => Key("DKDN", key, mask, button);
     public static Message KeyUp(ushort key, ushort mask = 0, ushort button = 0) => Key("DKUP", key, mask, button);
+    public static Message KeyRepeat(ushort key, ushort mask = 0, ushort count = 1, ushort button = 0)
+    {
+        var writer = new ProtocolWriter(); writer.WriteUInt16(key); writer.WriteUInt16(mask); writer.WriteUInt16(count); writer.WriteUInt16(button); return new Message("DKRP", writer.Data);
+    }
     public static Message Enter(ushort x, ushort y, uint sequence, ushort mask)
     {
         var writer = new ProtocolWriter(); writer.WriteUInt16(x); writer.WriteUInt16(y); writer.WriteUInt32(sequence); writer.WriteUInt16(mask); return new Message("CINN", writer.Data);

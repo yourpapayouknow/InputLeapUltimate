@@ -15,6 +15,7 @@ public sealed class ServerInputCaptureSession : IDisposable
     private Task? _sender;
     private uint _enterSequence;
     private ushort _modifierMask;
+    private readonly HashSet<ushort> _pressedKeys = [];
 
     public ServerInputCaptureSession(ControlServer server)
     {
@@ -33,8 +34,9 @@ public sealed class ServerInputCaptureSession : IDisposable
     private bool QueueKey(ushort virtualKey, bool down)
     {
         if (_server.IsInputRemote && virtualKey == 0x91 && down) { CenterCursor(VirtualDesktopBounds.Current); _messages.Writer.TryWrite(new CapturedInput(null, true)); return true; }
+        var repeat = down && !_pressedKeys.Add(virtualKey); if (!down) _pressedKeys.Remove(virtualKey);
         var bit = ModifierBit(virtualKey); if (down) _modifierMask |= bit;
-        var queued = Queue(_mapper.Key(virtualKey, down, _modifierMask)); if (!down) _modifierMask &= unchecked((ushort)~bit);
+        var queued = Queue(_mapper.Key(virtualKey, down, _modifierMask, repeat)); if (!down) _modifierMask &= unchecked((ushort)~bit);
         return queued;
     }
 
