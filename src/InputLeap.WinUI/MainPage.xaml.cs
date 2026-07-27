@@ -22,7 +22,8 @@ public sealed partial class MainPage : Page
     private ControlTlsConfiguration? _tls;
     private QuicFileTransferReceiver? _fileReceiver;
     private FileClipboardOfferSource? _outgoingFiles;
-    private string TransferCache => string.IsNullOrWhiteSpace(_settings.FileTransferDirectory) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "Transfers") : _settings.FileTransferDirectory;
+    private static string TransferCache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "Transfers");
+    private string TransferDestination => string.IsNullOrWhiteSpace(_settings.FileTransferDirectory) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "InputLeap") : _settings.FileTransferDirectory;
     private uint _clipboardSequence;
     private bool _loadingSettings;
     private nint _window;
@@ -384,7 +385,7 @@ public sealed partial class MainPage : Page
     private async Task StartFileReceiverAsync()
     {
         if (!_settings.FileTransferEnabled || _tls is null || _fileReceiver is not null) return;
-        _fileReceiver = new QuicFileTransferReceiver(Path.Combine(TransferCache, "incoming"), _tls, CompleteIncomingFile);
+        _fileReceiver = new QuicFileTransferReceiver(TransferDestination, _tls, CompleteIncomingFile, delayedCacheDirectory: Path.Combine(TransferCache, "incoming"));
         await _fileReceiver.StartAsync(QuicFileMessage.DefaultPort);
     }
 

@@ -8,7 +8,7 @@ using System.Runtime.Versioning;
 namespace InputLeap.Core;
 
 [SupportedOSPlatform("windows")]
-public sealed class QuicFileTransferReceiver(string destinationDirectory, ControlTlsConfiguration tls, Action<Guid?, string>? received = null, ulong maximumFileSize = QuicFileMessage.MaximumFileSize) : IAsyncDisposable
+public sealed class QuicFileTransferReceiver(string destinationDirectory, ControlTlsConfiguration tls, Action<Guid?, string>? received = null, ulong maximumFileSize = QuicFileMessage.MaximumFileSize, string? delayedCacheDirectory = null) : IAsyncDisposable
 {
     private static readonly SslApplicationProtocol Alpn = new(QuicFileMessage.ApplicationProtocol);
     private QuicListener? _listener;
@@ -53,7 +53,11 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
         {
             var offer = await ReadAsync(stream, token);
             if (offer.Type != "offer" || offer.Manifest is not { Count: 1 } || offer.Manifest[0].FileSize > maximumFileSize) { await WriteAsync(stream, QuicFileMessage.Reject("Invalid offer"), token); return; }
-            var item = offer.Manifest[0].Validate(); var directory = Path.Combine(destinationDirectory, item.TransferId?.ToString() ?? "direct"); Directory.CreateDirectory(directory);
+            var item = offer.Manifest[0].Validate();
+            var directory = item.TransferId is { } transferId
+                ? Path.Combine(delayedCacheDirectory ?? Path.Combine(destinationDirectory, ".inputleap-cache"), transferId.ToString())
+                : destinationDirectory;
+            Directory.CreateDirectory(directory);
             var destination = Path.Combine(directory, Path.GetFileName(item.FileName)); partial = Path.Combine(directory, $".inputleap_tmp_{Guid.NewGuid():N}");
             await WriteAsync(stream, QuicFileMessage.Accept(), token);
             ulong receivedSize = 0;

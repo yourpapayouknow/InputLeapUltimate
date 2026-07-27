@@ -22,7 +22,26 @@ public sealed class QuicFileTransferTests
             await receiver.StartAsync(0);
             await QuicFileTransferSender.SendFileAsync(source, "127.0.0.1", receiver.Port, new ControlTlsConfiguration(clientCertificate, [SHA256.HashData(serverCertificate.RawData)], true));
             var destination = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual(Path.Combine(root, "incoming", "source.txt"), destination);
             Assert.AreEqual("QUIC InputLeap", await File.ReadAllTextAsync(destination));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
+    public async Task DelayedTransferUsesSeparateCache()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        using var serverCertificate = Certificate("quic-server"); using var clientCertificate = Certificate("quic-client");
+        try
+        {
+            var source = Path.Combine(root, "source.txt"); await File.WriteAllTextAsync(source, "delayed");
+            var transferId = Guid.NewGuid();
+            var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var receiver = new QuicFileTransferReceiver(Path.Combine(root, "incoming"), new ControlTlsConfiguration(serverCertificate, [SHA256.HashData(clientCertificate.RawData)], true), (_, path) => received.TrySetResult(path), delayedCacheDirectory: Path.Combine(root, "cache"));
+            await receiver.StartAsync(0);
+            await QuicFileTransferSender.SendFileAsync(source, "127.0.0.1", receiver.Port, new ControlTlsConfiguration(clientCertificate, [SHA256.HashData(serverCertificate.RawData)], true), transferId);
+            Assert.AreEqual(Path.Combine(root, "cache", transferId.ToString(), "source.txt"), await received.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
