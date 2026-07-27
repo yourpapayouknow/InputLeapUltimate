@@ -16,6 +16,8 @@ public sealed class CapturedInputMessageMapperTests
         Assert.AreEqual("DMRM", mapper.Mouse(new MouseInputEvent(5, 17, 0x0200, 0))?.Code);
         Assert.AreEqual("DMDN", mapper.Mouse(new MouseInputEvent(0, 0, 0x0201, 0))?.Code);
         Assert.AreEqual("DMWM", mapper.Mouse(new MouseInputEvent(0, 0, 0x020A, 120 << 16))?.Code);
+        var horizontal = mapper.Mouse(new MouseInputEvent(0, 0, 0x020E, 120 << 16))!; var wheel = new ProtocolReader(horizontal.Body);
+        Assert.AreEqual((short)120, wheel.ReadInt16()); Assert.AreEqual((short)0, wheel.ReadInt16());
         mapper.ResetMouse(50, 50); _ = mapper.Mouse(new MouseInputEvent(55, 47, 0x0200, 0));
         Assert.AreEqual((short)5, mapper.LastDeltaX); Assert.AreEqual((short)-3, mapper.LastDeltaY);
     }

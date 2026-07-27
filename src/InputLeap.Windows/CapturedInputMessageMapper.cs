@@ -29,6 +29,7 @@ public sealed class CapturedInputMessageMapper
             case 0x020B: return ControlMessages.MouseDown((input.Data >> 16 & 0xFFFF) == 1 ? (byte)4 : (byte)5);
             case 0x020C: return ControlMessages.MouseUp((input.Data >> 16 & 0xFFFF) == 1 ? (byte)4 : (byte)5);
             case 0x020A: return ControlMessages.MouseWheel(0, unchecked((short)(input.Data >> 16)));
+            case 0x020E: return ControlMessages.MouseWheel(unchecked((short)(input.Data >> 16)), 0);
             default: return null;
         }
     }

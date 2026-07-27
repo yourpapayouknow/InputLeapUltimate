@@ -7,7 +7,7 @@ public enum MouseButton { Left, Right, Middle, X1, X2 }
 public sealed class WindowsInputInjector
 {
     private const uint InputMouse = 0, InputKeyboard = 1;
-    private const uint MouseMove = 0x0001, MouseLeftDown = 0x0002, MouseLeftUp = 0x0004, MouseRightDown = 0x0008, MouseRightUp = 0x0010, MouseMiddleDown = 0x0020, MouseMiddleUp = 0x0040, MouseWheelFlag = 0x0800, MouseXDown = 0x0080, MouseXUp = 0x0100, MouseAbsolute = 0x8000, MouseVirtualDesktop = 0x4000;
+    private const uint MouseMove = 0x0001, MouseLeftDown = 0x0002, MouseLeftUp = 0x0004, MouseRightDown = 0x0008, MouseRightUp = 0x0010, MouseMiddleDown = 0x0020, MouseMiddleUp = 0x0040, MouseWheelFlag = 0x0800, MouseHorizontalWheelFlag = 0x1000, MouseXDown = 0x0080, MouseXUp = 0x0100, MouseAbsolute = 0x8000, MouseVirtualDesktop = 0x4000;
     private const uint KeyUpFlag = 0x0002;
     private readonly HashSet<ushort> _pressedModifiers = [];
 
@@ -15,7 +15,7 @@ public sealed class WindowsInputInjector
     public void MoveRelative(int x, int y) => Send(Mouse(x, y, MouseMove));
     public void MouseDown(MouseButton button) => Send(Button(button, false));
     public void MouseUp(MouseButton button) => Send(Button(button, true));
-    public void MouseWheel(int delta) => Send(Mouse(0, 0, MouseWheelFlag, unchecked((uint)delta)));
+    public void MouseWheel(int xDelta, int yDelta) { if (yDelta != 0) Send(Mouse(0, 0, MouseWheelFlag, unchecked((uint)yDelta))); if (xDelta != 0) Send(Mouse(0, 0, MouseHorizontalWheelFlag, unchecked((uint)xDelta))); }
     public void KeyDown(ushort virtualKey) { Send(Key(virtualKey, false)); if (IsModifier(virtualKey)) _pressedModifiers.Add(virtualKey); }
     public void KeyUp(ushort virtualKey) { Send(Key(virtualKey, true)); _pressedModifiers.Remove(virtualKey); }
     public void SetModifierMask(ushort mask)
