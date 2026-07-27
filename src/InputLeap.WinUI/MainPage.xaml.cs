@@ -414,7 +414,7 @@ public sealed partial class MainPage : Page
 
     private void UpdateState(SessionState state)
     {
-        if (state is SessionState.Disconnected or SessionState.Failed) { try { _remoteInput.ReleaseModifiers(); } catch { } }
+        if (state is SessionState.Disconnected or SessionState.Connecting or SessionState.Failed) { try { _remoteInput.ReleaseModifiers(); } catch { } }
         SessionStateChanged?.Invoke(state);
         StatusTitle.Text = T(state.ToString());
         StatusMessage.Text = state switch
