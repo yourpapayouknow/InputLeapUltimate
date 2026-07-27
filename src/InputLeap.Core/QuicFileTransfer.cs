@@ -10,7 +10,7 @@ namespace InputLeap.Core;
 [SupportedOSPlatform("windows")]
 public sealed class QuicFileTransferReceiver(string destinationDirectory, ControlTlsConfiguration tls, Action<Guid?, string>? received = null) : IAsyncDisposable
 {
-    private static readonly SslApplicationProtocol Alpn = new("inputleap-file");
+    private static readonly SslApplicationProtocol Alpn = new(QuicFileMessage.ApplicationProtocol);
     private QuicListener? _listener;
     private CancellationTokenSource? _cancel;
 
@@ -24,7 +24,7 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
             ListenEndPoint = new IPEndPoint(IPAddress.Any, port), ApplicationProtocols = [Alpn],
             ConnectionOptionsCallback = (_, _, _) => new ValueTask<QuicServerConnectionOptions>(new QuicServerConnectionOptions
             {
-                IdleTimeout = TimeSpan.FromSeconds(30),
+                IdleTimeout = QuicFileMessage.IdleTimeout,
                 DefaultCloseErrorCode = 0, DefaultStreamErrorCode = 0,
                 ServerAuthenticationOptions = ServerAuthentication(tls),
             }),
@@ -99,7 +99,7 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
 [SupportedOSPlatform("windows")]
 public static class QuicFileTransferSender
 {
-    private static readonly SslApplicationProtocol Alpn = new("inputleap-file");
+    private static readonly SslApplicationProtocol Alpn = new(QuicFileMessage.ApplicationProtocol);
 
     public static async Task SendFileAsync(string sourcePath, string host, int port, ControlTlsConfiguration tls, Guid? transferId = null, CancellationToken token = default)
     {
@@ -107,7 +107,7 @@ public static class QuicFileTransferSender
         var manifest = new QuicFileManifest(file.Name, file.Name, (ulong)file.Length, QuicFileWire.Sha256Hex(sourcePath), transferId).Validate();
         await using var connection = await QuicConnection.ConnectAsync(new QuicClientConnectionOptions
         {
-            RemoteEndPoint = new DnsEndPoint(host, port), IdleTimeout = TimeSpan.FromSeconds(30), DefaultCloseErrorCode = 0, DefaultStreamErrorCode = 0,
+            RemoteEndPoint = new DnsEndPoint(host, port), IdleTimeout = QuicFileMessage.IdleTimeout, DefaultCloseErrorCode = 0, DefaultStreamErrorCode = 0,
             ClientAuthenticationOptions = new SslClientAuthenticationOptions
             {
                 TargetHost = host, ClientCertificates = [tls.Identity], ApplicationProtocols = [Alpn],

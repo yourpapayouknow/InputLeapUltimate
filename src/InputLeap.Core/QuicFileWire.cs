@@ -15,8 +15,11 @@ public sealed record QuicFileManifest(string FileName, string RelativePath, ulon
 
 public sealed record QuicFileMessage(string Type, IReadOnlyList<QuicFileManifest>? Manifest = null, ulong Offset = 0, byte[]? Data = null, string? Sha256 = null, string? Reason = null)
 {
+    public const int DefaultPort = 24801;
+    public const string ApplicationProtocol = "inputleap-file";
     public const int MaximumMessageSize = 1024 * 1024;
     public const int ChunkSize = 64 * 1024;
+    public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
     public static QuicFileMessage Offer(IReadOnlyList<QuicFileManifest> manifest) => new("offer", Manifest: manifest);
     public static QuicFileMessage Accept() => new("accept");
     public static QuicFileMessage Reject(string reason) => new("reject", Reason: reason);

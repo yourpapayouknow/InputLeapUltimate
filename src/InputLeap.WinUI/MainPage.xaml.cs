@@ -256,7 +256,7 @@ public sealed partial class MainPage : Page
         if (!_settings.FileTransferEnabled || _tls is null || host is null) return;
         var picker = new global::Windows.Storage.Pickers.FileOpenPicker(); picker.FileTypeFilter.Add("*"); WinRT.Interop.InitializeWithWindow.Initialize(picker, _window);
         var file = await picker.PickSingleFileAsync(); if (file is null) return;
-        try { await QuicFileTransferSender.SendFileAsync(file.Path, host, 24801, _tls); }
+        try { await QuicFileTransferSender.SendFileAsync(file.Path, host, QuicFileMessage.DefaultPort, _tls); }
         catch { UpdateState(SessionState.Failed); }
     }
     private void ServerConfigurationMenu_Click(object sender, RoutedEventArgs e) => ShowServerConfiguration();
@@ -379,7 +379,7 @@ public sealed partial class MainPage : Page
     {
         if (!_settings.FileTransferEnabled || _tls is null || _fileReceiver is not null) return;
         _fileReceiver = new QuicFileTransferReceiver(Path.Combine(TransferCache, "incoming"), _tls, CompleteIncomingFile);
-        await _fileReceiver.StartAsync(24801);
+        await _fileReceiver.StartAsync(QuicFileMessage.DefaultPort);
     }
 
     private void CompleteIncomingFile(Guid? transferId, string path)
