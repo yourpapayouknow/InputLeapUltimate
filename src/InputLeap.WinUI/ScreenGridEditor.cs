@@ -40,6 +40,7 @@ public sealed class ScreenGridEditor : Canvas
     }
 
     private Brush Stroke => (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+    private Brush Accent => Application.Current.Resources.TryGetValue("SystemControlHighlightAccentBrush", out var value) && value is Brush brush ? brush : Stroke;
     private double GridWidth => Math.Max(200, ActualWidth);
     private double CellWidth => (GridWidth - Gap * 4) / 5;
     private double CellHeight => (GridHeight - Gap * 2) / 3;
@@ -67,11 +68,11 @@ public sealed class ScreenGridEditor : Canvas
 
     private void AddCell(int row, int column)
     {
-        var cell = new Border { Width = CellWidth, Height = CellHeight, BorderBrush = Stroke, BorderThickness = new Thickness(1), IsHitTestVisible = false };
+        var cell = new Border { Width = CellWidth, Height = CellHeight, BorderBrush = Accent, BorderThickness = new Thickness(1.5), IsHitTestVisible = false };
         var name = _screens[row][column];
         if (name is not null)
         {
-            var card = new Border { Margin = new Thickness(3), BorderBrush = Stroke, BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+            var card = new Border { Margin = new Thickness(3), BorderBrush = Accent, BorderThickness = new Thickness(1.5), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
             var stack = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             stack.Children.Add(new SymbolIcon { Symbol = Symbol.Remote, HorizontalAlignment = HorizontalAlignment.Center });
             stack.Children.Add(new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = Math.Max(48, CellWidth - 12) });
