@@ -39,8 +39,12 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
 
     private async Task AcceptAsync(CancellationToken token)
     {
-        try { while (!token.IsCancellationRequested) { var connection = await _listener!.AcceptConnectionAsync(token); _ = ReceiveAsync(connection, token); } }
-        catch (OperationCanceledException) { }
+        while (!token.IsCancellationRequested)
+        {
+            try { var connection = await _listener!.AcceptConnectionAsync(token); _ = ReceiveAsync(connection, token); }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+            catch (Exception error) when (!token.IsCancellationRequested && error is QuicException or AuthenticationException) { }
+        }
     }
 
     private async Task ReceiveAsync(QuicConnection connection, CancellationToken token)

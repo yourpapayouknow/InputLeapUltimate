@@ -1,4 +1,6 @@
 using System.Runtime.Versioning;
+using System.Net.Quic;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using InputLeap.Core;
@@ -72,6 +74,30 @@ public sealed class QuicFileTransferTests
             await using var receiver = new QuicFileTransferReceiver(Path.Combine(root, "incoming"), new ControlTlsConfiguration(serverCertificate, [SHA256.HashData(clientCertificate.RawData)], true));
             await receiver.StartAsync(0);
             await Assert.ThrowsAsync<InvalidDataException>(() => QuicFileTransferSender.SendFileAsync(source, "127.0.0.1", receiver.Port, new ControlTlsConfiguration(clientCertificate, [SHA256.HashData(serverCertificate.RawData)], true)));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
+    public async Task RejectedPeerDoesNotStopReceiver()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        using var serverCertificate = Certificate("quic-server"); using var trustedCertificate = Certificate("quic-trusted"); using var rejectedCertificate = Certificate("quic-rejected");
+        try
+        {
+            var source = Path.Combine(root, "source.txt"); await File.WriteAllTextAsync(source, "trusted");
+            var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var receiver = new QuicFileTransferReceiver(Path.Combine(root, "incoming"), new ControlTlsConfiguration(serverCertificate, [SHA256.HashData(trustedCertificate.RawData)], true), (_, path) => received.TrySetResult(path));
+            await receiver.StartAsync(0);
+            var rejected = false;
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
+            {
+                try { await QuicFileTransferSender.SendFileAsync(source, "127.0.0.1", receiver.Port, new ControlTlsConfiguration(rejectedCertificate, [SHA256.HashData(serverCertificate.RawData)], true), token: timeout.Token); }
+                catch (Exception error) when (error is AuthenticationException or QuicException or OperationCanceledException) { rejected = true; }
+            }
+            Assert.IsTrue(rejected);
+            await QuicFileTransferSender.SendFileAsync(source, "127.0.0.1", receiver.Port, new ControlTlsConfiguration(trustedCertificate, [SHA256.HashData(serverCertificate.RawData)], true));
+            Assert.AreEqual("trusted", await File.ReadAllTextAsync(await received.Task.WaitAsync(TimeSpan.FromSeconds(5))));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
