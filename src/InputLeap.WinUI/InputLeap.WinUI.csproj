@@ -16,6 +16,9 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="Assets\InputLeap.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\InputLeap.Core\InputLeap.Core.csproj" />
     <ProjectReference Include="..\InputLeap.Windows\InputLeap.Windows.csproj" />
   </ItemGroup>
