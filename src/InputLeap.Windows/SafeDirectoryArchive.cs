@@ -24,7 +24,7 @@ public static class SafeDirectoryArchive
     {
         using var archive = ZipFile.OpenRead(zipPath);
         var prefix = expectedRoot + "/";
-        if (archive.Entries.Count == 0 || archive.Entries.Any(entry => !IsSafe(entry.FullName, prefix))) throw new InvalidDataException("Archive does not contain exactly the offered directory.");
+        if (archive.Entries.Count == 0 || archive.Entries.Any(entry => !IsSafe(entry, prefix))) throw new InvalidDataException("Archive does not contain exactly the offered directory.");
         var root = Path.Combine(Path.GetFullPath(destinationDirectory), expectedRoot);
         Directory.CreateDirectory(root);
         foreach (var entry in archive.Entries)
@@ -37,6 +37,11 @@ public static class SafeDirectoryArchive
         return root;
     }
 
-    private static bool IsSafe(string entry, string prefix)
-        => entry.StartsWith(prefix, StringComparison.Ordinal) && !Path.IsPathRooted(entry) && !entry.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(part => part is "." or "..");
+    private static bool IsSafe(ZipArchiveEntry entry, string prefix)
+    {
+        var path = entry.FullName; var attributes = unchecked((uint)entry.ExternalAttributes); var unixType = attributes >> 28;
+        return unixType is 0 or 4 or 8 && (attributes & (uint)FileAttributes.ReparsePoint) == 0
+            && path.StartsWith(prefix, StringComparison.Ordinal) && !Path.IsPathRooted(path)
+            && !path.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(part => part is "." or "..");
+    }
 }

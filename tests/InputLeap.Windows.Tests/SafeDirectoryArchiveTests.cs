@@ -31,4 +31,17 @@ public sealed class SafeDirectoryArchiveTests
         }
         finally { Directory.Delete(temp, true); }
     }
+
+    [TestMethod]
+    public void RejectsArchiveSymbolicLinks()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temp);
+        try
+        {
+            var archive = Path.Combine(temp, "link.zip");
+            using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create)) zip.CreateEntry("Project/link").ExternalAttributes = unchecked((int)0xA0000000);
+            Assert.Throws<InvalidDataException>(() => SafeDirectoryArchive.ExtractSingleRoot(archive, Path.Combine(temp, "out"), "Project"));
+        }
+        finally { Directory.Delete(temp, true); }
+    }
 }
