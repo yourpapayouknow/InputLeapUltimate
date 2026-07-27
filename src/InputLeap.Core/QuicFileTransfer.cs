@@ -54,7 +54,7 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
             var offer = await ReadAsync(stream, token);
             if (offer.Type != "offer" || offer.Manifest is not { Count: 1 } || offer.Manifest[0].FileSize > maximumFileSize) { await WriteAsync(stream, QuicFileMessage.Reject("Invalid offer"), token); return; }
             var item = offer.Manifest[0].Validate(); var directory = Path.Combine(destinationDirectory, item.TransferId?.ToString() ?? "direct"); Directory.CreateDirectory(directory);
-            var destination = Path.Combine(directory, Path.GetFileName(item.FileName)); partial = destination + ".partial";
+            var destination = Path.Combine(directory, Path.GetFileName(item.FileName)); partial = Path.Combine(directory, $".inputleap_tmp_{Guid.NewGuid():N}");
             await WriteAsync(stream, QuicFileMessage.Accept(), token);
             ulong receivedSize = 0;
             await using (var output = File.Create(partial))
