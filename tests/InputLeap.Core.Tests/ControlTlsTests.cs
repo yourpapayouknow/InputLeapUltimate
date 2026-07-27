@@ -15,6 +15,7 @@ public sealed class ControlTlsTests
         InputLeapFingerprints.Trust(path, fingerprint); var stored = InputLeapFingerprints.Read(path); Assert.HasCount(2, stored); CollectionAssert.AreEqual(fingerprint, stored[1]); Directory.Delete(directory, true);
         using var cert = CreateCertificate(); var config = new ControlTlsConfiguration(cert, [SHA256.HashData(cert.RawData)], true);
         Assert.IsTrue(config.Trusts(cert)); Assert.IsFalse(config.Trusts(null)); Assert.AreEqual(95, InputLeapFingerprints.Format(fingerprint).Length);
+        Assert.IsTrue(new ControlTlsConfiguration(cert, [], false).Trusts(null));
     }
     private static X509Certificate2 CreateCertificate()
     {
