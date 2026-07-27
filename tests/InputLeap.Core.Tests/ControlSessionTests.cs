@@ -93,6 +93,17 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task ServerClampsClientDimensionsToOne()
+    {
+        var server = new ControlServer(); await server.StartAsync(0); using var client = new TcpClient(); await client.ConnectAsync(IPAddress.Loopback, server.Port); var stream = client.GetStream();
+        _ = await ReadMessageAsync(stream); await stream.WriteAsync(ControlWire.HelloBack("zero", 1, 7).EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.Info(0, 0).EncodeFramed()); _ = await ReadMessageAsync(stream); _ = await ReadMessageAsync(stream);
+        await WaitForAsync(() => server.TryGetClientSize("zero", out _, out _));
+        Assert.IsTrue(server.TryGetClientSize("zero", out var width, out var height)); Assert.AreEqual((ushort)1, width); Assert.AreEqual((ushort)1, height);
+        await server.StopAsync();
+    }
+
+    [TestMethod]
     public async Task ClientWaitsForOptionsAfterInfoAck()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();

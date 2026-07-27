@@ -254,7 +254,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 if (hello.Name is null || hello.Major != ControlWire.Major) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
                 peer.Name = hello.Name; peer.ProtocolMinor = Math.Min(hello.Minor, ControlWire.Minor); await SendAsync(peer, ControlWire.QueryInfo(), token); break;
             case "DINF":
-                var info = ControlWire.ReadInfo(message); peer.Width = info.Width; peer.Height = info.Height; await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
+                var info = ControlWire.ReadInfo(message); peer.Width = Math.Max((ushort)1, info.Width); peer.Height = Math.Max((ushort)1, info.Height); await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
             case "DCLP" when !ControlMessages.TryReadClipboard(message, out _):
                 throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DCLP":
