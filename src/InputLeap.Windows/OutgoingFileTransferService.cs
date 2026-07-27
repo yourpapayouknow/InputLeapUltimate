@@ -7,14 +7,18 @@ namespace InputLeap.Windows;
 [SupportedOSPlatform("windows")]
 public sealed class OutgoingFileTransferService(FileClipboardOfferSource source, OutgoingFileTransferCache cache, ControlTlsConfiguration tls)
 {
-    public async Task SendRequestedAsync(FileClipboardRequest request, string host, int port = QuicFileMessage.DefaultPort, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Guid>> SendRequestedAsync(FileClipboardRequest request, string host, int port = QuicFileMessage.DefaultPort, CancellationToken cancellationToken = default)
     {
         if (request.OfferId != source.Offer.Id || request.ItemIds.Any(id => !source.Paths.ContainsKey(id))) throw new InvalidDataException("Request does not match offered files.");
+        var failed = new List<Guid>();
         foreach (var itemId in request.ItemIds)
         {
-            var payload = cache.Prepare(source, itemId);
-            try { await QuicFileTransferSender.SendFileAsync(payload.Path, host, port, tls, itemId, cancellationToken); }
-            finally { if (payload.IsArchive) cache.Clean(itemId); }
+            OutgoingFilePayload? payload = null;
+            try { payload = cache.Prepare(source, itemId); await QuicFileTransferSender.SendFileAsync(payload.Path, host, port, tls, itemId, cancellationToken); }
+            catch (OperationCanceledException) { throw; }
+            catch { failed.Add(itemId); }
+            finally { if (payload?.IsArchive == true) cache.Clean(itemId); }
         }
+        return failed;
     }
 }

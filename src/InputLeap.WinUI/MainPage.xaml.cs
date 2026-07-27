@@ -195,7 +195,7 @@ public sealed partial class MainPage : Page
                 });
                 try { _clipboard?.SuppressNextFileChange(); _fileDropClipboard.Publish(); } catch { UpdateState(SessionState.Failed); }
             }
-            else if (fileClipboard.Type == "request" && fileClipboard.Request is { } fileRequest && RoleSelection.SelectedIndex == 1) SendRequestedFilesAsync(fileRequest, _settings.ServerHost);
+            else if (fileClipboard.Type == "request" && fileClipboard.Request is { } fileRequest && RoleSelection.SelectedIndex == 1) SendRequestedFilesAsync(fileRequest, _settings.ServerHost, null);
             else if (fileClipboard.Type == "cancel" && fileClipboard.Request is { } request) _filePaste.Cancel(request);
         });
     }
@@ -371,15 +371,23 @@ public sealed partial class MainPage : Page
 
     private void HandleServerFileClipboard(ControlPeer peer, FileClipboardMessage message)
     {
-        if (message.Type == "request" && message.Request is { } request) SendRequestedFilesAsync(request, peer.Host);
+        if (message.Type == "request" && message.Request is { } request) SendRequestedFilesAsync(request, peer.Host, peer.Name);
     }
 
-    private async void SendRequestedFilesAsync(FileClipboardRequest request, string host)
+    private async void SendRequestedFilesAsync(FileClipboardRequest request, string host, string? peerName)
     {
         if (_outgoingFiles is null || _tls is null) return;
-        try { await new OutgoingFileTransferService(_outgoingFiles, new OutgoingFileTransferCache(Path.Combine(TransferCache, "outgoing")), _tls).SendRequestedAsync(request, host); }
+        try
+        {
+            var failed = await new OutgoingFileTransferService(_outgoingFiles, new OutgoingFileTransferCache(Path.Combine(TransferCache, "outgoing")), _tls).SendRequestedAsync(request, host);
+            foreach (var itemId in failed)
+            {
+                var cancel = FileClipboardMessage.FromCancel(new FileClipboardRequest(request.OfferId, [itemId]));
+                if (peerName is null) await _client.SendFileClipboardAsync(cancel); else await _server.SendFileClipboardToClientAsync(peerName, cancel);
+            }
+        }
         catch (InvalidDataException) { }
-        catch { UpdateState(SessionState.Failed); }
+        catch { DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed)); }
     }
 
     private async Task StartFileReceiverAsync()
