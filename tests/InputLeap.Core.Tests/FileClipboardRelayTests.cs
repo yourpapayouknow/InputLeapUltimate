@@ -9,13 +9,13 @@ public sealed class FileClipboardRelayTests
     [TestMethod]
     public async Task ServerReceivesValidFileClipboardOffer()
     {
-        var server = new ControlServer(); var client = new ControlClient("windows-test"); var result = new TaskCompletionSource<Message>(TaskCreationOptions.RunContinuationsAsynchronously); var sender = new TaskCompletionSource<ControlPeer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = new ControlServer(); var client = new ControlClient("windows-test"); var result = new TaskCompletionSource<FileClipboardMessage>(TaskCreationOptions.RunContinuationsAsynchronously); var sender = new TaskCompletionSource<ControlPeer>(TaskCreationOptions.RunContinuationsAsynchronously);
         server.FileClipboardReceived += message => { result.TrySetResult(message); };
         server.FileClipboardReceivedFrom += (peer, _) => { sender.TrySetResult(peer); };
         var item = new FileClipboardItem(Guid.NewGuid(), "a.txt", FileClipboardItemKind.File, 1);
         await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port); await WaitForAsync(() => client.State == SessionState.Ready);
-        await client.SendAsync(ControlMessages.FileClipboard(FileClipboardMessage.FromOffer(new FileClipboardOffer(Guid.NewGuid(), [item])).Encode()));
-        Assert.AreEqual("DFCB", (await result.Task.WaitAsync(TimeSpan.FromSeconds(3))).Code);
+        await client.SendFileClipboardAsync(FileClipboardMessage.FromOffer(new FileClipboardOffer(Guid.NewGuid(), [item])));
+        Assert.AreEqual("offer", (await result.Task.WaitAsync(TimeSpan.FromSeconds(3))).Type);
         Assert.AreEqual("windows-test", (await sender.Task.WaitAsync(TimeSpan.FromSeconds(3))).Name);
         await client.DisconnectAsync(); await server.StopAsync();
     }
@@ -24,13 +24,13 @@ public sealed class FileClipboardRelayTests
     public async Task ServerRoutesLocalFileRequestOnlyToOfferSource()
     {
         var server = new ControlServer(); var source = new ControlClient("source"); var other = new ControlClient("other");
-        var sourceReceived = new TaskCompletionSource<Message>(TaskCreationOptions.RunContinuationsAsynchronously); var otherReceived = new TaskCompletionSource<Message>(TaskCreationOptions.RunContinuationsAsynchronously); var offered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        source.FileClipboardReceived += message => sourceReceived.TrySetResult(message); other.FileClipboardReceived += message => { if (ControlMessages.TryDecodeFileClipboard(message, out var file) && file?.Type == "request") otherReceived.TrySetResult(message); }; server.FileClipboardReceived += _ => offered.TrySetResult();
+        var sourceReceived = new TaskCompletionSource<FileClipboardMessage>(TaskCreationOptions.RunContinuationsAsynchronously); var otherReceived = new TaskCompletionSource<FileClipboardMessage>(TaskCreationOptions.RunContinuationsAsynchronously); var offered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.FileClipboardReceived += message => sourceReceived.TrySetResult(message); other.FileClipboardReceived += message => { if (message.Type == "request") otherReceived.TrySetResult(message); }; server.FileClipboardReceived += _ => offered.TrySetResult();
         var item = new FileClipboardItem(Guid.NewGuid(), "a.txt", FileClipboardItemKind.File, 1); var offer = new FileClipboardOffer(Guid.NewGuid(), [item]);
         await server.StartAsync(0); await source.ConnectAsync("127.0.0.1", server.Port); await other.ConnectAsync("127.0.0.1", server.Port); await WaitForAsync(() => source.State == SessionState.Ready && other.State == SessionState.Ready);
-        await source.SendAsync(ControlMessages.FileClipboard(FileClipboardMessage.FromOffer(offer).Encode())); await offered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await source.SendFileClipboardAsync(FileClipboardMessage.FromOffer(offer)); await offered.Task.WaitAsync(TimeSpan.FromSeconds(3));
         Assert.IsTrue(await server.SendFileClipboardRequestToSourceAsync(new FileClipboardRequest(offer.Id, [item.Id])));
-        Assert.IsTrue(ControlMessages.TryDecodeFileClipboard(await sourceReceived.Task.WaitAsync(TimeSpan.FromSeconds(3)), out var request)); Assert.AreEqual("request", request?.Type);
+        Assert.AreEqual("request", (await sourceReceived.Task.WaitAsync(TimeSpan.FromSeconds(3))).Type);
         await Task.Delay(100); Assert.IsFalse(otherReceived.Task.IsCompleted);
         await source.DisconnectAsync(); await other.DisconnectAsync(); await server.StopAsync();
     }
@@ -43,7 +43,7 @@ public sealed class FileClipboardRelayTests
         server.FileClipboardReceived += _ => receivedByServer.TrySetResult(); other.FileClipboardReceived += _ => relayed = true;
         var item = new FileClipboardItem(Guid.NewGuid(), "a.txt", FileClipboardItemKind.File, 1);
         await server.StartAsync(0); await source.ConnectAsync("127.0.0.1", server.Port); await other.ConnectAsync("127.0.0.1", server.Port); await WaitForAsync(() => source.State == SessionState.Ready && other.State == SessionState.Ready);
-        await source.SendAsync(ControlMessages.FileClipboard(FileClipboardMessage.FromOffer(new FileClipboardOffer(Guid.NewGuid(), [item])).Encode()));
+        await source.SendFileClipboardAsync(FileClipboardMessage.FromOffer(new FileClipboardOffer(Guid.NewGuid(), [item])));
         await receivedByServer.Task.WaitAsync(TimeSpan.FromSeconds(3)); await Task.Delay(100); Assert.IsFalse(relayed);
         await source.DisconnectAsync(); await other.DisconnectAsync(); await server.StopAsync();
     }

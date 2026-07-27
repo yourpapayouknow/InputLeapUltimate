@@ -178,9 +178,9 @@ public sealed partial class MainPage : Page
         if (!_remoteInput.Apply(message)) DispatcherQueue.TryEnqueue(() => UpdateState(SessionState.Failed));
     }
 
-    private void ApplyRemoteFileClipboard(Message message)
+    private void ApplyRemoteFileClipboard(FileClipboardMessage fileClipboard)
     {
-        if (!_settings.FileTransferEnabled || !ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) return;
+        if (!_settings.FileTransferEnabled) return;
         DispatcherQueue.TryEnqueue(() =>
         {
             if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer)
@@ -201,11 +201,10 @@ public sealed partial class MainPage : Page
 
     private async void SendFileRequest(FileClipboardRequest request)
     {
-        var message = ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode());
         try
         {
             if (RoleSelection.SelectedIndex == 0) await _server.SendFileClipboardRequestToSourceAsync(request);
-            else await _client.SendAsync(message);
+            else await _client.SendFileClipboardAsync(FileClipboardMessage.FromRequest(request));
         }
         catch { UpdateState(SessionState.Failed); }
     }
@@ -362,16 +361,16 @@ public sealed partial class MainPage : Page
         try
         {
             _outgoingFiles = FileClipboardOfferSource.FromPaths(paths);
-            var message = ControlMessages.FileClipboard(FileClipboardMessage.FromOffer(_outgoingFiles.Offer).Encode());
-            if (RoleSelection.SelectedIndex == 0) await _server.SendToClientAsync(peer!.Name, message);
-            else await _client.SendAsync(message);
+            var message = FileClipboardMessage.FromOffer(_outgoingFiles.Offer);
+            if (RoleSelection.SelectedIndex == 0) await _server.SendFileClipboardToClientAsync(peer!.Name, message);
+            else await _client.SendFileClipboardAsync(message);
         }
         catch { UpdateState(SessionState.Failed); }
     }
 
-    private void HandleServerFileClipboard(ControlPeer peer, Message message)
+    private void HandleServerFileClipboard(ControlPeer peer, FileClipboardMessage message)
     {
-        if (ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) && fileClipboard?.Type == "request" && fileClipboard.Request is { } request) SendRequestedFilesAsync(request, peer.Host);
+        if (message.Type == "request" && message.Request is { } request) SendRequestedFilesAsync(request, peer.Host);
     }
 
     private async void SendRequestedFilesAsync(FileClipboardRequest request, string host)

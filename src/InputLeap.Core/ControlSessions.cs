@@ -24,7 +24,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     public bool SupportsFileClipboard => Volatile.Read(ref _negotiatedProtocolMinor) >= ControlWire.Minor;
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
-    public event Action<Message>? FileClipboardReceived;
+    public event Action<FileClipboardMessage>? FileClipboardReceived;
     public event Action<Message>? InputReceived;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
@@ -50,6 +50,9 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
         => message.Code == "DFCB" && !SupportsFileClipboard ? Task.CompletedTask
         : _stream is null ? Task.FromException(new InvalidOperationException("Control session is not connected."))
         : SendAsync(message, _stream, cancellationToken);
+
+    public Task SendFileClipboardAsync(FileClipboardMessage message, CancellationToken cancellationToken = default)
+        => SendAsync(ControlMessages.FileClipboard(message.Encode()), cancellationToken);
 
     public Task DisconnectAsync()
     {
@@ -103,9 +106,10 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 if (!ControlMessages.TryReadClipboard(message, out var clipboardData)) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
                 if (Options.ClipboardSharingEnabled && (Options.MaximumClipboardSize is not { } maximum || clipboardData.Length <= maximum)) ClipboardReceived?.Invoke(message);
                 break;
-            case "DFCB" when !SupportsFileClipboard: break;
-            case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
-            case "DFCB": FileClipboardReceived?.Invoke(message); break;
+            case "DFCB":
+                if (!SupportsFileClipboard) break;
+                if (!ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                FileClipboardReceived?.Invoke(fileClipboard); break;
             case "CINN" or "DKDN" or "DKRP" or "DKUP" or "DMDN" or "DMUP" or "DMMV" or "DMRM" or "DMWM" or "COUT": InputReceived?.Invoke(message); break;
         }
     }
@@ -209,8 +213,8 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     }
     public event Action<SessionState>? StateChanged;
     public event Action<Message>? ClipboardReceived;
-    public event Action<Message>? FileClipboardReceived;
-    public event Action<ControlPeer, Message>? FileClipboardReceivedFrom;
+    public event Action<FileClipboardMessage>? FileClipboardReceived;
+    public event Action<ControlPeer, FileClipboardMessage>? FileClipboardReceivedFrom;
     public event Action<ControlPeer>? FileClipboardPeerDisconnected;
     private void SetState(SessionState state) { State = state; StateChanged?.Invoke(state); }
 
@@ -238,6 +242,9 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         if (peer is null || message.Code == "DFCB" && peer.ProtocolMinor is not >= ControlWire.Minor) return false;
         return await TrySendAsync(peer, message, cancellationToken);
     }
+
+    public Task<bool> SendFileClipboardToClientAsync(string name, FileClipboardMessage message, CancellationToken cancellationToken = default)
+        => SendToClientAsync(name, ControlMessages.FileClipboard(message.Encode()), cancellationToken);
 
     public async Task<bool> SendFileClipboardRequestToSourceAsync(FileClipboardRequest request, CancellationToken cancellationToken = default)
     {
@@ -322,7 +329,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 if (peer.ProtocolMinor is not >= ControlWire.Minor) break;
                 if (!ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
                 if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer) lock (_clients) _fileOfferSources[offer.Id] = sourceId;
-                FileClipboardReceived?.Invoke(message); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height), message); break;
+                FileClipboardReceived?.Invoke(fileClipboard); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height), fileClipboard); break;
         }
     }
 
