@@ -82,8 +82,10 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case "CROP": Options = new ClientOptions(); break;
             case "DSOP": Options = new ClientOptions(ControlWire.ReadOptions(message)); SetState(SessionState.Ready); break;
             case "CALV": await SendAsync(new Message("CALV", []), stream, token); await SendAsync(new Message("CNOP", []), stream, token); break;
-            case "DCLP" when !ControlMessages.TryReadClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
-            case "DCLP": ClipboardReceived?.Invoke(message); break;
+            case "DCLP":
+                if (!ControlMessages.TryReadClipboard(message, out var clipboardData)) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                if (Options.ClipboardSharingEnabled && (Options.MaximumClipboardSize is not { } maximum || clipboardData.Length <= maximum)) ClipboardReceived?.Invoke(message);
+                break;
             case "DFCB" when !SupportsFileClipboard: break;
             case "DFCB" when !ControlMessages.TryDecodeFileClipboard(message, out _): throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
             case "DFCB": FileClipboardReceived?.Invoke(message); break;

@@ -48,6 +48,22 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task ClientHonorsClipboardOptions()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        var client = new ControlClient("windows-test"); var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); client.ClipboardReceived += _ => received.TrySetResult();
+        var accept = listener.AcceptTcpClientAsync(); await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port);
+        using var peer = await accept; var stream = peer.GetStream();
+        await stream.WriteAsync(ControlWire.Hello(1, 7).EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.SetOptions([ClientOptions.ClipboardSharing, 0]).EncodeFramed()); await WaitForAsync(() => client.State == SessionState.Ready);
+        await stream.WriteAsync(ControlMessages.Clipboard(0, 1, 0, [1]).EncodeFramed()); await Task.Delay(100); Assert.IsFalse(received.Task.IsCompleted);
+        await stream.WriteAsync(ControlWire.SetOptions([ClientOptions.ClipboardSharing, 1, ClientOptions.ClipboardSharingSize, 1]).EncodeFramed());
+        await stream.WriteAsync(ControlMessages.Clipboard(0, 2, 0, [1, 2]).EncodeFramed()); await Task.Delay(100); Assert.IsFalse(received.Task.IsCompleted);
+        await stream.WriteAsync(ControlMessages.Clipboard(0, 3, 0, [1]).EncodeFramed()); await received.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await client.DisconnectAsync(); listener.Stop();
+    }
+
+    [TestMethod]
     public async Task ServerIgnoresFileClipboardBelowProtocol17()
     {
         var server = new ControlServer(); var received = false; server.FileClipboardReceived += _ => received = true;
