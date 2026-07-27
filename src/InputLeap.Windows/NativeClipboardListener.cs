@@ -52,7 +52,7 @@ public sealed class NativeClipboardListener : IDisposable
             var text = WindowsTextClipboard.GetText();
             if (text is not null && listener._echoGuard.ShouldPublish(text)) listener.TextChanged?.Invoke(text);
             var paths = FileClipboardOfferSource.ReadClipboardPaths();
-            if (paths.Count > 0 && Interlocked.Exchange(ref listener._suppressFileChange, 0) == 0) listener.FilesChanged?.Invoke(paths);
+            if (Interlocked.Exchange(ref listener._suppressFileChange, 0) == 0) listener.FilesChanged?.Invoke(paths);
         }
         return DefSubclassProc(window, message, wParam, lParam);
     }

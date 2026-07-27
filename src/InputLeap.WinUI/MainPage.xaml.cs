@@ -352,13 +352,19 @@ public sealed partial class MainPage : Page
 
     private async void SendFileOfferAsync(IReadOnlyList<string> paths)
     {
-        if (!_settings.FileTransferEnabled) return;
+        var running = RoleSelection.SelectedIndex == 0
+            ? _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready
+            : _client.State == SessionState.Ready;
+        if (!_settings.FileTransferEnabled || !running) return;
+        _outgoingFiles = null;
+        _filePaste.CancelAll();
+        if (paths.Count == 0) return;
         try
         {
             _outgoingFiles = FileClipboardOfferSource.FromPaths(paths);
             var message = ControlMessages.FileClipboard(FileClipboardMessage.FromOffer(_outgoingFiles.Offer).Encode());
-            if (RoleSelection.SelectedIndex == 0 && _server.State is SessionState.Connecting or SessionState.Handshaking or SessionState.Ready) await _server.BroadcastAsync(message);
-            else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready) await _client.SendAsync(message);
+            if (RoleSelection.SelectedIndex == 0) await _server.BroadcastAsync(message);
+            else await _client.SendAsync(message);
         }
         catch { UpdateState(SessionState.Failed); }
     }
