@@ -10,7 +10,7 @@ public sealed class ReconnectTests
     {
         var server = new ControlServer(); var client = new ControlClient("reconnect-test");
         await server.StartAsync(0); var port = server.Port; await client.ConnectAsync("127.0.0.1", port); await WaitForAsync(() => client.State == SessionState.Ready);
-        await server.StopAsync(); await WaitForAsync(() => client.State is SessionState.Disconnected or SessionState.Failed);
+        await server.StopAsync(); await WaitForAsync(() => client.State is SessionState.Disconnected or SessionState.Failed); Assert.IsFalse(client.SupportsFileClipboard);
         await server.StartAsync(port); await WaitForAsync(() => client.State == SessionState.Ready && server.State == SessionState.Ready, 100);
         await client.DisconnectAsync(); await server.StopAsync();
     }

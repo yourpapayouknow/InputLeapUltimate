@@ -62,7 +62,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 if (read == 0) break; filter.Append(buffer.AsSpan(0, read));
                 while (filter.PopNextPacket() is { } payload) await HandleAsync(Message.Decode(payload), stream, token);
             }
-            if (!token.IsCancellationRequested) { SetState(SessionState.Disconnected); _ = ReconnectAsync(token); }
+            if (!token.IsCancellationRequested) { Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); SetState(SessionState.Disconnected); _ = ReconnectAsync(token); }
         }
         catch when (token.IsCancellationRequested) { }
         catch { if (!token.IsCancellationRequested) { Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); stream.Dispose(); _client?.Dispose(); SetState(SessionState.Failed); _ = ReconnectAsync(token); } }
