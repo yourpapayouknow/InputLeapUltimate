@@ -7,7 +7,43 @@ public enum MacOSFolderArchiveError: Error, Equatable {
 }
 
 public enum MacOSFolderArchive {
-    public static func createZIP(from sourceDirectory: URL, at archiveURL: URL) throws {
+    public static func createZIP(from sourceDirectory: URL, at archiveURL: URL) async throws {
+        try await validateSourceDirectory(sourceDirectory)
+
+        try FileManager.default.createDirectory(
+            at: archiveURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? FileManager.default.removeItem(at: archiveURL)
+        do {
+            _ = try await run(
+                "/usr/bin/ditto",
+                arguments: [
+                    "-c", "-k", "--keepParent",
+                    "--norsrc", "--noextattr", "--noacl",
+                    sourceDirectory.path,
+                    archiveURL.path,
+                ]
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: archiveURL)
+            throw error
+        }
+    }
+
+    private static func validateSourceDirectory(_ sourceDirectory: URL) async throws {
+        let worker = Task.detached(priority: .utility) {
+            try validateSourceDirectoryBlocking(sourceDirectory)
+        }
+        try await withTaskCancellationHandler(operation: {
+            try Task.checkCancellation()
+            try await worker.value
+        }, onCancel: {
+            worker.cancel()
+        })
+    }
+
+    private static func validateSourceDirectoryBlocking(_ sourceDirectory: URL) throws {
         let values = try sourceDirectory.resourceValues(forKeys: [.isDirectoryKey])
         guard values.isDirectory == true else {
             throw MacOSFolderArchiveError.invalidSourceDirectory
@@ -17,59 +53,56 @@ public enum MacOSFolderArchive {
             includingPropertiesForKeys: [.isSymbolicLinkKey]
         ) {
             for case let url as URL in enumerator {
+                try Task.checkCancellation()
                 if try url.resourceValues(forKeys: [.isSymbolicLinkKey])
                     .isSymbolicLink == true {
                     throw MacOSFolderArchiveError.invalidSourceDirectory
                 }
             }
         }
-
-        try FileManager.default.createDirectory(
-            at: archiveURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try? FileManager.default.removeItem(at: archiveURL)
-        _ = try run(
-            "/usr/bin/ditto",
-            arguments: [
-                "-c", "-k", "--keepParent",
-                "--norsrc", "--noextattr", "--noacl",
-                sourceDirectory.path,
-                archiveURL.path,
-            ]
-        )
     }
 
     public static func extractZIP(
         at archiveURL: URL,
         into destinationDirectory: URL,
         expectedDirectoryName: String
-    ) throws -> URL {
-        let listing = try run("/usr/bin/zipinfo", arguments: ["-1", archiveURL.path])
+    ) async throws -> URL {
+        let listing = try await run("/usr/bin/zipinfo", arguments: ["-1", archiveURL.path])
         try validateZIPEntries(listing, expectedDirectoryName: expectedDirectoryName)
-        let attributes = try run("/usr/bin/zipinfo", arguments: ["-s", archiveURL.path])
+        let attributes = try await run("/usr/bin/zipinfo", arguments: ["-s", archiveURL.path])
         try validateZIPEntryAttributes(attributes)
 
+        let destinationAlreadyExisted =
+            FileManager.default.fileExists(atPath: destinationDirectory.path)
         try FileManager.default.createDirectory(
             at: destinationDirectory,
             withIntermediateDirectories: true
         )
-        _ = try run(
-            "/usr/bin/ditto",
-            arguments: ["-x", "-k", archiveURL.path, destinationDirectory.path]
-        )
+        do {
+            _ = try await run(
+                "/usr/bin/ditto",
+                arguments: ["-x", "-k", archiveURL.path, destinationDirectory.path]
+            )
 
-        let extractedURL = destinationDirectory.appendingPathComponent(
-            expectedDirectoryName,
-            isDirectory: true
-        )
-        let values = try extractedURL.resourceValues(
-            forKeys: [.isDirectoryKey, .isSymbolicLinkKey]
-        )
-        guard values.isDirectory == true, values.isSymbolicLink != true else {
-            throw MacOSFolderArchiveError.invalidArchive
+            let extractedURL = destinationDirectory.appendingPathComponent(
+                expectedDirectoryName,
+                isDirectory: true
+            )
+            let values = try extractedURL.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey]
+            )
+            guard values.isDirectory == true, values.isSymbolicLink != true else {
+                throw MacOSFolderArchiveError.invalidArchive
+            }
+            return extractedURL
+        } catch {
+            if !destinationAlreadyExisted {
+                await Task.detached(priority: .utility) {
+                    try? FileManager.default.removeItem(at: destinationDirectory)
+                }.value
+            }
+            throw error
         }
-        return extractedURL
     }
 
     static func validateZIPEntries(
@@ -115,16 +148,30 @@ public enum MacOSFolderArchive {
         }
     }
 
-    private static func run(_ executable: String, arguments: [String]) throws -> String {
+    static func run(_ executable: String, arguments: [String]) async throws -> String {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.standardOutput = output
         process.standardError = output
+        try Task.checkCancellation()
         try process.run()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        let worker = Task.detached(priority: .utility) {
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return data
+        }
+        let data = try await withTaskCancellationHandler(operation: {
+            let data = await worker.value
+            try Task.checkCancellation()
+            return data
+        }, onCancel: {
+            if process.isRunning {
+                process.terminate()
+            }
+            worker.cancel()
+        })
 
         guard process.terminationStatus == 0 else {
             throw MacOSFolderArchiveError.commandFailed(

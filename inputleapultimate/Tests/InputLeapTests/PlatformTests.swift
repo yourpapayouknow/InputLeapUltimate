@@ -133,7 +133,7 @@ struct PlatformTests {
         #expect(resolutionCount == 1)
     }
 
-    @Test func testNativeFolderZIPRoundTripAndTraversalValidation() throws {
+    @Test func testNativeFolderZIPRoundTripAndTraversalValidation() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let source = root.appendingPathComponent("Project", isDirectory: true)
@@ -147,10 +147,10 @@ struct PlatformTests {
         defer { try? FileManager.default.removeItem(at: root) }
 
         #expect(!FileManager.default.fileExists(atPath: archive.path))
-        try MacOSFolderArchive.createZIP(from: source, at: archive)
+        try await MacOSFolderArchive.createZIP(from: source, at: archive)
         #expect(FileManager.default.fileExists(atPath: archive.path))
 
-        let extractedFolder = try MacOSFolderArchive.extractZIP(
+        let extractedFolder = try await MacOSFolderArchive.extractZIP(
             at: archive,
             into: extracted,
             expectedDirectoryName: source.lastPathComponent
@@ -174,11 +174,30 @@ struct PlatformTests {
             at: source.appendingPathComponent("unsafe-link"),
             withDestinationURL: URL(fileURLWithPath: "/tmp")
         )
-        #expect(throws: MacOSFolderArchiveError.invalidSourceDirectory) {
-            try MacOSFolderArchive.createZIP(
+        do {
+            try await MacOSFolderArchive.createZIP(
                 from: source,
                 at: root.appendingPathComponent("outgoing/unsafe.zip")
             )
+            Issue.record("Directory containing a symbolic link was archived")
+        } catch MacOSFolderArchiveError.invalidSourceDirectory {
+            // Expected.
+        }
+    }
+
+    @Test func testFolderArchiveCommandCancellationTerminatesProcess() async throws {
+        let command = Task {
+            try await MacOSFolderArchive.run("/bin/sleep", arguments: ["10"])
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        let start = ContinuousClock.now
+        command.cancel()
+
+        do {
+            _ = try await command.value
+            Issue.record("Cancelled archive command completed without CancellationError")
+        } catch is CancellationError {
+            #expect(start.duration(to: .now) < .seconds(1))
         }
     }
 

@@ -209,7 +209,7 @@ struct LazyFilePasteCoordinatorTests {
                 }
                 Task.detached {
                     do {
-                        let extracted = try MacOSFolderArchive.extractZIP(
+                        let extracted = try await MacOSFolderArchive.extractZIP(
                             at: archiveURL,
                             into: archiveURL.deletingLastPathComponent()
                                 .appendingPathComponent("expanded", isDirectory: true),
@@ -247,7 +247,7 @@ struct LazyFilePasteCoordinatorTests {
             guard request.itemIDs == [itemID] else { return }
             Task.detached {
                 do {
-                    try MacOSFolderArchive.createZIP(from: source, at: archive)
+                    try await MacOSFolderArchive.createZIP(from: source, at: archive)
                     try await sender.sendFile(
                         at: archive,
                         host: "127.0.0.1",

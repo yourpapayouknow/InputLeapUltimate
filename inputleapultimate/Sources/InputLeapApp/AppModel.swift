@@ -146,6 +146,8 @@ final class AppModel: ObservableObject {
     private var clientEngine: ClientSession
     private var fileTransferReceiver: QUICFileTransferReceiver?
     private var fileClipboardMonitorTask: Task<Void, Never>?
+    private var explicitFileTransferTasks: [UUID: Task<Void, Never>] = [:]
+    private var delayedFileTransferTasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
     private var localFileOffers: [UUID: LocalFileOffer] = [:]
     private var activeRole: AppRole?
     private var activeControlChannelUsesTLS = false
@@ -309,10 +311,15 @@ final class AppModel: ObservableObject {
                 trustedPeerCertificateSHA256: security.trustedFingerprints
             )
             appendLog("INFO", "Sending file \(fileURL.lastPathComponent) to \(host).")
-            Task {
+            let taskID = UUID()
+            explicitFileTransferTasks[taskID] = Task { [weak self] in
+                guard let self else { return }
+                defer { explicitFileTransferTasks.removeValue(forKey: taskID) }
                 do {
                     try await sender.sendFile(at: fileURL, host: host)
                     appendLog("INFO", "File sent: \(fileURL.lastPathComponent).")
+                } catch is CancellationError {
+                    return
                 } catch {
                     alertMessage = error.localizedDescription
                     appendLog("ERROR", "File transfer failed: \(error.localizedDescription)")
@@ -406,6 +413,7 @@ final class AppModel: ObservableObject {
 
     func stop() {
         guard let activeRole else { return }
+        cancelAllFileTransferTasks()
         stopFileClipboardMonitoring()
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
@@ -452,6 +460,7 @@ final class AppModel: ObservableObject {
 
         switch state {
         case .disconnected:
+            cancelAllFileTransferTasks()
             stopFileClipboardMonitoring()
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
@@ -461,6 +470,9 @@ final class AppModel: ObservableObject {
             runState = .stopped
             statusText = "InputLeap is not running."
         case .connecting, .handshaking:
+            if source == .client {
+                cancelAllFileTransferTasks()
+            }
             controlChannelEncrypted = activeControlChannelUsesTLS
             if source == .server {
                 runState = .running
@@ -475,6 +487,7 @@ final class AppModel: ObservableObject {
             statusText = "InputLeap is running."
             refreshFileTransferReceiver()
         case .failed(let message):
+            cancelAllFileTransferTasks()
             stopFileClipboardMonitoring()
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
@@ -530,8 +543,11 @@ final class AppModel: ObservableObject {
                 self?.handleFileClipboardMessage(message, from: .server(peer))
             }
         }
-        serverEngine.onFileClipboardPeerDisconnected = { _ in
+        serverEngine.onFileClipboardPeerDisconnected = { [weak self] _ in
             lazyFilePasteCoordinator.cancelAll()
+            Task { @MainActor in
+                self?.cancelAllFileTransferTasks()
+            }
         }
     }
 
@@ -550,28 +566,19 @@ final class AppModel: ObservableObject {
                 delayedCacheDirectory: Self.incomingFileTransferCacheDirectory,
                 identity: security.identity,
                 trustedPeerCertificateSHA256: security.trustedFingerprints,
-                onFileReceived: { [lazyFilePasteCoordinator] transferID, url in
+                onFileReceived: { [weak self, lazyFilePasteCoordinator] transferID, url in
                     guard let transferID,
                           let item = lazyFilePasteCoordinator.item(for: transferID),
                           item.kind == .directory else {
                         lazyFilePasteCoordinator.complete(transferID: transferID, url: url)
                         return
                     }
-                    Task.detached {
-                        do {
-                            let extractedURL = try MacOSFolderArchive.extractZIP(
-                                at: url,
-                                into: url.deletingLastPathComponent()
-                                    .appendingPathComponent("expanded", isDirectory: true),
-                                expectedDirectoryName: item.name
-                            )
-                            lazyFilePasteCoordinator.complete(
-                                transferID: transferID,
-                                url: extractedURL
-                            )
-                        } catch {
-                            lazyFilePasteCoordinator.fail(transferID: transferID)
-                        }
+                    Task { @MainActor [weak self] in
+                        self?.startFolderExtraction(
+                            transferID: transferID,
+                            archiveURL: url,
+                            directoryName: item.name
+                        )
                     }
                 }
             )
@@ -598,6 +605,7 @@ final class AppModel: ObservableObject {
     private func stopFileClipboardMonitoring() {
         fileClipboardMonitorTask?.cancel()
         fileClipboardMonitorTask = nil
+        cancelDelayedFileTransferTasks()
         localFileOffers.removeAll()
         lazyFilePasteCoordinator.cancelAll()
     }
@@ -610,6 +618,7 @@ final class AppModel: ObservableObject {
         }
 
         localFileOffers.removeAll()
+        cancelDelayedFileTransferTasks()
         lazyFilePasteCoordinator.cancelAll()
         advertiseCopiedFiles(pasteboardManager.getCurrentFileURLs())
     }
@@ -711,6 +720,7 @@ final class AppModel: ObservableObject {
         case .request(let request):
             sendRequestedFiles(request, to: route)
         case .cancel(let request):
+            cancelDelayedFileTransferTasks(request.itemIDs)
             lazyFilePasteCoordinator.cancel(request)
         }
     }
@@ -719,6 +729,7 @@ final class AppModel: ObservableObject {
         _ offer: FileClipboardOffer,
         from route: FileClipboardRoute
     ) {
+        cancelDelayedFileTransferTasks()
         localFileOffers.removeAll()
         let resolvers: [() -> URL?]
         switch route {
@@ -778,45 +789,102 @@ final class AppModel: ObservableObject {
                 continue
             }
             appendLog("INFO", "Delayed paste requested: \(fileURL.lastPathComponent).")
-            Task {
-                var stagingDirectory: URL?
-                defer {
-                    if let stagingDirectory {
-                        try? FileManager.default.removeItem(at: stagingDirectory)
+            delayedFileTransferTasks.removeValue(forKey: itemID)?.task.cancel()
+            let token = UUID()
+            delayedFileTransferTasks[itemID] = (
+                token,
+                Task { [weak self] in
+                    guard let self else { return }
+                    defer { finishDelayedFileTransfer(itemID: itemID, token: token) }
+                    var stagingDirectory: URL?
+                    defer {
+                        if let stagingDirectory {
+                            _ = Task.detached(priority: .utility) {
+                                try? FileManager.default.removeItem(at: stagingDirectory)
+                            }
+                        }
                     }
-                }
-                do {
-                    let transferURL: URL
-                    if item.kind == .directory {
-                        let directory = Self.outgoingFileTransferCacheDirectory
-                            .appendingPathComponent(itemID.uuidString, isDirectory: true)
-                        let archiveURL = directory.appendingPathComponent("\(item.name).zip")
-                        stagingDirectory = directory
-                        transferURL = try await Task.detached {
-                            try MacOSFolderArchive.createZIP(
+                    do {
+                        let transferURL: URL
+                        if item.kind == .directory {
+                            let directory = Self.outgoingFileTransferCacheDirectory
+                                .appendingPathComponent(itemID.uuidString, isDirectory: true)
+                            let archiveURL = directory.appendingPathComponent("\(item.name).zip")
+                            stagingDirectory = directory
+                            try await MacOSFolderArchive.createZIP(
                                 from: fileURL,
                                 at: archiveURL
                             )
-                            return archiveURL
-                        }.value
-                    } else {
-                        transferURL = fileURL
+                            transferURL = archiveURL
+                        } else {
+                            transferURL = fileURL
+                        }
+                        try await sender.sendFile(
+                            at: transferURL,
+                            host: route.host,
+                            transferID: itemID
+                        )
+                        appendLog("INFO", "Delayed paste sent: \(fileURL.lastPathComponent).")
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        appendLog(
+                            "ERROR",
+                            "Delayed paste failed for \(fileURL.lastPathComponent): \(error.localizedDescription)"
+                        )
+                        cancelDelayedPaste(request: request, itemID: itemID, to: route)
                     }
-                    try await sender.sendFile(
-                        at: transferURL,
-                        host: route.host,
-                        transferID: itemID
+                }
+            )
+        }
+    }
+
+    private func startFolderExtraction(
+        transferID: UUID,
+        archiveURL: URL,
+        directoryName: String
+    ) {
+        delayedFileTransferTasks.removeValue(forKey: transferID)?.task.cancel()
+        let token = UUID()
+        delayedFileTransferTasks[transferID] = (
+            token,
+            Task { [weak self] in
+                guard let self else { return }
+                defer { finishDelayedFileTransfer(itemID: transferID, token: token) }
+                do {
+                    let extractedURL = try await MacOSFolderArchive.extractZIP(
+                        at: archiveURL,
+                        into: archiveURL.deletingLastPathComponent()
+                            .appendingPathComponent("expanded", isDirectory: true),
+                        expectedDirectoryName: directoryName
                     )
-                    appendLog("INFO", "Delayed paste sent: \(fileURL.lastPathComponent).")
+                    lazyFilePasteCoordinator.complete(
+                        transferID: transferID,
+                        url: extractedURL
+                    )
                 } catch {
-                    appendLog(
-                        "ERROR",
-                        "Delayed paste failed for \(fileURL.lastPathComponent): \(error.localizedDescription)"
-                    )
-                    cancelDelayedPaste(request: request, itemID: itemID, to: route)
+                    lazyFilePasteCoordinator.fail(transferID: transferID)
                 }
             }
+        )
+    }
+
+    private func finishDelayedFileTransfer(itemID: UUID, token: UUID) {
+        guard delayedFileTransferTasks[itemID]?.token == token else { return }
+        delayedFileTransferTasks.removeValue(forKey: itemID)
+    }
+
+    private func cancelDelayedFileTransferTasks(_ itemIDs: [UUID]? = nil) {
+        for itemID in itemIDs ?? Array(delayedFileTransferTasks.keys) {
+            delayedFileTransferTasks.removeValue(forKey: itemID)?.task.cancel()
         }
+    }
+
+    private func cancelAllFileTransferTasks() {
+        let explicitTasks = explicitFileTransferTasks.values
+        explicitFileTransferTasks.removeAll()
+        explicitTasks.forEach { $0.cancel() }
+        cancelDelayedFileTransferTasks()
     }
 
     private func cancelDelayedPaste(
