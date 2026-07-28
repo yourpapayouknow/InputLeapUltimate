@@ -83,7 +83,7 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
                     break;
                 }
             }
-            if (!string.Equals(QuicFileWire.Sha256Hex(partial), item.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("QUIC checksum mismatch.");
+            if (!string.Equals(await QuicFileWire.Sha256HexAsync(partial, token).ConfigureAwait(false), item.Sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("QUIC checksum mismatch.");
             File.Move(partial, destination, true); await WriteAsync(stream, QuicFileMessage.Complete(item.Sha256), token); received?.Invoke(item.TransferId, destination);
         }
         }
@@ -115,7 +115,7 @@ public static class QuicFileTransferSender
     public static async Task SendFileAsync(string sourcePath, string host, int port, ControlTlsConfiguration tls, Guid? transferId = null, CancellationToken token = default)
     {
         var file = new FileInfo(sourcePath); if (!file.Exists) throw new FileNotFoundException("File transfer source not found.", sourcePath);
-        var manifest = new QuicFileManifest(file.Name, file.Name, (ulong)file.Length, QuicFileWire.Sha256Hex(sourcePath), transferId).Validate();
+        var manifest = new QuicFileManifest(file.Name, file.Name, (ulong)file.Length, await QuicFileWire.Sha256HexAsync(sourcePath, token).ConfigureAwait(false), transferId).Validate();
         await using var connection = await QuicConnection.ConnectAsync(new QuicClientConnectionOptions
         {
             RemoteEndPoint = new DnsEndPoint(host, port), IdleTimeout = QuicFileMessage.IdleTimeout, DefaultCloseErrorCode = 0, DefaultStreamErrorCode = 0,

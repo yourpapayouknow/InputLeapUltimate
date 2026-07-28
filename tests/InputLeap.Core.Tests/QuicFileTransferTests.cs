@@ -31,6 +31,23 @@ public sealed class QuicFileTransferTests
     }
 
     [TestMethod]
+    public async Task HashingLargeFileYieldsAndCanBeCancelled()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        try
+        {
+            var source = Path.Combine(root, "large.bin");
+            await using (var file = File.Create(source)) file.SetLength(512L * 1024 * 1024);
+            using var cancellation = new CancellationTokenSource();
+            var hashing = QuicFileWire.Sha256HexAsync(source, cancellation.Token);
+            Assert.IsFalse(hashing.IsCompleted, "Hashing monopolized the caller.");
+            cancellation.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(async () => await hashing);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
     public async Task DelayedTransferUsesSeparateCache()
     {
         var root = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);

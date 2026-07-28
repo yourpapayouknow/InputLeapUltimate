@@ -77,12 +77,11 @@ public static class QuicFileWire
     public static ulong? NextReceivedSize(ulong offset, int dataLength, ulong receivedSize, ulong fileSize)
         => receivedSize <= fileSize && offset == receivedSize && dataLength <= QuicFileMessage.ChunkSize && (ulong)dataLength <= fileSize - receivedSize ? receivedSize + (ulong)dataLength : null;
 
-    public static string Sha256Hex(string path)
+    public static Task<string> Sha256HexAsync(string path, CancellationToken token = default) => Task.Run(async () =>
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); using var file = File.OpenRead(path); var buffer = new byte[1024 * 1024];
-        for (var read = file.Read(buffer); read > 0; read = file.Read(buffer)) hash.AppendData(buffer, 0, read);
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
-    }
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        return Convert.ToHexStringLower(await SHA256.HashDataAsync(file, token));
+    }, token);
 
     private static void WriteManifest(Utf8JsonWriter json, QuicFileManifest item)
     {

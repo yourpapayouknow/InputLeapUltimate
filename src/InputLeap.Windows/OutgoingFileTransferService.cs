@@ -14,7 +14,7 @@ public sealed class OutgoingFileTransferService(FileClipboardOfferSource source,
         foreach (var itemId in request.ItemIds)
         {
             OutgoingFilePayload? payload = null;
-            try { payload = cache.Prepare(source, itemId); await QuicFileTransferSender.SendFileAsync(payload.Path, host, port, tls, itemId, cancellationToken); }
+            try { payload = await Task.Run(() => cache.Prepare(source, itemId), cancellationToken).ConfigureAwait(false); await QuicFileTransferSender.SendFileAsync(payload.Path, host, port, tls, itemId, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { throw; }
             catch { failed.Add(itemId); }
             finally { if (payload?.IsArchive == true) cache.Clean(itemId); }
