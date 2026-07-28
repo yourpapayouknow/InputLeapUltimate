@@ -76,6 +76,16 @@ struct PlatformTests {
         #expect(inputLeapCoordinate(70_000) == UInt16.max)
     }
 
+    @Test func testScrollWheelPreservesPreciseInputLeapDeltas() {
+        #expect(inputLeapScrollWheelDelta(1, scrollSpeed: 0) == 120)
+        #expect(inputLeapScrollWheelDelta(-0.5, scrollSpeed: 0) == -60)
+        #expect(inputLeapScrollWheelDelta(1, scrollSpeed: 0.5) == 56)
+
+        let axes = macOSInjectedScrollWheelAxes(xDelta: 30, yDelta: -60)
+        #expect(axes.horizontal == -30)
+        #expect(axes.vertical == -60)
+    }
+
     @Test func testPasteboardPayloadMarshalling() {
         let manager = MacOSPasteboardManager()
         let testString = "Hello InputLeap Swift!"

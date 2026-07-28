@@ -6,6 +6,13 @@ func inputLeapCoordinate(_ value: CGFloat) -> UInt16 {
     UInt16(min(max(0, value), CGFloat(UInt16.max)))
 }
 
+func macOSInjectedScrollWheelAxes(
+    xDelta: Int16,
+    yDelta: Int16
+) -> (horizontal: Int32, vertical: Int32) {
+    (-Int32(xDelta), Int32(yDelta))
+}
+
 public final class MacOSInputInjector {
     private var currentMousePosition: CGPoint
     private(set) var currentModifierFlags = CGEventFlags()
@@ -67,7 +74,8 @@ public final class MacOSInputInjector {
     }
 
     public func postMouseWheel(xDelta: Int16, yDelta: Int16) {
-        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(yDelta), wheel2: Int32(xDelta), wheel3: 0) else { return }
+        let axes = macOSInjectedScrollWheelAxes(xDelta: xDelta, yDelta: yDelta)
+        guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: axes.vertical, wheel2: axes.horizontal, wheel3: 0) else { return }
         event.flags = currentModifierFlags
         event.post(tap: .cghidEventTap)
     }

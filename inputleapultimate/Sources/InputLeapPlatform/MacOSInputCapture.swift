@@ -1,6 +1,11 @@
 import Foundation
 import CoreGraphics
 
+func inputLeapScrollWheelDelta(_ delta: Double, scrollSpeed: Double) -> Int16 {
+    let speed = max(0, scrollSpeed)
+    return Int16(clamping: Int(120 * (1 + speed) * delta / pow(10, speed)))
+}
+
 public struct MacOSDisplayBounds: Equatable, Sendable {
     public let x: Int32
     public let y: Int32
@@ -142,9 +147,16 @@ public final class MacOSInputCapture: @unchecked Sendable {
         case .leftMouseUp, .rightMouseUp, .otherMouseUp:
             captured = .mouseUp(button: Self.buttonID(for: type, event: event), modifierMask: modifierMask)
         case .scrollWheel:
+            let scrollSpeed = Self.scrollSpeed
             captured = .mouseWheel(
-                xDelta: Int16(clamping: event.getIntegerValueField(.scrollWheelEventDeltaAxis2)),
-                yDelta: Int16(clamping: event.getIntegerValueField(.scrollWheelEventDeltaAxis1)),
+                xDelta: inputLeapScrollWheelDelta(
+                    event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2),
+                    scrollSpeed: scrollSpeed
+                ),
+                yDelta: inputLeapScrollWheelDelta(
+                    event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1),
+                    scrollSpeed: scrollSpeed
+                ),
                 modifierMask: modifierMask
             )
         case .keyDown:
@@ -183,6 +195,18 @@ public final class MacOSInputCapture: @unchecked Sendable {
         .scrollWheel,
         .keyDown, .keyUp, .flagsChanged,
     ].reduce(0) { $0 | (CGEventMask(1) << $1.rawValue) }
+
+    private static var scrollSpeed: Double {
+        guard let value = CFPreferencesCopyValue(
+            "com.apple.scrollwheel.scaling" as CFString,
+            kCFPreferencesAnyApplication,
+            kCFPreferencesCurrentUser,
+            kCFPreferencesAnyHost
+        ) as? NSNumber else {
+            return 0
+        }
+        return max(0, value.doubleValue)
+    }
 
     private static func buttonID(for type: CGEventType, event: CGEvent) -> UInt8 {
         switch type {
