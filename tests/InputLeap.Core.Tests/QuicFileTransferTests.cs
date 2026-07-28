@@ -3,6 +3,7 @@ using System.Net.Quic;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Reflection;
 using InputLeap.Core;
 
 namespace InputLeap.Core.Tests;
@@ -45,6 +46,25 @@ public sealed class QuicFileTransferTests
             await Assert.ThrowsAsync<OperationCanceledException>(async () => await hashing);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
+    public void FileTransferPacingDelay()
+    {
+        var method = typeof(QuicFileTransferSender).GetMethod(
+            "PacingDelay",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.IsNotNull(method);
+        Assert.AreEqual(
+            TimeSpan.FromMilliseconds(100),
+            method.Invoke(
+                null,
+                [60UL * 1024 * 1024, TimeSpan.FromMilliseconds(900)]));
+        Assert.AreEqual(
+            TimeSpan.Zero,
+            method.Invoke(
+                null,
+                [60UL * 1024 * 1024, TimeSpan.FromSeconds(1)]));
     }
 
     [TestMethod]

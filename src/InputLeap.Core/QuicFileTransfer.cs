@@ -4,6 +4,7 @@ using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Runtime.Versioning;
+using System.Diagnostics;
 
 namespace InputLeap.Core;
 
@@ -111,6 +112,14 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
 public static class QuicFileTransferSender
 {
     private static readonly SslApplicationProtocol Alpn = new(QuicFileMessage.ApplicationProtocol);
+    internal const long MaximumBytesPerSecond = 60L * 1024 * 1024;
+    internal const ulong PacingWindowBytes = 256 * 1024;
+
+    internal static TimeSpan PacingDelay(ulong sentBytes, TimeSpan elapsed)
+    {
+        var target = TimeSpan.FromSeconds((double)sentBytes / MaximumBytesPerSecond);
+        return target > elapsed ? target - elapsed : TimeSpan.Zero;
+    }
 
     public static async Task SendFileAsync(string sourcePath, string host, int port, ControlTlsConfiguration tls, Guid? transferId = null, CancellationToken token = default)
     {
@@ -129,10 +138,15 @@ public static class QuicFileTransferSender
         await using var stream = await connection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, token);
         await QuicFileTransferReceiver.WriteAsync(stream, QuicFileMessage.Offer([manifest]), token);
         if ((await QuicFileTransferReceiver.ReadAsync(stream, token)).Type != "accept") throw new InvalidDataException("QUIC offer rejected.");
-        await using var input = File.OpenRead(sourcePath); var buffer = new byte[QuicFileMessage.ChunkSize]; ulong offset = 0;
+        await using var input = File.OpenRead(sourcePath); var buffer = new byte[QuicFileMessage.ChunkSize]; ulong offset = 0; var timer = Stopwatch.StartNew();
         for (var count = await input.ReadAsync(buffer, token); count > 0; count = await input.ReadAsync(buffer, token))
         {
             await QuicFileTransferReceiver.WriteAsync(stream, QuicFileMessage.Chunk(offset, buffer[..count]), token); offset += (ulong)count;
+            if (offset % PacingWindowBytes == 0 || offset == manifest.FileSize)
+            {
+                var delay = PacingDelay(offset, timer.Elapsed);
+                if (delay > TimeSpan.Zero) await Task.Delay(delay, token);
+            }
         }
         await QuicFileTransferReceiver.WriteAsync(stream, QuicFileMessage.Complete(manifest.Sha256), token);
         var acknowledgement = await QuicFileTransferReceiver.ReadAsync(stream, token);
