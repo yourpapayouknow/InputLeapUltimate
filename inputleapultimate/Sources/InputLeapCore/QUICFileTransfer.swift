@@ -146,15 +146,28 @@ func quicTransferDestinationDirectory(
         .appendingPathComponent(transferID.uuidString, isDirectory: true)
 }
 
-func sha256Hex(ofFileAt url: URL, chunkSize: Int = 1024 * 1024) throws -> String {
+private func sha256HexBlocking(ofFileAt url: URL, chunkSize: Int) throws -> String {
     let handle = try FileHandle(forReadingFrom: url)
     defer { try? handle.close() }
 
     var hasher = SHA256()
     while let data = try handle.read(upToCount: chunkSize), !data.isEmpty {
+        try Task.checkCancellation()
         hasher.update(data: data)
     }
     return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+}
+
+func sha256HexAsync(ofFileAt url: URL, chunkSize: Int = 1024 * 1024) async throws -> String {
+    let worker = Task.detached(priority: .utility) {
+        try sha256HexBlocking(ofFileAt: url, chunkSize: chunkSize)
+    }
+    return try await withTaskCancellationHandler(operation: {
+        try Task.checkCancellation()
+        return try await worker.value
+    }, onCancel: {
+        worker.cancel()
+    })
 }
 
 public struct FileManifest: Codable, Equatable, Sendable {
@@ -260,7 +273,7 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         guard let fileSize = resourceValues.fileSize else {
             throw CocoaError(.fileReadUnknown)
         }
-        let shaStr = try sha256Hex(ofFileAt: fileURL)
+        let shaStr = try await sha256HexAsync(ofFileAt: fileURL)
 
         let manifest = FileManifest(
             fileName: fileURL.lastPathComponent,
@@ -455,7 +468,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                 try fileHandle.synchronize()
                 guard receivedSize == manifest.fileSize,
                       expectedSHA == manifest.sha256 else { throw QUICTransferError.invalidManifest }
-                let actualSHA = try sha256Hex(ofFileAt: tempURL)
+                let actualSHA = try await sha256HexAsync(ofFileAt: tempURL)
 
                 if actualSHA == expectedSHA {
                     try? FileManager.default.removeItem(at: finalURL)

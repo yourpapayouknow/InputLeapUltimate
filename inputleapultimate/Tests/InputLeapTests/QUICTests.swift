@@ -45,14 +45,53 @@ struct QUICTests {
         #expect(shaStr.count == 64)
     }
 
-    @Test func testFileSHA256UsesIncrementalReads() throws {
+    @Test func testFileSHA256UsesIncrementalReads() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let data = Data((0..<1024).map { UInt8($0 % 251) })
         try data.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
         let expected = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        #expect(try sha256Hex(ofFileAt: url, chunkSize: 17) == expected)
+        #expect(try await sha256HexAsync(ofFileAt: url, chunkSize: 17) == expected)
+    }
+
+    @Test func testFileSHA256StopsWhenCancelled() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: 512 * 1024 * 1024)
+        try handle.close()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let hash = Task {
+            try await sha256HexAsync(ofFileAt: url)
+        }
+        hash.cancel()
+
+        do {
+            _ = try await hash.value
+            Issue.record("Cancelled hashing completed instead of throwing CancellationError")
+        } catch is CancellationError {
+            // Expected.
+        }
+    }
+
+    @Test @MainActor func testFileSHA256LeavesMainActorResponsive() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: 512 * 1024 * 1024)
+        try handle.close()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let start = ContinuousClock.now
+        let hash = Task {
+            try await sha256HexAsync(ofFileAt: url)
+        }
+        await Task.yield()
+        #expect(start.duration(to: .now) < .milliseconds(200))
+        hash.cancel()
+        _ = try? await hash.value
     }
 
     @Test func testPathSanitization() {
