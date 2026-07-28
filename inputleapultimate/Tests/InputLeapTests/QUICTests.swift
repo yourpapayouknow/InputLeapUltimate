@@ -137,6 +137,64 @@ struct QUICTests {
         #expect(nextQUICReceivedSize(offset: 0, dataCount: 65, receivedSize: 0, fileSize: 64) == nil)
     }
 
+    @Test func testFileChunkIOBoundaries() async throws {
+        for size in [0, 1, quicChunkSize, quicChunkSize + 1] {
+            let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let expected = Data((0..<size).map { UInt8($0 % 251) })
+            try expected.write(to: source)
+            #expect(FileManager.default.createFile(atPath: destination.path, contents: nil))
+            defer {
+                try? FileManager.default.removeItem(at: source)
+                try? FileManager.default.removeItem(at: destination)
+            }
+
+            let reader = try FileHandle(forReadingFrom: source)
+            let writer = try FileHandle(forWritingTo: destination)
+            var offset: UInt64 = 0
+            while true {
+                let data = try await performQUICFileIO {
+                    try reader.read(upToCount: quicChunkSize)
+                }
+                guard let data, !data.isEmpty else { break }
+                let chunkOffset = offset
+                try await performQUICFileIO {
+                    try writer.seek(toOffset: chunkOffset)
+                    try writer.write(contentsOf: data)
+                }
+                offset += UInt64(data.count)
+            }
+            try reader.close()
+            try writer.close()
+
+            #expect(offset == UInt64(size))
+            #expect(try Data(contentsOf: destination) == expected)
+        }
+    }
+
+    @Test func testFileIOCancellationStopsAfterCurrentOperation() async throws {
+        let (started, startedContinuation) = AsyncStream<Void>.makeStream()
+        var startedIterator = started.makeAsyncIterator()
+        let release = DispatchSemaphore(value: 0)
+        let operation = Task {
+            try await performQUICFileIO {
+                startedContinuation.yield()
+                release.wait()
+                return true
+            }
+        }
+
+        _ = await startedIterator.next()
+        operation.cancel()
+        release.signal()
+        do {
+            _ = try await operation.value
+            Issue.record("Cancelled file IO completed without CancellationError")
+        } catch is CancellationError {
+            // Expected after the bounded blocking operation returns.
+        }
+    }
+
     @Test func testQUICRequiresCertificateFingerprint() throws {
         #expect(throws: QUICTransferError.self) {
             try validatedQUICCertificateFingerprint(Data(repeating: 0, count: 31))

@@ -128,6 +128,23 @@ private func receiveQUICMessageData(from connection: NWConnection) async throws 
     }
 }
 
+func performQUICFileIO<T: Sendable>(
+    _ operation: @escaping @Sendable () throws -> T
+) async throws -> T {
+    try Task.checkCancellation()
+    let value: T = try await withCheckedThrowingContinuation { continuation in
+        DispatchQueue.global(qos: .utility).async {
+            do {
+                continuation.resume(returning: try operation())
+            } catch {
+                continuation.resume(throwing: error)
+            }
+        }
+    }
+    try Task.checkCancellation()
+    return value
+}
+
 func nextQUICReceivedSize(offset: UInt64, dataCount: Int, receivedSize: UInt64, fileSize: UInt64) -> UInt64? {
     guard offset == receivedSize, dataCount <= quicChunkSize else { return nil }
     let (nextSize, overflow) = receivedSize.addingReportingOverflow(UInt64(dataCount))
@@ -304,7 +321,11 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         let fileHandle = try FileHandle(forReadingFrom: fileURL)
         defer { try? fileHandle.close() }
 
-        while let data = try fileHandle.read(upToCount: quicChunkSize), !data.isEmpty {
+        while true {
+            let data = try await performQUICFileIO {
+                try fileHandle.read(upToCount: quicChunkSize)
+            }
+            guard let data, !data.isEmpty else { break }
             let chunkMsg = QUICFileMessage.chunk(offset: offset, data: data)
             try await sendQUICMessage(chunkMsg, over: conn)
             offset += UInt64(data.count)
@@ -461,11 +482,15 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                     receivedSize: receivedSize,
                     fileSize: manifest.fileSize
                 ) else { throw QUICTransferError.invalidChunk }
-                try fileHandle.seek(toOffset: offset)
-                try fileHandle.write(contentsOf: data)
+                try await performQUICFileIO {
+                    try fileHandle.seek(toOffset: offset)
+                    try fileHandle.write(contentsOf: data)
+                }
                 receivedSize = nextSize
             case .complete(let expectedSHA):
-                try fileHandle.synchronize()
+                try await performQUICFileIO {
+                    try fileHandle.synchronize()
+                }
                 guard receivedSize == manifest.fileSize,
                       expectedSHA == manifest.sha256 else { throw QUICTransferError.invalidManifest }
                 let actualSHA = try await sha256HexAsync(ofFileAt: tempURL)
