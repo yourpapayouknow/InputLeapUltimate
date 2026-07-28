@@ -32,4 +32,16 @@ public sealed class CapturedInputMessageMapperTests
         var repeat = new CapturedInputMessageMapper().Key((ushort)'A', true, 0x0006, repeat: true)!; var repeatReader = new ProtocolReader(repeat.Body);
         Assert.AreEqual("DKRP", repeat.Code); Assert.AreEqual((ushort)'a', repeatReader.ReadUInt16()); Assert.AreEqual((ushort)0x0006, repeatReader.ReadUInt16()); Assert.AreEqual((ushort)1, repeatReader.ReadUInt16());
     }
+
+    [TestMethod]
+    public void PreservesSignedHighResolutionWheelDeltasOnBothAxes()
+    {
+        var mapper = new CapturedInputMessageMapper();
+        var vertical = new ProtocolReader(mapper.Mouse(new MouseInputEvent(0, 0, 0x020A, unchecked(-30 << 16)))!.Body);
+        Assert.AreEqual((short)0, vertical.ReadInt16());
+        Assert.AreEqual((short)-30, vertical.ReadInt16());
+        var horizontal = new ProtocolReader(mapper.Mouse(new MouseInputEvent(0, 0, 0x020E, 15 << 16))!.Body);
+        Assert.AreEqual((short)15, horizontal.ReadInt16());
+        Assert.AreEqual((short)0, horizontal.ReadInt16());
+    }
 }
