@@ -38,7 +38,7 @@ public sealed partial class MainPage : Page
         ScreenGrid.ScreenEditRequested += (row, column) => _ = EditScreenAsync(row, column);
         try { _settings = _settingsStore.Load(); } catch { }
         _loadingSettings = true;
-        RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
+        RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; UpdateRoleControlAvailability(); ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
         ConfigClipboardToggle.IsChecked = _settings.ClipboardSharingEnabled; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; ConfigServerFileTransferToggle.IsChecked = _settings.FileTransferEnabled; TlsToggle.IsChecked = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
         FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
@@ -57,6 +57,12 @@ public sealed partial class MainPage : Page
     public void DetachClipboardListener() { _clipboard?.Dispose(); ClearFileClipboardState(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
+    private void UpdateRoleControlAvailability()
+    {
+        ConfigureServerButton.IsEnabled = ServerEnabled.IsChecked == true;
+        LocalScreenName.IsEnabled = ClientEnabled.IsChecked == true;
+        ServerHost.IsEnabled = ClientEnabled.IsChecked == true;
+    }
     private void SettingsValueChanged(object sender, RoutedEventArgs args)
     {
         if (ReferenceEquals(sender, TlsToggle))
@@ -102,7 +108,7 @@ public sealed partial class MainPage : Page
         {
             if (RoleSelection.SelectedIndex == 0) ServerEnabled.IsChecked = true; else ClientEnabled.IsChecked = true;
         }
-        ServerSection.IsHitTestVisible = ServerEnabled.IsChecked == true; ClientSection.IsHitTestVisible = ClientEnabled.IsChecked == true; SaveSettings();
+        UpdateRoleControlAvailability(); SaveSettings();
     }
     private void LanguageSelection_Changed(object sender, SelectionChangedEventArgs args)
     {

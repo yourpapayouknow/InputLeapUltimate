@@ -14,7 +14,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(AppTitleBar);
+        SetTitleBar(TitleBarDragRegion);
         AppWindow.Resize(new SizeInt32(680, 610));
         if (AppWindow.TitleBar is { } titleBar)
         {
