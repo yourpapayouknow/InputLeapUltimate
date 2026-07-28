@@ -183,7 +183,9 @@ private func sha256HexBlocking(ofFileAt url: URL, chunkSize: Int) throws -> Stri
     defer { try? handle.close() }
 
     var hasher = SHA256()
-    while let data = try handle.read(upToCount: chunkSize), !data.isEmpty {
+    while let data = try autoreleasepool(invoking: {
+        try handle.read(upToCount: chunkSize)
+    }), !data.isEmpty {
         try Task.checkCancellation()
         hasher.update(data: data)
     }
