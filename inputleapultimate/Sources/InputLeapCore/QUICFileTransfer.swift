@@ -219,7 +219,6 @@ public enum QUICFileMessage: Codable, Equatable, Sendable {
 }
 
 public final class QUICFileTransferSender: @unchecked Sendable {
-    private var connection: NWConnection?
     private let queue = DispatchQueue(label: "inputleap.quic.sender")
     private let identity: ControlTLSIdentity
     private let trustedPeerCertificateSHA256: [Data]
@@ -249,30 +248,35 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24801
 
         let conn = NWConnection(host: endpointHost, port: endpointPort, using: params)
-        self.connection = conn
 
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await withTaskCancellationHandler(operation: {
+            try await waitUntilReady(conn)
+            defer { conn.cancel() }
+            try Task.checkCancellation()
+            try await performFileTransfer(
+                fileURL: fileURL,
+                transferID: transferID,
+                conn: conn
+            )
+        }, onCancel: {
+            conn.cancel()
+        })
+    }
+
+    private func waitUntilReady(_ conn: NWConnection) async throws {
+        try await withCheckedThrowingContinuation { continuation in
             conn.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
                     conn.stateUpdateHandler = nil
-                    Task {
-                        defer { conn.cancel() }
-                        do {
-                            try await self.performFileTransfer(
-                                fileURL: fileURL,
-                                transferID: transferID,
-                                conn: conn
-                            )
-                            continuation.resume()
-                        } catch {
-                            continuation.resume(throwing: error)
-                        }
-                    }
+                    continuation.resume()
                 case .failed(let err):
                     conn.stateUpdateHandler = nil
                     conn.cancel()
                     continuation.resume(throwing: err)
+                case .cancelled:
+                    conn.stateUpdateHandler = nil
+                    continuation.resume(throwing: CancellationError())
                 default:
                     break
                 }
@@ -345,6 +349,9 @@ public final class QUICFileTransferSender: @unchecked Sendable {
 public final class QUICFileTransferReceiver: @unchecked Sendable {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "inputleap.quic.receiver")
+    private var isRunning = false
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var transferTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     private let destinationDirectory: URL
     private let delayedCacheDirectory: URL?
     private let maximumFileSize: UInt64
@@ -381,7 +388,10 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         let params = NWParameters(quic: quicOptions)
         let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24801
         let listener = try NWListener(using: params, on: endpointPort)
-        self.listener = listener
+        queue.sync {
+            self.listener = listener
+            isRunning = true
+        }
 
         listener.newConnectionHandler = { [weak self] conn in
             self?.handleConnection(conn)
@@ -391,19 +401,50 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     }
 
     public func stop() {
-        listener?.cancel()
-        listener = nil
+        let work = queue.sync {
+            isRunning = false
+            listener?.cancel()
+            listener = nil
+            let work = (Array(connections.values), Array(transferTasks.values))
+            connections.removeAll()
+            transferTasks.removeAll()
+            return work
+        }
+        work.1.forEach { $0.cancel() }
+        work.0.forEach { $0.cancel() }
     }
 
     private func handleConnection(_ conn: NWConnection) {
-        conn.stateUpdateHandler = { state in
-            if case .ready = state {
+        guard isRunning else {
+            conn.cancel()
+            return
+        }
+        let id = ObjectIdentifier(conn)
+        connections[id] = conn
+        conn.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            guard isRunning else {
+                connections.removeValue(forKey: id)
+                conn.cancel()
+                return
+            }
+            switch state {
+            case .ready:
                 conn.stateUpdateHandler = nil
-                Task {
+                let task = Task {
                     defer { conn.cancel() }
+                    defer {
+                        self.queue.async {
+                            self.connections.removeValue(forKey: id)
+                            self.transferTasks.removeValue(forKey: id)
+                        }
+                    }
                     do {
                         try await self.processIncomingTransfer(over: conn)
                     } catch {
+                        if Task.isCancelled || error is CancellationError {
+                            return
+                        }
                         if let networkError = error as? NWError,
                            case .posix(.ENOTCONN) = networkError {
                             return
@@ -411,6 +452,12 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                         print("QUIC transfer error: \(error)")
                     }
                 }
+                transferTasks[id] = task
+            case .failed, .cancelled:
+                connections.removeValue(forKey: id)
+                transferTasks.removeValue(forKey: id)?.cancel()
+            default:
+                break
             }
         }
         conn.start(queue: queue)

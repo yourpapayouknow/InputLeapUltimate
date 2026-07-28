@@ -266,4 +266,72 @@ struct QUICTests {
         }
         #expect(try Data(contentsOf: destination) == Data(contentsOf: source))
     }
+
+    @Test func testStoppingReceiverCancelsTransferAndRemovesTemporaryFile() async throws {
+        let pemURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
+        guard FileManager.default.fileExists(atPath: pemURL.path) else { return }
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let received = root.appendingPathComponent("received")
+        let source = root.appendingPathComponent("large.bin")
+        try FileManager.default.createDirectory(at: received, withIntermediateDirectories: true)
+        #expect(FileManager.default.createFile(atPath: source.path, contents: nil))
+        let sourceHandle = try FileHandle(forWritingTo: source)
+        try sourceHandle.truncate(atOffset: 512 * 1024 * 1024)
+        try sourceHandle.close()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let identity = try ControlTLSIdentity(pemURL: pemURL)
+        let receiver = try QUICFileTransferReceiver(
+            destinationDirectory: received,
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256]
+        )
+        try receiver.start(port: 24_911)
+        defer { receiver.stop() }
+        try await Task.sleep(for: .milliseconds(100))
+
+        let sender = try QUICFileTransferSender(
+            identity: identity,
+            trustedPeerCertificateSHA256: [identity.certificateSHA256]
+        )
+        let transferID = UUID()
+        let transfer = Task {
+            try await sender.sendFile(
+                at: source,
+                host: "127.0.0.1",
+                port: 24_911,
+                transferID: transferID
+            )
+        }
+        let transferDirectory = quicTransferDestinationDirectory(
+            base: received,
+            transferID: transferID
+        )
+        var temporaryFileAppeared = false
+        for _ in 0..<200 {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: transferDirectory.path)) ?? []
+            if names.contains(where: { $0.hasPrefix(".inputleap_tmp_") }) {
+                temporaryFileAppeared = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(temporaryFileAppeared)
+
+        receiver.stop()
+        transfer.cancel()
+        _ = try? await transfer.value
+        for _ in 0..<100 {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: transferDirectory.path)) ?? []
+            if !names.contains(where: { $0.hasPrefix(".inputleap_tmp_") }) {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let remainingNames =
+            (try? FileManager.default.contentsOfDirectory(atPath: transferDirectory.path)) ?? []
+        #expect(!remainingNames.contains(where: { $0.hasPrefix(".inputleap_tmp_") }))
+    }
 }
