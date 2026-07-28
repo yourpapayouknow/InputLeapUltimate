@@ -15,6 +15,21 @@ enum QUICTransferError: Error {
 let quicMaximumMessageSize = 1024 * 1024
 let quicChunkSize = 64 * 1024
 let quicIdleTimeoutMilliseconds = 30_000
+let quicFileTransferMaximumBytesPerSecond: UInt64 = 60 * 1024 * 1024
+let quicFileTransferPacingWindowBytes: UInt64 = 256 * 1024
+
+func quicFileTransferPacingDelayNanoseconds(
+    sentBytes: UInt64,
+    elapsedNanoseconds: UInt64
+) -> UInt64 {
+    let seconds = sentBytes / quicFileTransferMaximumBytesPerSecond
+    let remainder = sentBytes % quicFileTransferMaximumBytesPerSecond
+    let targetNanoseconds = seconds * 1_000_000_000
+        + remainder * 1_000_000_000 / quicFileTransferMaximumBytesPerSecond
+    return targetNanoseconds > elapsedNanoseconds
+        ? targetNanoseconds - elapsedNanoseconds
+        : 0
+}
 
 func makeFileTransferQUICOptions() -> NWProtocolQUIC.Options {
     let options = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
@@ -322,6 +337,7 @@ public final class QUICFileTransferSender: @unchecked Sendable {
 
         // Send file in 64 KiB chunks
         var offset: UInt64 = 0
+        let transferStart = DispatchTime.now().uptimeNanoseconds
         let fileHandle = try FileHandle(forReadingFrom: fileURL)
         defer { try? fileHandle.close() }
 
@@ -333,6 +349,17 @@ public final class QUICFileTransferSender: @unchecked Sendable {
             let chunkMsg = QUICFileMessage.chunk(offset: offset, data: data)
             try await sendQUICMessage(chunkMsg, over: conn)
             offset += UInt64(data.count)
+            if offset % quicFileTransferPacingWindowBytes == 0
+                || offset == UInt64(fileSize) {
+                let elapsed = DispatchTime.now().uptimeNanoseconds - transferStart
+                let delay = quicFileTransferPacingDelayNanoseconds(
+                    sentBytes: offset,
+                    elapsedNanoseconds: elapsed
+                )
+                if delay > 0 {
+                    try await Task.sleep(nanoseconds: delay)
+                }
+            }
         }
 
         let completeMsg = QUICFileMessage.complete(sha256: shaStr)

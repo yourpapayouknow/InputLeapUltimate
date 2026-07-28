@@ -214,6 +214,21 @@ struct QUICTests {
         #expect(options.idleTimeout == 30_000)
     }
 
+    @Test func testFileTransferPacingDelay() {
+        #expect(
+            quicFileTransferPacingDelayNanoseconds(
+                sentBytes: quicFileTransferMaximumBytesPerSecond,
+                elapsedNanoseconds: 900_000_000
+            ) == 100_000_000
+        )
+        #expect(
+            quicFileTransferPacingDelayNanoseconds(
+                sentBytes: quicFileTransferMaximumBytesPerSecond,
+                elapsedNanoseconds: 1_000_000_000
+            ) == 0
+        )
+    }
+
     @Test func testQUICFileTransferLoopback() async throws {
         let pemURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
