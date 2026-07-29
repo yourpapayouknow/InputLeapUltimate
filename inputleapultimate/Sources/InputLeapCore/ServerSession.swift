@@ -348,6 +348,7 @@ public final class ServerSession: @unchecked Sendable {
         activeScreenName = target.name
         activeX = point.x
         activeY = point.y
+        inputCapture?.lockCursorForRemoteScreen()
         return true
     }
 
@@ -443,6 +444,7 @@ public final class ServerSession: @unchecked Sendable {
 
     private func returnToLocalScreen() {
         activeScreenName = screenLayout?.localScreenName
+        inputCapture?.unlockCursorForLocalScreen()
         if let bounds = lastLocalBounds {
             inputCapture?.warpCursor(
                 x: bounds.x + bounds.width / 2,
@@ -456,6 +458,7 @@ public final class ServerSession: @unchecked Sendable {
         sourceWidth: Int32,
         sourceHeight: Int32
     ) {
+        inputCapture?.unlockCursorForLocalScreen()
         guard let bounds = lastLocalBounds else { return }
         let xFraction = normalized(activeX, length: sourceWidth)
         let yFraction = normalized(activeY, length: sourceHeight)

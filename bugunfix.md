@@ -161,3 +161,9 @@
 - **现象**: TLS 握手使用临时钥匙串中的私钥签名时，默认访问控制未将原生 InputLeap App 明确列为可信应用，系统反复要求输入临时钥匙串的随机 UUID 密码；取消后连接重试会再次弹出。
 - **风险**: 用户无法得知程序内部随机密码，TLS 连接队列永久阻塞在 `SecKeyCreateSignature`，Server/Client 均无法正常工作。
 - **修复记录**: 导入私钥前创建仅信任当前 InputLeap 可无提示访问的显式 `SecAccess`，并通过 `SecItemImportExportKeyParameters.accessRef` 应用；保留随机密码、独立临时钥匙串及私钥 ACL。TLS 定向测试、Mac 全量 58/58 与 Release 构建均通过。
+
+### [BUG-18] 鼠标离开 macOS 后未锁定本机光标
+- **文件与行号**: `Sources/InputLeapPlatform/MacOSInputCapture.swift` / `Sources/InputLeapCore/ServerSession.swift`
+- **现象**: 切换到远端屏幕后仅拦截鼠标事件，没有隐藏并持续回中本机光标；Core Graphics 还会忽略未返回事件时的光标回中请求。
+- **风险**: macOS 光标仍可在本机移动或碰到本机边缘，跨屏状态与原版 InputLeap 不一致，并可能造成误操作。
+- **修复记录**: 进入远端屏幕时隐藏并锁定本机光标到桌面中心；仅将被接管的位移事件返回给 Core Graphics 以使回中生效；返回本机、停止或断开时恢复光标。聚焦回归、Mac 全量 59/59 与 Release 构建均通过。

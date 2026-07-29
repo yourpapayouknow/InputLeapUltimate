@@ -6,6 +6,20 @@ func inputLeapScrollWheelDelta(_ delta: Double, scrollSpeed: Double) -> Int16 {
     return Int16(clamping: Int(120 * (1 + speed) * delta / pow(10, speed)))
 }
 
+func inputLeapShouldPassCursorLockEvent(
+    _ type: CGEventType,
+    handled: Bool,
+    cursorLockActive: Bool
+) -> Bool {
+    guard handled, cursorLockActive else { return false }
+    switch type {
+    case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+        return true
+    default:
+        return false
+    }
+}
+
 public struct MacOSDisplayBounds: Equatable, Sendable {
     public let x: Int32
     public let y: Int32
@@ -50,6 +64,8 @@ public final class MacOSInputCapture: @unchecked Sendable {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var handler: EventHandler?
+    private var cursorLocked = false
+    private var cursorLockPosition = CGPoint.zero
 
     public init() {}
 
@@ -86,6 +102,7 @@ public final class MacOSInputCapture: @unchecked Sendable {
     }
 
     public func stop() {
+        unlockCursorForLocalScreen()
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
         }
@@ -99,6 +116,26 @@ public final class MacOSInputCapture: @unchecked Sendable {
 
     public func warpCursor(x: Int32, y: Int32) {
         CGWarpMouseCursorPosition(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+    }
+
+    public func lockCursorForRemoteScreen() {
+        guard !cursorLocked else { return }
+        let bounds = Self.desktopBounds()
+        cursorLockPosition = CGPoint(
+            x: CGFloat(bounds.x + bounds.width / 2),
+            y: CGFloat(bounds.y + bounds.height / 2)
+        )
+        cursorLocked = true
+        _ = CGDisplayHideCursor(CGMainDisplayID())
+        _ = CGAssociateMouseAndMouseCursorPosition(1)
+        CGWarpMouseCursorPosition(cursorLockPosition)
+    }
+
+    public func unlockCursorForLocalScreen() {
+        guard cursorLocked else { return }
+        cursorLocked = false
+        _ = CGDisplayShowCursor(CGMainDisplayID())
+        _ = CGAssociateMouseAndMouseCursorPosition(1)
     }
 
     public static func desktopBounds() -> MacOSDisplayBounds {
@@ -181,7 +218,20 @@ public final class MacOSInputCapture: @unchecked Sendable {
             captured = nil
         }
 
-        guard let captured, handler?(captured) == true else {
+        guard let captured else {
+            return Unmanaged.passUnretained(event)
+        }
+        let cursorWasLocked = cursorLocked
+        let handled = handler?(captured) == true
+        guard handled else { return Unmanaged.passUnretained(event) }
+        if inputLeapShouldPassCursorLockEvent(
+            type,
+            handled: handled,
+            cursorLockActive: cursorWasLocked || cursorLocked
+        ) {
+            if cursorLocked {
+                CGWarpMouseCursorPosition(cursorLockPosition)
+            }
             return Unmanaged.passUnretained(event)
         }
         return nil
