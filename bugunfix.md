@@ -155,3 +155,9 @@
 - **风险**: 与老版本 InputLeap 节点通信时，发来的 ASCII 剪贴板会被静默忽略。
 - **建议修复方向**: 解包条件放宽为 `fmt == 3 || fmt == 2 || fmt == 1`，`fmt == 1` 采用 `.ascii` 或 `.utf8` 提取。
 - **修复记录**: 格式 1 现在使用 `.ascii` 解码，格式 2 的偶数字节校验和格式 3 的 UTF-8 解码保持不变。
+
+### [BUG-17] TLS 临时钥匙串反复要求不可知的随机密码
+- **文件与行号**: `Sources/InputLeapCore/ControlTLS.swift` (`ControlTLSIdentity.init`)
+- **现象**: TLS 握手使用临时钥匙串中的私钥签名时，默认访问控制未将原生 InputLeap App 明确列为可信应用，系统反复要求输入临时钥匙串的随机 UUID 密码；取消后连接重试会再次弹出。
+- **风险**: 用户无法得知程序内部随机密码，TLS 连接队列永久阻塞在 `SecKeyCreateSignature`，Server/Client 均无法正常工作。
+- **修复记录**: 导入私钥前创建仅信任当前 InputLeap 可无提示访问的显式 `SecAccess`，并通过 `SecItemImportExportKeyParameters.accessRef` 应用；保留随机密码、独立临时钥匙串及私钥 ACL。TLS 定向测试、Mac 全量 58/58 与 Release 构建均通过。

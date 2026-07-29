@@ -31,12 +31,19 @@ private enum TemporaryKeychain {
     typealias Create = @convention(c) (
         UnsafePointer<CChar>?, UInt32, UnsafeRawPointer?, UInt8, SecAccess?, UnsafeMutablePointer<SecKeychain?>?
     ) -> OSStatus
+    typealias CreateAccess = @convention(c) (
+        CFString, CFArray?, UnsafeMutablePointer<SecAccess?>?
+    ) -> OSStatus
     typealias Delete = @convention(c) (SecKeychain) -> OSStatus
 
     // Keep the original PEM private key out of the user's default keychain.
     static let create: Create = {
         let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY)!
         return unsafeBitCast(dlsym(handle, "SecKeychainCreate"), to: Create.self)
+    }()
+    static let createAccess: CreateAccess = {
+        let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY)!
+        return unsafeBitCast(dlsym(handle, "SecAccessCreate"), to: CreateAccess.self)
     }()
     static let delete: Delete = {
         let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY)!
@@ -74,6 +81,27 @@ public final class ControlTLSIdentity: @unchecked Sendable {
             throw ControlTLSError.identityCreationFailed(createStatus)
         }
 
+        var importAccess: SecAccess?
+        let accessStatus = TemporaryKeychain.createAccess(
+            "InputLeap TLS identity" as CFString,
+            nil,
+            &importAccess
+        )
+        guard accessStatus == errSecSuccess, let importAccess else {
+            _ = TemporaryKeychain.delete(temporaryKeychain)
+            throw ControlTLSError.identityCreationFailed(accessStatus)
+        }
+
+        var importParameters = SecItemImportExportKeyParameters(
+            version: UInt32(SEC_KEY_IMPORT_EXPORT_PARAMS_VERSION),
+            flags: [],
+            passphrase: nil,
+            alertTitle: nil,
+            alertPrompt: nil,
+            accessRef: Unmanaged.passUnretained(importAccess),
+            keyUsage: nil,
+            keyAttributes: nil
+        )
         var format = SecExternalFormat.formatUnknown
         var itemType = SecExternalItemType.itemTypeUnknown
         var importedItems: CFArray?
@@ -83,7 +111,7 @@ public final class ControlTLSIdentity: @unchecked Sendable {
             &format,
             &itemType,
             [],
-            nil,
+            &importParameters,
             temporaryKeychain,
             &importedItems
         )
