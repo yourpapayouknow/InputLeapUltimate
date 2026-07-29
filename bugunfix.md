@@ -11,7 +11,7 @@ until its listed evidence is recorded here.
 | WIN-04 | Mac server to Windows client, TLS trust and rejection | Passed 2026-07-27: correct pin reached Ready; wrong pin failed closed on LAN | Both TLS acceptance and rejection captured on LAN |
 | WIN-05 | Windows server to Mac client, TLS trust and rejection | Passed 2026-07-27: correct pin reached Ready; wrong pin left zero accepted clients on LAN | Both TLS acceptance and rejection captured on LAN |
 | WIN-06 | Bidirectional input, reconnect and silent-session recovery | Partial: Windows client recovered Ready after a live Mac server stop/restart | Fault-injection matrix results |
-| WIN-07 | Explorer delayed single/multiple file and directory paste | Pending Explorer test | Ctrl+V, context menu and command-bar each request once |
+| WIN-07 | Explorer delayed single/multiple file and directory paste | Async extraction repair passes 3/3 focused and 97/97 full tests; pending Explorer re-test | Ctrl+V, context menu and command-bar each request once without blocking Explorer |
 | WIN-08 | Finder delayed paste from Windows source | Partial: Windows-to-Mac QUIC mTLS payload and hash verified on LAN | Hash and request-timing evidence |
 | WIN-09 | Eight-hour stability and cache cleanup | Pending soak; immediate cold QUIC attempt timed out once before later success | Eight-hour logs and bounded cache inspection |
 | WIN-10 | Firewall behavior | Partial: profiles disabled; bidirectional control and UDP/QUIC reached isolated LAN listeners 2026-07-27 | Firewall-enabled listener and prompt/rule verification |

@@ -19,6 +19,14 @@ public sealed class DelayedFileDropDataObjectTests
     }
 
     [TestMethod]
+    public void AdvertisesAsyncExtractionByDefault()
+    {
+        IDataObjectAsyncCapability data = new DelayedFileDropDataObject(() => Task.FromResult<IReadOnlyList<string>>([]));
+        data.GetAsyncMode(out var asyncMode);
+        Assert.IsTrue(asyncMode);
+    }
+
+    [TestMethod]
     public void ExposesShellAsyncOperationState()
     {
         IDataObjectAsyncCapability data = new DelayedFileDropDataObject(() => Task.FromResult<IReadOnlyList<string>>([]));

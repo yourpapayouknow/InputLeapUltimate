@@ -22,7 +22,7 @@ public sealed class DelayedFileDropDataObject(Func<Task<IReadOnlyList<string>>> 
 {
     private const short CfHDrop = 15;
     private const uint GmemMoveable = 0x0002;
-    private volatile bool _asyncMode;
+    private volatile bool _asyncMode = true;
     private volatile bool _inOperation;
 
     public void GetData(ref FORMATETC format, out STGMEDIUM medium)
