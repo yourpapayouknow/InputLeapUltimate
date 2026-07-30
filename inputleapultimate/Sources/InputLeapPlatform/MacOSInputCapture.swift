@@ -50,6 +50,7 @@ public enum MacOSInputCaptureError: LocalizedError {
 
 public final class MacOSInputCapture: @unchecked Sendable {
     public typealias EventHandler = (MacOSCapturedInputEvent) -> Bool
+    static let eventTapLocation: CGEventTapLocation = .cghidEventTap
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -72,7 +73,7 @@ public final class MacOSInputCapture: @unchecked Sendable {
         cursorPosition = CGEvent(source: nil)?.location ?? .zero
 
         let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
+            tap: Self.eventTapLocation,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: Self.eventMask,
@@ -124,10 +125,6 @@ public final class MacOSInputCapture: @unchecked Sendable {
         cursorLocked = true
         _ = CGDisplayHideCursor(CGMainDisplayID())
         _ = CGAssociateMouseAndMouseCursorPosition(1)
-        warpCursor(
-            x: Int32(clamping: Int(cursorLockPosition.x)),
-            y: Int32(clamping: Int(cursorLockPosition.y))
-        )
     }
 
     public func unlockCursorForLocalScreen() {

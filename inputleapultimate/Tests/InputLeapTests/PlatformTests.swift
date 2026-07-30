@@ -97,6 +97,10 @@ struct PlatformTests {
         #expect(warpFeedback.y == 0)
     }
 
+    @Test func testPrimaryCaptureUsesOriginalHIDEventTap() {
+        #expect(MacOSInputCapture.eventTapLocation.rawValue == CGEventTapLocation.cghidEventTap.rawValue)
+    }
+
     @Test func testPasteboardPayloadMarshalling() {
         let manager = MacOSPasteboardManager()
         let testString = "Hello InputLeap Swift!"
