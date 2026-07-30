@@ -85,6 +85,7 @@ public final class ClientSession: @unchecked Sendable {
     private var accessibilityTimer: DispatchSourceTimer?
     private var shouldReconnect = false
     private var negotiatedProtocolMinor: UInt16?
+    private var clipboardSequence: UInt32 = 0
     private lazy var keepAliveMonitor = KeepAliveMonitor(queue: queue) { [weak self] in
         self?.handleKeepAliveTimeout()
     }
@@ -174,7 +175,35 @@ public final class ClientSession: @unchecked Sendable {
 
     public func supportsFileClipboard() -> Bool {
         queue.sync {
-            negotiatedProtocolMinor.map { $0 >= inputLeapProtocolMinorVersion } ?? false
+            negotiatedProtocolMinor.map {
+                $0 >= minimumFileClipboardProtocolMinorVersion
+            } ?? false
+        }
+    }
+
+    public func supportsAtomicFileClipboard() -> Bool {
+        queue.sync {
+            negotiatedProtocolMinor.map {
+                $0 >= atomicFileClipboardProtocolMinorVersion
+            } ?? false
+        }
+    }
+
+    public func sendClipboardSnapshot(_ snapshot: ClipboardSnapshot) throws {
+        let data = try ClipboardPayload.encode(snapshot)
+        queue.async { [weak self] in
+            guard let self,
+                  self.negotiatedProtocolMinor.map({
+                      $0 >= atomicFileClipboardProtocolMinorVersion
+                  }) == true else {
+                return
+            }
+            self.send(message: .clipboard(
+                id: 0,
+                seqNum: self.clipboardSequence,
+                mark: 0,
+                data: data
+            ))
         }
     }
 
@@ -182,7 +211,9 @@ public final class ClientSession: @unchecked Sendable {
         let data = try message.encode()
         queue.async { [weak self] in
             guard let self,
-                  self.negotiatedProtocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true else {
+                  self.negotiatedProtocolMinor.map({
+                      $0 >= minimumFileClipboardProtocolMinorVersion
+                  }) == true else {
                 return
             }
             self.send(message: .fileClipboard(data: data))
@@ -348,7 +379,8 @@ public final class ClientSession: @unchecked Sendable {
             injector.postKeyDown(keyID: key, mask: mask)
         case .keyUp(let key, let mask, _):
             injector.postKeyUp(keyID: key, mask: mask)
-        case .enter(let x, let y, _, let mask):
+        case .enter(let x, let y, let seqNum, let mask):
+            clipboardSequence = seqNum
             injector.setModifierMask(mask)
             injector.postMouseMove(x: x, y: y)
         case .leave:
@@ -366,15 +398,25 @@ public final class ClientSession: @unchecked Sendable {
         case .clipboard(_, _, _, let data):
             guard options.clipboardSharingEnabled,
                   options.maximumClipboardSize.map({ data.count <= $0 }) ?? true else { return }
-            if let text = ClipboardPayload.decodeText(
+            guard let snapshot = ClipboardPayload.decode(
                 data,
                 allowLegacyNativeFormat:
                     negotiatedProtocolMinor == legacyNativeClipboardProtocolMinorVersion
-            ) {
+            ) else {
+                return
+            }
+            if let offer = snapshot.fileOffer,
+               negotiatedProtocolMinor.map({
+                   $0 >= atomicFileClipboardProtocolMinorVersion
+               }) == true {
+                onFileClipboardMessage?(.offer(offer))
+            } else if let text = snapshot.text {
                 pasteboard.setText(text)
             }
         case .fileClipboard(let data):
-            guard negotiatedProtocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true,
+            guard negotiatedProtocolMinor.map({
+                $0 >= minimumFileClipboardProtocolMinorVersion
+            }) == true,
                   let message = try? FileClipboardMessage.decode(data) else {
                 return
             }

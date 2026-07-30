@@ -52,4 +52,30 @@ struct ClipboardPayloadTests {
 
         #expect(ClipboardPayload.decodeText(payload) == nil)
     }
+
+    @Test func testFileOfferTravelsInsideAtomicSnapshot() throws {
+        let offer = try FileClipboardOffer(
+            id: UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF")!,
+            items: [
+                try FileClipboardItem(
+                    id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,
+                    name: "source.txt",
+                    kind: .file,
+                    size: 12
+                ),
+            ]
+        )
+        let snapshot = ClipboardSnapshot(text: "source.txt", fileOffer: offer)
+        let payload = try ClipboardPayload.encode(snapshot)
+        let reader = ProtocolReader(data: payload)
+
+        #expect(try reader.readUInt32() == 2)
+        #expect(try reader.readUInt32() == ClipboardPayload.textFormat)
+        #expect(try reader.readData() == Data("source.txt".utf8))
+        #expect(try reader.readUInt32() == ClipboardPayload.fileOfferFormat)
+        #expect(
+            try FileClipboardMessage.decode(reader.readData()) == .offer(offer)
+        )
+        #expect(ClipboardPayload.decode(payload) == snapshot)
+    }
 }

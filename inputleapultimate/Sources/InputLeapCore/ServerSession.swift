@@ -6,6 +6,11 @@ import InputLeapPlatform
 public struct ServerFileClipboardPeer: Hashable, Sendable {
     fileprivate let connectionID: UUID
     public let host: String
+    public let protocolMinor: UInt16
+
+    public var supportsAtomicClipboard: Bool {
+        protocolMinor >= atomicFileClipboardProtocolMinorVersion
+    }
 }
 
 public final class ServerSession: @unchecked Sendable {
@@ -159,13 +164,37 @@ public final class ServerSession: @unchecked Sendable {
         queue.sync {
             let activeClient = activeScreenName.flatMap { client(named: $0) }
             guard let client = activeClient ?? (connections.count == 1 ? connections.values.first : nil),
-                  client.protocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true,
+                  let protocolMinor = client.protocolMinor,
+                  protocolMinor >= minimumFileClipboardProtocolMinorVersion,
                   let id = connections.first(where: { $0.value === client })?.key,
                   case .hostPort(let host, _) = client.connection.endpoint else { return nil }
             return ServerFileClipboardPeer(
                 connectionID: id,
-                host: String(describing: host)
+                host: String(describing: host),
+                protocolMinor: protocolMinor
             )
+        }
+    }
+
+    public func sendClipboardSnapshot(
+        _ snapshot: ClipboardSnapshot,
+        to peer: ServerFileClipboardPeer
+    ) throws {
+        let data = try ClipboardPayload.encode(snapshot)
+        queue.async { [weak self] in
+            guard let self,
+                  let client = self.connections[peer.connectionID],
+                  client.protocolMinor.map({
+                      $0 >= atomicFileClipboardProtocolMinorVersion
+                  }) == true else {
+                return
+            }
+            self.send(message: .clipboard(
+                id: 0,
+                seqNum: self.enterSequence,
+                mark: 0,
+                data: data
+            ), to: client)
         }
     }
 
@@ -177,7 +206,9 @@ public final class ServerSession: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self,
                   let client = self.connections[peer.connectionID],
-                  client.protocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true else {
+                  client.protocolMinor.map({
+                      $0 >= minimumFileClipboardProtocolMinorVersion
+                  }) == true else {
                 return
             }
             self.send(message: .fileClipboard(data: data), to: client)
@@ -240,17 +271,39 @@ public final class ServerSession: @unchecked Sendable {
             send(message: .infoAck, to: client)
             send(message: .setOptions(options: []), to: client)
             updateState(.ready)
+        case .clipboard(_, _, _, let data):
+            guard client.protocolMinor.map({
+                $0 >= atomicFileClipboardProtocolMinorVersion
+            }) == true,
+                  let snapshot = ClipboardPayload.decode(data),
+                  let offer = snapshot.fileOffer,
+                  case .hostPort(let host, _) = client.connection.endpoint,
+                  let protocolMinor = client.protocolMinor else {
+                return
+            }
+            onFileClipboardMessage?(
+                .offer(offer),
+                ServerFileClipboardPeer(
+                    connectionID: id,
+                    host: String(describing: host),
+                    protocolMinor: protocolMinor
+                )
+            )
         case .fileClipboard(let data):
-            guard client.protocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true,
+            guard client.protocolMinor.map({
+                $0 >= minimumFileClipboardProtocolMinorVersion
+            }) == true,
                   let message = try? FileClipboardMessage.decode(data),
-                  case .hostPort(let host, _) = client.connection.endpoint else {
+                  case .hostPort(let host, _) = client.connection.endpoint,
+                  let protocolMinor = client.protocolMinor else {
                 return
             }
             onFileClipboardMessage?(
                 message,
                 ServerFileClipboardPeer(
                     connectionID: id,
-                    host: String(describing: host)
+                    host: String(describing: host),
+                    protocolMinor: protocolMinor
                 )
             )
         default:
@@ -260,12 +313,14 @@ public final class ServerSession: @unchecked Sendable {
 
     private func removeConnection(_ id: UUID) {
         guard let client = connections.removeValue(forKey: id) else { return }
-        if client.protocolMinor.map({ $0 >= inputLeapProtocolMinorVersion }) == true,
+        if let protocolMinor = client.protocolMinor,
+           protocolMinor >= minimumFileClipboardProtocolMinorVersion,
            case .hostPort(let host, _) = client.connection.endpoint {
             onFileClipboardPeerDisconnected?(
                 ServerFileClipboardPeer(
                     connectionID: id,
-                    host: String(describing: host)
+                    host: String(describing: host),
+                    protocolMinor: protocolMinor
                 )
             )
         }

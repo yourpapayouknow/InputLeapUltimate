@@ -184,3 +184,9 @@
 - **现象**: macOS/Windows 原生重构把 DCLP 的 UTF-8 文本格式硬编码为 `3`，但原版 InputLeap 3.0.2 的文本格式是 `0`；两端重构互通会掩盖与原版及后续统一剪贴板扩展不兼容的问题。
 - **风险**: 原版节点发来的文本可能被误判为未知格式；继续占用原版 `3`（PNG）会使文本与文件元数据的原子剪贴板扩展无法保持原协议兼容。
 - **修复记录**: 将纯 DCLP 编解码集中到 `InputLeapProtocol`，默认逐字节对齐原版格式 `0`，未知格式按原版安全跳过；仅在协商版本恰为原生重构 1.7 时显式接受历史格式 `3`。新增原版字节夹具、往返、未知格式、1.7 兼容及畸形负载测试，Mac 全量 63/63 与 Release 构建通过。
+
+### [BUG-21] 文本与延迟文件 offer 使用两条独立剪贴板发布通道
+- **文件与行号**: `Sources/InputLeapProtocol/ClipboardPayload.swift` / `Sources/InputLeapCore/ClientSession.swift` / `Sources/InputLeapCore/ServerSession.swift` / `Sources/InputLeapApp/AppModel.swift`
+- **现象**: 文本走 DCLP，文件 offer 走独立 DFCB；Finder 的一次文件复制同时包含文件 URL 与文件名文本时，对端无法把两种表示识别为同一原子剪贴板快照。
+- **风险**: 两条消息分别落入同一个系统剪贴板会产生最后写入覆盖、延迟文件 provider 被文本清空以及新旧 offer 状态交叉。
+- **阶段修复记录**: 协议 1.8 在一个 DCLP payload 中同时携带原版格式 `0` 文本和私有 `ILFC` 文件 offer；接收端优先安装文件 offer，DFCB 只保留 request/cancel。滚动升级时 1.7 仍发送旧 DFCB offer；1.8 双向 DCLP offer 与 DFCB 控制回环、Mac 全量 64/64 和 Release 构建均通过。剪贴板所有权与请求中事务寿命将在后续独立提交继续收口。

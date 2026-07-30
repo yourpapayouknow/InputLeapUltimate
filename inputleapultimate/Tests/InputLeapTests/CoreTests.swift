@@ -78,7 +78,7 @@ struct CoreTests {
         connection.start(queue: queue)
         #expect(ready.wait(timeout: .now() + 1) == .success)
 
-        #expect(try receiveMessage(from: connection, filter: filter) == .hello(major: 1, minor: 7))
+        #expect(try receiveMessage(from: connection, filter: filter) == .hello(major: 1, minor: 8))
         try send(.helloBack(major: 1, minor: 6, clientName: "client"), over: connection)
         #expect(try receiveMessage(from: connection, filter: filter) == .queryInfo)
         try send(.info(x: 0, y: 0, w: 100, h: 80, warp: 0, mx: 50, my: 40), over: connection)
@@ -214,24 +214,22 @@ struct CoreTests {
         server.stop()
     }
 
-    @Test func testClientServerRouteFileClipboardOnlyForVersion17() async throws {
+    @Test func testClientServerRouteAtomicOfferAndDFCBControlForVersion18() async throws {
         let server = ServerSession()
         let client = ClientSession(
             clientName: "file-clipboard-client",
             accessibilityTrusted: { true }
         )
-        let offer = FileClipboardMessage.offer(
-            try FileClipboardOffer(
-                id: UUID(),
-                items: [
-                    try FileClipboardItem(
-                        id: UUID(),
-                        name: "source.txt",
-                        kind: .file,
-                        size: 12
-                    ),
-                ]
-            )
+        let offer = try FileClipboardOffer(
+            id: UUID(),
+            items: [
+                try FileClipboardItem(
+                    id: UUID(),
+                    name: "source.txt",
+                    kind: .file,
+                    size: 12
+                ),
+            ]
         )
         let (serverMessages, serverContinuation) =
             AsyncStream<(FileClipboardMessage, ServerFileClipboardPeer)>.makeStream()
@@ -267,19 +265,23 @@ struct CoreTests {
         #expect(client.supportsFileClipboard())
         let peer = try #require(server.fileClipboardPeer())
 
-        try client.sendFileClipboard(offer)
+        try client.sendClipboardSnapshot(
+            ClipboardSnapshot(text: "source.txt", fileOffer: offer)
+        )
         let receivedOffer = await serverIterator.next()
-        #expect(receivedOffer?.0 == offer)
+        #expect(receivedOffer?.0 == .offer(offer))
         #expect(receivedOffer?.1 == peer)
 
-        guard case .offer(let payload) = offer else {
-            Issue.record("Expected file offer")
-            return
-        }
+        try server.sendClipboardSnapshot(
+            ClipboardSnapshot(text: "source.txt", fileOffer: offer),
+            to: peer
+        )
+        #expect(await clientIterator.next() == .offer(offer))
+
         let request = FileClipboardMessage.request(
             try FileClipboardRequest(
-                offerID: payload.id,
-                itemIDs: [payload.items[0].id]
+                offerID: offer.id,
+                itemIDs: [offer.items[0].id]
             )
         )
         try server.sendFileClipboard(request, to: peer)
@@ -287,8 +289,8 @@ struct CoreTests {
 
         let cancel = FileClipboardMessage.cancel(
             try FileClipboardRequest(
-                offerID: payload.id,
-                itemIDs: [payload.items[0].id]
+                offerID: offer.id,
+                itemIDs: [offer.items[0].id]
             )
         )
         try server.sendFileClipboard(cancel, to: peer)

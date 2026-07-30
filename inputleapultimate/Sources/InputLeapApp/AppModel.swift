@@ -671,11 +671,23 @@ final class AppModel: ObservableObject {
         }
 
         do {
+            let snapshot = ClipboardSnapshot(
+                text: pasteboardManager.getCurrentText(),
+                fileOffer: offer
+            )
             switch route {
             case .client:
-                try clientEngine.sendFileClipboard(.offer(offer))
+                if clientEngine.supportsAtomicFileClipboard() {
+                    try clientEngine.sendClipboardSnapshot(snapshot)
+                } else {
+                    try clientEngine.sendFileClipboard(.offer(offer))
+                }
             case .server(let peer):
-                try serverEngine.sendFileClipboard(.offer(offer), to: peer)
+                if peer.supportsAtomicClipboard {
+                    try serverEngine.sendClipboardSnapshot(snapshot, to: peer)
+                } else {
+                    try serverEngine.sendFileClipboard(.offer(offer), to: peer)
+                }
             }
             localFileOffers = [
                 offer.id: LocalFileOffer(
