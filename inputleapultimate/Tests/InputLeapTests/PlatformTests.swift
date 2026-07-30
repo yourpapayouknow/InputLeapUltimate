@@ -86,12 +86,15 @@ struct PlatformTests {
         #expect(axes.vertical == -60)
     }
 
-    @Test func testRemoteCursorLockPassesOnlyMouseMotionBackToMacOS() {
-        #expect(inputLeapShouldPassCursorLockEvent(.mouseMoved, handled: true, cursorLockActive: true))
-        #expect(inputLeapShouldPassCursorLockEvent(.leftMouseDragged, handled: true, cursorLockActive: true))
-        #expect(!inputLeapShouldPassCursorLockEvent(.rightMouseDown, handled: true, cursorLockActive: true))
-        #expect(!inputLeapShouldPassCursorLockEvent(.mouseMoved, handled: false, cursorLockActive: true))
-        #expect(!inputLeapShouldPassCursorLockEvent(.mouseMoved, handled: true, cursorLockActive: false))
+    @Test func testCursorWarpTrackingMatchesOriginalMacOSMotion() {
+        let center = CGPoint(x: 960, y: 540)
+        let movement = inputLeapCursorDelta(from: center, to: CGPoint(x: 972, y: 533))
+        #expect(movement.x == 12)
+        #expect(movement.y == -7)
+
+        let warpFeedback = inputLeapCursorDelta(from: center, to: center)
+        #expect(warpFeedback.x == 0)
+        #expect(warpFeedback.y == 0)
     }
 
     @Test func testPasteboardPayloadMarshalling() {

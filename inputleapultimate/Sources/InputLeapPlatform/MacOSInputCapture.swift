@@ -6,18 +6,8 @@ func inputLeapScrollWheelDelta(_ delta: Double, scrollSpeed: Double) -> Int16 {
     return Int16(clamping: Int(120 * (1 + speed) * delta / pow(10, speed)))
 }
 
-func inputLeapShouldPassCursorLockEvent(
-    _ type: CGEventType,
-    handled: Bool,
-    cursorLockActive: Bool
-) -> Bool {
-    guard handled, cursorLockActive else { return false }
-    switch type {
-    case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-        return true
-    default:
-        return false
-    }
+func inputLeapCursorDelta(from previous: CGPoint, to current: CGPoint) -> (x: CGFloat, y: CGFloat) {
+    (current.x - previous.x, current.y - previous.y)
 }
 
 public struct MacOSDisplayBounds: Equatable, Sendable {
@@ -66,6 +56,9 @@ public final class MacOSInputCapture: @unchecked Sendable {
     private var handler: EventHandler?
     private var cursorLocked = false
     private var cursorLockPosition = CGPoint.zero
+    private var cursorPosition = CGPoint.zero
+    private var fractionalDeltaX: CGFloat = 0
+    private var fractionalDeltaY: CGFloat = 0
 
     public init() {}
 
@@ -76,6 +69,7 @@ public final class MacOSInputCapture: @unchecked Sendable {
     public func start(handler: @escaping EventHandler) throws {
         self.handler = handler
         guard eventTap == nil else { return }
+        cursorPosition = CGEvent(source: nil)?.location ?? .zero
 
         let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -115,7 +109,9 @@ public final class MacOSInputCapture: @unchecked Sendable {
     }
 
     public func warpCursor(x: Int32, y: Int32) {
-        CGWarpMouseCursorPosition(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+        let position = CGPoint(x: CGFloat(x), y: CGFloat(y))
+        cursorPosition = position
+        CGWarpMouseCursorPosition(position)
     }
 
     public func lockCursorForRemoteScreen() {
@@ -128,7 +124,10 @@ public final class MacOSInputCapture: @unchecked Sendable {
         cursorLocked = true
         _ = CGDisplayHideCursor(CGMainDisplayID())
         _ = CGAssociateMouseAndMouseCursorPosition(1)
-        CGWarpMouseCursorPosition(cursorLockPosition)
+        warpCursor(
+            x: Int32(clamping: Int(cursorLockPosition.x)),
+            y: Int32(clamping: Int(cursorLockPosition.y))
+        )
     }
 
     public func unlockCursorForLocalScreen() {
@@ -171,12 +170,35 @@ public final class MacOSInputCapture: @unchecked Sendable {
         switch type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             let location = event.location
+            let delta = inputLeapCursorDelta(from: cursorPosition, to: location)
+            guard delta.x != 0 || delta.y != 0 else {
+                return Unmanaged.passUnretained(event)
+            }
+            cursorPosition = location
+            let bounds = Self.desktopBounds()
+            if cursorLocked {
+                warpCursor(
+                    x: Int32(clamping: Int(cursorLockPosition.x)),
+                    y: Int32(clamping: Int(cursorLockPosition.y))
+                )
+                guard !isBogusLockedMotion(delta, bounds: bounds) else {
+                    return Unmanaged.passUnretained(event)
+                }
+                fractionalDeltaX += delta.x
+                fractionalDeltaY += delta.y
+            }
+            let deltaX = cursorLocked ? Int32(clamping: Int(fractionalDeltaX)) : Int32(clamping: Int(delta.x))
+            let deltaY = cursorLocked ? Int32(clamping: Int(fractionalDeltaY)) : Int32(clamping: Int(delta.y))
+            if cursorLocked {
+                fractionalDeltaX -= CGFloat(deltaX)
+                fractionalDeltaY -= CGFloat(deltaY)
+            }
             captured = .mouseMoved(
                 x: Int32(clamping: Int(location.x.rounded())),
                 y: Int32(clamping: Int(location.y.rounded())),
-                deltaX: Int32(clamping: event.getIntegerValueField(.mouseEventDeltaX)),
-                deltaY: Int32(clamping: event.getIntegerValueField(.mouseEventDeltaY)),
-                bounds: Self.desktopBounds(),
+                deltaX: deltaX,
+                deltaY: deltaY,
+                bounds: bounds,
                 modifierMask: modifierMask
             )
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
@@ -221,20 +243,24 @@ public final class MacOSInputCapture: @unchecked Sendable {
         guard let captured else {
             return Unmanaged.passUnretained(event)
         }
-        let cursorWasLocked = cursorLocked
         let handled = handler?(captured) == true
-        guard handled else { return Unmanaged.passUnretained(event) }
-        if inputLeapShouldPassCursorLockEvent(
-            type,
-            handled: handled,
-            cursorLockActive: cursorWasLocked || cursorLocked
-        ) {
-            if cursorLocked {
-                CGWarpMouseCursorPosition(cursorLockPosition)
-            }
+        switch type {
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             return Unmanaged.passUnretained(event)
+        default:
+            return handled ? nil : Unmanaged.passUnretained(event)
         }
-        return nil
+    }
+
+    private func isBogusLockedMotion(
+        _ delta: (x: CGFloat, y: CGFloat),
+        bounds: MacOSDisplayBounds
+    ) -> Bool {
+        let zone: CGFloat = 10
+        return -delta.x + zone > cursorLockPosition.x - CGFloat(bounds.x)
+            || delta.x + zone > CGFloat(bounds.x + bounds.width) - cursorLockPosition.x
+            || -delta.y + zone > cursorLockPosition.y - CGFloat(bounds.y)
+            || delta.y + zone > CGFloat(bounds.y + bounds.height) - cursorLockPosition.y
     }
 
     private static let eventMask: CGEventMask = [
