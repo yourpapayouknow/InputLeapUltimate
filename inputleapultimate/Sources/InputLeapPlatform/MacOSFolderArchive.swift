@@ -17,13 +17,13 @@ public enum MacOSFolderArchive {
         try? FileManager.default.removeItem(at: archiveURL)
         do {
             _ = try await run(
-                "/usr/bin/ditto",
+                "/usr/bin/zip",
                 arguments: [
-                    "-c", "-k", "--keepParent",
-                    "--norsrc", "--noextattr", "--noacl",
-                    sourceDirectory.path,
+                    "-r", "-X", "-q",
                     archiveURL.path,
-                ]
+                    "./\(sourceDirectory.lastPathComponent)",
+                ],
+                currentDirectoryURL: sourceDirectory.deletingLastPathComponent()
             )
         } catch {
             try? FileManager.default.removeItem(at: archiveURL)
@@ -44,18 +44,27 @@ public enum MacOSFolderArchive {
     }
 
     private static func validateSourceDirectoryBlocking(_ sourceDirectory: URL) throws {
-        let values = try sourceDirectory.resourceValues(forKeys: [.isDirectoryKey])
-        guard values.isDirectory == true else {
+        let values = try sourceDirectory.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey]
+        )
+        guard values.isDirectory == true, values.isSymbolicLink != true else {
             throw MacOSFolderArchiveError.invalidSourceDirectory
         }
+        let sourcePath = sourceDirectory.resolvingSymlinksInPath().standardizedFileURL.path
         if let enumerator = FileManager.default.enumerator(
             at: sourceDirectory,
             includingPropertiesForKeys: [.isSymbolicLinkKey]
         ) {
             for case let url as URL in enumerator {
                 try Task.checkCancellation()
-                if try url.resourceValues(forKeys: [.isSymbolicLinkKey])
-                    .isSymbolicLink == true {
+                guard try url.resourceValues(forKeys: [.isSymbolicLinkKey])
+                    .isSymbolicLink == true else {
+                    continue
+                }
+                let target = url.resolvingSymlinksInPath().standardizedFileURL
+                let targetValues = try target.resourceValues(forKeys: [.isRegularFileKey])
+                guard targetValues.isRegularFile == true,
+                      target.path.hasPrefix(sourcePath + "/") else {
                     throw MacOSFolderArchiveError.invalidSourceDirectory
                 }
             }
@@ -148,11 +157,16 @@ public enum MacOSFolderArchive {
         }
     }
 
-    static func run(_ executable: String, arguments: [String]) async throws -> String {
+    static func run(
+        _ executable: String,
+        arguments: [String],
+        currentDirectoryURL: URL? = nil
+    ) async throws -> String {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        process.currentDirectoryURL = currentDirectoryURL
         process.standardOutput = output
         process.standardError = output
         try Task.checkCancellation()

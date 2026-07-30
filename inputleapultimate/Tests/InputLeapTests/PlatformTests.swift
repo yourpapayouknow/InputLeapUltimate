@@ -163,11 +163,20 @@ struct PlatformTests {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let source = root.appendingPathComponent("Project", isDirectory: true)
         let nested = source.appendingPathComponent("Sources", isDirectory: true)
+        let assets = source.appendingPathComponent("Assets", isDirectory: true)
         let archive = root.appendingPathComponent("outgoing/Project.zip")
         let extracted = root.appendingPathComponent("extracted", isDirectory: true)
         try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
         try Data("folder payload".utf8).write(
             to: nested.appendingPathComponent("main.txt")
+        )
+        try Data("linked payload".utf8).write(
+            to: assets.appendingPathComponent("original.txt")
+        )
+        try FileManager.default.createSymbolicLink(
+            atPath: nested.appendingPathComponent("internal-link.txt").path,
+            withDestinationPath: "../Assets/original.txt"
         )
         defer { try? FileManager.default.removeItem(at: root) }
 
@@ -184,6 +193,12 @@ struct PlatformTests {
             try Data(contentsOf: extractedFolder.appendingPathComponent("Sources/main.txt"))
                 == Data("folder payload".utf8)
         )
+        let extractedLink = extractedFolder.appendingPathComponent("Sources/internal-link.txt")
+        #expect(try Data(contentsOf: extractedLink) == Data("linked payload".utf8))
+        #expect(
+            try extractedLink.resourceValues(forKeys: [.isSymbolicLinkKey])
+                .isSymbolicLink != true
+        )
         #expect(throws: MacOSFolderArchiveError.invalidArchive) {
             try MacOSFolderArchive.validateZIPEntries(
                 "Project/file.txt\n../escape.txt\n",
@@ -195,9 +210,11 @@ struct PlatformTests {
                 "lrwxr-xr-x  3.0 unx 4 bx stor 24-Jul-24 01:00 Project/link"
             )
         }
+        let outsideFile = root.appendingPathComponent("outside.txt")
+        try Data("outside payload".utf8).write(to: outsideFile)
         try FileManager.default.createSymbolicLink(
             at: source.appendingPathComponent("unsafe-link"),
-            withDestinationURL: URL(fileURLWithPath: "/tmp")
+            withDestinationURL: outsideFile
         )
         do {
             try await MacOSFolderArchive.createZIP(

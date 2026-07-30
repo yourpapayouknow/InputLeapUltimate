@@ -172,3 +172,9 @@
 - **验收纠正**: 首版直接采用 `mouseEventDeltaX/Y`，回中生成的合成位移会反向进入远端路由，实机表现为指针锁死在 Mac。现已按原版 `OSXScreen` 改为使用上一次绝对光标位置计算增量，并在每次 warp 前同步更新记录位置、过滤中心/边缘伪位移；Windows 指针继续接收真实相对位移。
 - **二次验收纠正**: 原实现仍在 `.cgSessionEventTap` 捕获，并在触发切屏的边缘事件尚未返回时立即 warp；该事件继续投递会覆盖回中位置，造成 Windows 指针多次移动才偶发响应。现已逐行对齐 `v3.0.2` `OSXScreen`：使用 HID event tap，切出本机时只隐藏光标，第一条远端位移到达后才回中；后续增量、伪位移过滤和返回事件逻辑保持原版顺序。
 - **三次验收纠正**: 二次修复仍保留自造的 `cursorLocked` 状态，并把原版的主屏绝对位移与副屏相对位移合并成单一事件，导致捕获层和会话层可能重新解释为不同屏幕。现已删除全部 lock/unlock 状态与入口，直接移植 `v3.0.2` 的 `m_isOnScreen`、`leave()`、`enter()`、主/副屏双事件分流、主显示器中心回中、桌面联合范围伪位移过滤及 `0.0001/0` 抑制间隔；新增连续远端位移和双向陈旧事件回归，Mac 全量 61/61 与 Release 构建通过，等待实机跨屏复验。
+
+### [BUG-19] macOS 包目录中的安全内部链接导致 Windows 延迟粘贴失败
+- **文件与行号**: `Sources/InputLeapPlatform/MacOSFolderArchive.swift` (`createZIP` / `validateSourceDirectoryBlocking`)
+- **现象**: Finder `⌘C` 复制 `.component` 等包目录后，Windows `Ctrl+V` 已成功回发 DFCB request，但 Mac 在延迟创建 ZIP 时把包内相对文件链接一律判定为危险符号链接，最终没有传输或粘贴结果。
+- **风险**: 普通目录测试通过，但常见 macOS bundle/package 无法跨平台粘贴；用户侧表现与“延迟粘贴完全没有反应”相同。
+- **修复记录**: 目录校验现在仅允许解析后仍位于源目录内部的普通文件链接，外部链接、目录链接和源目录链接继续拒绝；ZIP 创建改用系统 `/usr/bin/zip -r -X`，安全内部链接在归档中解引用为普通文件，确保 Windows 解压不产生 symlink。实际 `Bandwidth.component` 探针成功，内部链接红/绿回归、外部普通文件链接拒绝、Mac 全量 61/61 与 Release 构建均通过，等待 `10.1.1.x` 实机粘贴复验。
