@@ -329,3 +329,46 @@ Windows 原生端只有同时满足以下条件才可称为“功能全部 OK”
 - 记录两组真机测试的锁屏/睡眠时间、恢复到 Ready 的耗时、双方 `10.1.1.x` 地址和 TLS/QUIC 日志。
 - Windows 全量测试通过（当前基线 97/97，后续以实际新增后的总数为准），Release 构建 0 warning / 0 error。
 - Mac → Windows 与 Windows → Mac 各完成一次恢复后的延迟文件和文件夹粘贴，SHA-256 一致，且键鼠流转延迟没有可感知退化。
+
+## 11. 待对齐任务 WIN-11：Windows 原版跨屏位移生命周期（P0）
+
+### 当前基线
+
+- macOS 基线提交为 `53ba5ec`：已删除自造 cursor lock 状态，并按 InputLeap `v3.0.2` `OSXScreen` 恢复 `isOnScreen`、`enter/leave`、主屏绝对位移与副屏相对位移的双事件分流。
+- Windows 不得照抄 Core Graphics API 或 Mac 的延迟回中时机；必须以同一版本的 `MSWindowsScreen::{enter,leave,onMouseMove,warpCursor,warpCursorNoFlush}` 为唯一平台 oracle。
+- 当前仓库不含 Windows 原生实现，本节是交给 Windows 线程的待实施任务，不代表 Windows 已完成修复。
+
+### 另一线程执行顺序
+
+1. 审计 Windows 捕获层和会话层，删除所有不对应原版 `m_isOnScreen`、message mark 或 PRE/POST_WARP 的自造锁定、`ClipCursor`、事件节流及重复屏幕状态。
+2. 在捕获边界保留两类事件：
+   - 本机活动时发送绝对 `PRIMARY_SCREEN_MOTION_ON_PRIMARY`；
+   - 远端活动时发送相对 `PRIMARY_SCREEN_MOTION_ON_SECONDARY`；
+   会话层分别处理并拒绝方向错误的陈旧事件，不得根据当前 active screen 重新解释同一混合 payload。
+3. 逐项移植原版 Windows 生命周期：
+   - `canLeave()` 先用 `GetCursorPos` 验证安全桌面允许离屏；
+   - `leave()` 立即通过 `warpCursor` 回到主屏中心，推进 message mark，并把低级 hook 从 jump-zone watch 切到 relay；
+   - `enter()` 恢复 jump-zone watch、推进 mark，并恢复本机按键状态；
+   - `warpCursorNoFlush()` 必须按 PRE_WARP → `SetCursorPos` → yield → POST_WARP 排序；
+   - `warpCursor()` 清除 warp 前后的旧输入消息并保存下一次 delta 的基准位置；
+   - `onMouseMove()` 先执行 mark/零位移过滤，远端状态下回中、过滤半屏伪位移，再发送真实相对 delta。
+4. 屏幕几何必须与原版一致：伪位移过滤使用 `SM_X/Y/CX/CYVIRTUALSCREEN` 的虚拟桌面范围，回中使用主屏 `SM_CXSCREEN/SM_CYSCREEN` 中心；覆盖负坐标和 per-monitor DPI。
+5. 先写会失败的最小回归，再实现生产修复：
+   - 一次越界后连续多条真实 delta 均逐条产生 `DMMV`；
+   - PRE/POST_WARP、旧 mark 和半屏伪位移均不产生远端移动；
+   - 主/副屏两类陈旧事件被双向拒绝；
+   - 返回本机后 Explorer、桌面、任务栏、右键和快捷键立即可用。
+6. 在双方均为 `10.1.1.x` 的真机环境完成 Windows server → Mac client 与 Mac server → Windows client 两个方向的连续跨屏、快速往返、多显示器和拖拽复验。
+
+### 实现边界
+
+- 不使用 `ClipCursor` 或全桌面透明窗口模拟冻结；原版 Windows 依赖 hook relay、回中和 warp message 标记。
+- 不把 Mac 的 HID tap、Core Graphics suppression interval 或“下一条事件才回中”复制到 Windows；两端对齐的是协议语义和状态边界，不是平台 API。
+- 以安装版本对应的 `v3.0.2` 为准，不使用 reference HEAD，也不新增第三方 hook/输入依赖。
+- 测试、实现和 Windows `bugunfix.md` 记录放在同一个独立提交，不与滚动、文件传输、TLS 或 UI 改动混交。
+
+### 完成证据
+
+- 提交中能逐项映射原版五个函数，且不存在旧自造锁定状态或混合位移 payload。
+- Windows 全量测试及 Release x64/ARM64 构建通过；记录实际测试总数和提交号。
+- 真机连续移动不少于 2 分钟无卡顿、无漏步、无本机指针逃逸；往返切屏后桌面和任务栏无阻塞。
