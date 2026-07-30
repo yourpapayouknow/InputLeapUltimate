@@ -32,6 +32,37 @@ public sealed class QuicFileTransferTests
     }
 
     [TestMethod]
+    public async Task OneIdentitySurvivesControlReconnectThenQuicTransfer()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        using var serverCertificate = Certificate("reuse-server"); using var clientCertificate = Certificate("reuse-client");
+        var serverTls = new ControlTlsConfiguration(serverCertificate, [SHA256.HashData(clientCertificate.RawData)], true);
+        var clientTls = new ControlTlsConfiguration(clientCertificate, [SHA256.HashData(serverCertificate.RawData)], true);
+        var server = new ControlServer(serverTls);
+        var client = new ControlClient("reuse-client", clientTls);
+        try
+        {
+            await server.StartAsync(0);
+            await client.ConnectAsync("127.0.0.1", server.Port); await WaitForReadyAsync(server, client);
+            await client.DisconnectAsync();
+            await client.ConnectAsync("127.0.0.1", server.Port); await WaitForReadyAsync(server, client);
+            await client.DisconnectAsync(); await server.StopAsync();
+
+            var source = Path.Combine(root, "source.txt"); await File.WriteAllTextAsync(source, "identity reuse");
+            var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using var receiver = new QuicFileTransferReceiver(Path.Combine(root, "incoming"), serverTls, (_, path) => received.TrySetResult(path));
+            await receiver.StartAsync(0);
+            await QuicFileTransferSender.SendFileAsync(source, "127.0.0.1", receiver.Port, clientTls);
+            Assert.AreEqual("identity reuse", await File.ReadAllTextAsync(await received.Task.WaitAsync(TimeSpan.FromSeconds(5))));
+        }
+        finally
+        {
+            await client.DisconnectAsync(); await server.StopAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [TestMethod]
     public async Task HashingLargeFileYieldsAndCanBeCancelled()
     {
         var root = Path.Combine(Path.GetTempPath(), "InputLeapTests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
@@ -145,5 +176,11 @@ public sealed class QuicFileTransferTests
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.1"), new("1.3.6.1.5.5.7.3.2") }, false));
         using var ephemeral = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         return X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
+    }
+
+    private static async Task WaitForReadyAsync(ControlServer server, ControlClient client)
+    {
+        for (var i = 0; i < 50 && (server.State != SessionState.Ready || client.State != SessionState.Ready); i++) await Task.Delay(50);
+        Assert.AreEqual(SessionState.Ready, server.State); Assert.AreEqual(SessionState.Ready, client.State);
     }
 }
