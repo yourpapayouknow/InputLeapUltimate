@@ -96,9 +96,9 @@ struct ServerConfiguration: Codable, Equatable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    private enum FileClipboardRoute: Equatable {
+    private enum ClipboardRoute: Equatable {
         case client(host: String)
-        case server(ServerFileClipboardPeer)
+        case server(ServerClipboardPeer)
 
         var host: String {
             switch self {
@@ -109,7 +109,7 @@ final class AppModel: ObservableObject {
     }
 
     private struct LocalFileOffer {
-        let route: FileClipboardRoute
+        let route: ClipboardRoute
         let files: [UUID: URL]
         let items: [UUID: FileClipboardItem]
     }
@@ -145,7 +145,7 @@ final class AppModel: ObservableObject {
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
     private var fileTransferReceiver: QUICFileTransferReceiver?
-    private var fileClipboardMonitorTask: Task<Void, Never>?
+    private var clipboardMonitorTask: Task<Void, Never>?
     private var explicitFileTransferTasks: [UUID: Task<Void, Never>] = [:]
     private var delayedFileTransferTasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
     private var localFileOffers: [UUID: LocalFileOffer] = [:]
@@ -414,7 +414,7 @@ final class AppModel: ObservableObject {
     func stop() {
         guard let activeRole else { return }
         cancelAllFileTransferTasks()
-        stopFileClipboardMonitoring()
+        stopClipboardMonitoring()
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
         switch activeRole {
@@ -461,7 +461,7 @@ final class AppModel: ObservableObject {
         switch state {
         case .disconnected:
             cancelAllFileTransferTasks()
-            stopFileClipboardMonitoring()
+            stopClipboardMonitoring()
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
             activeRole = nil
@@ -488,7 +488,7 @@ final class AppModel: ObservableObject {
             refreshFileTransferReceiver()
         case .failed(let message):
             cancelAllFileTransferTasks()
-            stopFileClipboardMonitoring()
+            stopClipboardMonitoring()
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
             activeRole = nil
@@ -511,6 +511,13 @@ final class AppModel: ObservableObject {
                 break
             }
             Task { @MainActor in self?.handleSessionState(state, source: .client) }
+        }
+        clientEngine.onClipboardSnapshot = { [weak self] snapshot in
+            Task { @MainActor in
+                guard let self else { return }
+                let host = self.serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
+                self.receiveRemoteClipboardSnapshot(snapshot, from: .client(host: host))
+            }
         }
         clientEngine.onFileClipboardMessage = { [weak self] message in
             if case .cancel(let request) = message {
@@ -535,6 +542,11 @@ final class AppModel: ObservableObject {
             }
             Task { @MainActor in self?.handleSessionState(state, source: .server) }
         }
+        serverEngine.onClipboardSnapshot = { [weak self] snapshot, peer in
+            Task { @MainActor in
+                self?.receiveRemoteClipboardSnapshot(snapshot, from: .server(peer))
+            }
+        }
         serverEngine.onFileClipboardMessage = { [weak self] message, peer in
             if case .cancel(let request) = message {
                 lazyFilePasteCoordinator.cancel(request)
@@ -543,7 +555,7 @@ final class AppModel: ObservableObject {
                 self?.handleFileClipboardMessage(message, from: .server(peer))
             }
         }
-        serverEngine.onFileClipboardPeerDisconnected = { [weak self] _ in
+        serverEngine.onClipboardPeerDisconnected = { [weak self] _ in
             lazyFilePasteCoordinator.cancelAll()
             Task { @MainActor in
                 self?.cancelAllFileTransferTasks()
@@ -552,10 +564,12 @@ final class AppModel: ObservableObject {
     }
 
     private func refreshFileTransferReceiver() {
-        stopFileClipboardMonitoring()
+        stopClipboardMonitoring()
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
-        guard let activeRole, fileTransferEnabled else { return }
+        guard let activeRole else { return }
+        startClipboardMonitoring()
+        guard fileTransferEnabled else { return }
 
         do {
             let destination = fileTransferDestinationURL
@@ -584,35 +598,33 @@ final class AppModel: ObservableObject {
             )
             try receiver.start()
             fileTransferReceiver = receiver
-            startFileClipboardMonitoring()
             appendLog("INFO", "File transfer receiver is listening on port 24801.")
         } catch {
             appendLog("WARNING", "File transfer receiver unavailable: \(error.localizedDescription)")
         }
     }
 
-    private func startFileClipboardMonitoring() {
-        fileClipboardMonitorTask?.cancel()
-        fileClipboardMonitorTask = Task { @MainActor [weak self] in
+    private func startClipboardMonitoring() {
+        clipboardMonitorTask?.cancel()
+        clipboardMonitorTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
-                self?.pollFileClipboard()
+                self?.pollClipboard()
             }
         }
     }
 
-    private func stopFileClipboardMonitoring() {
-        fileClipboardMonitorTask?.cancel()
-        fileClipboardMonitorTask = nil
+    private func stopClipboardMonitoring() {
+        clipboardMonitorTask?.cancel()
+        clipboardMonitorTask = nil
         cancelDelayedFileTransferTasks()
         localFileOffers.removeAll()
         lazyFilePasteCoordinator.cancelAll()
     }
 
-    private func pollFileClipboard() {
-        guard fileTransferEnabled,
-              runState == .running,
+    private func pollClipboard() {
+        guard runState == .running,
               pasteboardManager.hasChanged() else {
             return
         }
@@ -620,10 +632,24 @@ final class AppModel: ObservableObject {
         localFileOffers.removeAll()
         cancelDelayedFileTransferTasks()
         lazyFilePasteCoordinator.cancelAll()
-        advertiseCopiedFiles(pasteboardManager.getCurrentFileURLs())
+        let snapshot = pasteboardManager.readSnapshot()
+        if fileTransferEnabled, !snapshot.fileURLs.isEmpty {
+            advertiseCopiedFiles(snapshot.fileURLs, fallbackText: snapshot.text)
+        } else if let text = snapshot.text {
+            advertiseCopiedText(text)
+        }
     }
 
-    private func advertiseCopiedFiles(_ urls: [URL]) {
+    private func advertiseCopiedText(_ text: String) {
+        guard let route = currentClipboardRoute() else { return }
+        do {
+            try sendClipboardSnapshot(ClipboardSnapshot(text: text), to: route)
+        } catch {
+            appendLog("WARNING", "Could not share copied text: \(error.localizedDescription)")
+        }
+    }
+
+    private func advertiseCopiedFiles(_ urls: [URL], fallbackText: String?) {
         var files: [UUID: URL] = [:]
         var items: [FileClipboardItem] = []
 
@@ -666,66 +692,106 @@ final class AppModel: ObservableObject {
 
         guard !items.isEmpty,
               let offer = try? FileClipboardOffer(id: UUID(), items: items),
-              let route = currentFileClipboardRoute() else {
+              let route = currentClipboardRoute() else {
             return
         }
 
         do {
-            let snapshot = ClipboardSnapshot(
-                text: pasteboardManager.getCurrentText(),
-                fileOffer: offer
-            )
+            let snapshot = ClipboardSnapshot(text: fallbackText, fileOffer: offer)
+            let offersFiles: Bool
             switch route {
             case .client:
                 if clientEngine.supportsAtomicFileClipboard() {
                     try clientEngine.sendClipboardSnapshot(snapshot)
-                } else {
+                    offersFiles = true
+                } else if clientEngine.supportsFileClipboard() {
                     try clientEngine.sendFileClipboard(.offer(offer))
+                    offersFiles = true
+                } else {
+                    try clientEngine.sendClipboardSnapshot(
+                        ClipboardSnapshot(text: fallbackText)
+                    )
+                    offersFiles = false
                 }
             case .server(let peer):
                 if peer.supportsAtomicClipboard {
                     try serverEngine.sendClipboardSnapshot(snapshot, to: peer)
-                } else {
+                    offersFiles = true
+                } else if peer.supportsFileClipboard {
                     try serverEngine.sendFileClipboard(.offer(offer), to: peer)
+                    offersFiles = true
+                } else {
+                    try serverEngine.sendClipboardSnapshot(
+                        ClipboardSnapshot(text: fallbackText),
+                        to: peer
+                    )
+                    offersFiles = false
                 }
             }
-            localFileOffers = [
-                offer.id: LocalFileOffer(
-                    route: route,
-                    files: files,
-                    items: Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-                ),
-            ]
-            appendLog("INFO", "Shared \(items.count) item(s) for delayed paste.")
+            if offersFiles {
+                localFileOffers = [
+                    offer.id: LocalFileOffer(
+                        route: route,
+                        files: files,
+                        items: Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+                    ),
+                ]
+                appendLog("INFO", "Shared \(items.count) item(s) for delayed paste.")
+            }
         } catch {
             appendLog("WARNING", "Could not share copied files: \(error.localizedDescription)")
         }
     }
 
-    private func currentFileClipboardRoute() -> FileClipboardRoute? {
+    private func currentClipboardRoute() -> ClipboardRoute? {
         guard let activeRole else { return nil }
         switch activeRole {
         case .client:
             let host = serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !host.isEmpty, clientEngine.supportsFileClipboard() else { return nil }
+            guard !host.isEmpty, clientEngine.clipboardProtocolMinor() != nil else { return nil }
             return .client(host: host)
         case .server:
-            return serverEngine.fileClipboardPeer().map(FileClipboardRoute.server)
+            return serverEngine.clipboardPeer().map(ClipboardRoute.server)
         }
+    }
+
+    private func sendClipboardSnapshot(
+        _ snapshot: ClipboardSnapshot,
+        to route: ClipboardRoute
+    ) throws {
+        switch route {
+        case .client:
+            try clientEngine.sendClipboardSnapshot(snapshot)
+        case .server(let peer):
+            try serverEngine.sendClipboardSnapshot(snapshot, to: peer)
+        }
+    }
+
+    private func receiveRemoteClipboardSnapshot(
+        _ snapshot: ClipboardSnapshot,
+        from route: ClipboardRoute
+    ) {
+        guard runState == .running, acceptsClipboardRoute(route) else { return }
+        if fileTransferEnabled, let offer = snapshot.fileOffer {
+            receiveRemoteFileOffer(offer, from: route)
+            return
+        }
+        guard let text = snapshot.text else { return }
+        cancelDelayedFileTransferTasks()
+        localFileOffers.removeAll()
+        lazyFilePasteCoordinator.cancelAll()
+        pasteboardManager.setText(text)
     }
 
     private func handleFileClipboardMessage(
         _ message: FileClipboardMessage,
-        from route: FileClipboardRoute
+        from route: ClipboardRoute
     ) {
-        guard fileTransferEnabled, runState == .running else { return }
-        switch (activeRole, route) {
-        case (.some(.client), .client), (.some(.server), .server):
-            break
-        default:
+        guard fileTransferEnabled,
+              runState == .running,
+              acceptsClipboardRoute(route) else {
             return
         }
-
         switch message {
         case .offer(let offer):
             receiveRemoteFileOffer(offer, from: route)
@@ -737,9 +803,18 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func acceptsClipboardRoute(_ route: ClipboardRoute) -> Bool {
+        switch (activeRole, route) {
+        case (.some(.client), .client), (.some(.server), .server):
+            true
+        default:
+            false
+        }
+    }
+
     private func receiveRemoteFileOffer(
         _ offer: FileClipboardOffer,
-        from route: FileClipboardRoute
+        from route: ClipboardRoute
     ) {
         cancelDelayedFileTransferTasks()
         localFileOffers.removeAll()
@@ -766,7 +841,7 @@ final class AppModel: ObservableObject {
 
     private func sendRequestedFiles(
         _ request: FileClipboardRequest,
-        to route: FileClipboardRoute
+        to route: ClipboardRoute
     ) {
         guard let localOffer = localFileOffers[request.offerID],
               localOffer.route == route,
@@ -902,7 +977,7 @@ final class AppModel: ObservableObject {
     private func cancelDelayedPaste(
         request: FileClipboardRequest,
         itemID: UUID,
-        to route: FileClipboardRoute
+        to route: ClipboardRoute
     ) {
         guard let cancel = try? FileClipboardRequest(
             offerID: request.offerID,

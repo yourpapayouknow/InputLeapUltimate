@@ -1,6 +1,11 @@
 import Foundation
 import AppKit
 
+public struct MacOSPasteboardSnapshot: Equatable, Sendable {
+    public let text: String?
+    public let fileURLs: [URL]
+}
+
 public final class MacOSPasteboardManager {
     private static let lazyFileMarker = NSPasteboard.PasteboardType("org.inputleap.lazy-file")
 
@@ -22,19 +27,21 @@ public final class MacOSPasteboardManager {
         return false
     }
 
-    public func getCurrentText() -> String? {
-        return pasteboard.string(forType: .string)
-    }
-
-    public func getCurrentFileURLs() -> [URL] {
-        guard pasteboard.availableType(from: [Self.lazyFileMarker]) == nil else {
-            return []
+    public func readSnapshot() -> MacOSPasteboardSnapshot {
+        let fileURLs: [URL]
+        if pasteboard.availableType(from: [Self.lazyFileMarker]) == nil {
+            let objects = pasteboard.readObjects(
+                forClasses: [NSURL.self],
+                options: [.urlReadingFileURLsOnly: true]
+            ) as? [NSURL]
+            fileURLs = objects?.map { $0 as URL } ?? []
+        } else {
+            fileURLs = []
         }
-        let objects = pasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]
-        ) as? [NSURL]
-        return objects?.map { $0 as URL } ?? []
+        return MacOSPasteboardSnapshot(
+            text: pasteboard.string(forType: .string),
+            fileURLs: fileURLs
+        )
     }
 
     public func setText(_ text: String) {

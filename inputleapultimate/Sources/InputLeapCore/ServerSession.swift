@@ -3,10 +3,14 @@ import Network
 import InputLeapProtocol
 import InputLeapPlatform
 
-public struct ServerFileClipboardPeer: Hashable, Sendable {
+public struct ServerClipboardPeer: Hashable, Sendable {
     fileprivate let connectionID: UUID
     public let host: String
     public let protocolMinor: UInt16
+
+    public var supportsFileClipboard: Bool {
+        protocolMinor >= minimumFileClipboardProtocolMinorVersion
+    }
 
     public var supportsAtomicClipboard: Bool {
         protocolMinor >= atomicFileClipboardProtocolMinorVersion
@@ -42,8 +46,9 @@ public final class ServerSession: @unchecked Sendable {
     public private(set) var state: SessionState = .disconnected
     public var usesTLS: Bool { tlsConfiguration != nil }
     public var onStateChanged: ((SessionState) -> Void)?
-    public var onFileClipboardMessage: ((FileClipboardMessage, ServerFileClipboardPeer) -> Void)?
-    public var onFileClipboardPeerDisconnected: ((ServerFileClipboardPeer) -> Void)?
+    public var onClipboardSnapshot: ((ClipboardSnapshot, ServerClipboardPeer) -> Void)?
+    public var onFileClipboardMessage: ((FileClipboardMessage, ServerClipboardPeer) -> Void)?
+    public var onClipboardPeerDisconnected: ((ServerClipboardPeer) -> Void)?
 
     public init(
         tlsConfiguration: ControlTLSConfiguration? = nil,
@@ -160,15 +165,14 @@ public final class ServerSession: @unchecked Sendable {
         }
     }
 
-    public func fileClipboardPeer() -> ServerFileClipboardPeer? {
+    public func clipboardPeer() -> ServerClipboardPeer? {
         queue.sync {
             let activeClient = activeScreenName.flatMap { client(named: $0) }
             guard let client = activeClient ?? (connections.count == 1 ? connections.values.first : nil),
                   let protocolMinor = client.protocolMinor,
-                  protocolMinor >= minimumFileClipboardProtocolMinorVersion,
                   let id = connections.first(where: { $0.value === client })?.key,
                   case .hostPort(let host, _) = client.connection.endpoint else { return nil }
-            return ServerFileClipboardPeer(
+            return ServerClipboardPeer(
                 connectionID: id,
                 host: String(describing: host),
                 protocolMinor: protocolMinor
@@ -178,15 +182,25 @@ public final class ServerSession: @unchecked Sendable {
 
     public func sendClipboardSnapshot(
         _ snapshot: ClipboardSnapshot,
-        to peer: ServerFileClipboardPeer
+        to peer: ServerClipboardPeer
     ) throws {
-        let data = try ClipboardPayload.encode(snapshot)
+        let data: Data?
+        if peer.protocolMinor >= atomicFileClipboardProtocolMinorVersion {
+            data = try ClipboardPayload.encode(snapshot)
+        } else if peer.protocolMinor == legacyNativeClipboardProtocolMinorVersion {
+            data = snapshot.text.map {
+                ClipboardPayload.encodeText($0, useLegacyNativeFormat: true)
+            }
+        } else {
+            data = snapshot.text.map {
+                ClipboardPayload.encodeText($0)
+            }
+        }
+        guard let data else { return }
         queue.async { [weak self] in
             guard let self,
                   let client = self.connections[peer.connectionID],
-                  client.protocolMinor.map({
-                      $0 >= atomicFileClipboardProtocolMinorVersion
-                  }) == true else {
+                  client.protocolMinor == peer.protocolMinor else {
                 return
             }
             self.send(message: .clipboard(
@@ -200,7 +214,7 @@ public final class ServerSession: @unchecked Sendable {
 
     public func sendFileClipboard(
         _ message: FileClipboardMessage,
-        to peer: ServerFileClipboardPeer
+        to peer: ServerClipboardPeer
     ) throws {
         let data = try message.encode()
         queue.async { [weak self] in
@@ -272,18 +286,22 @@ public final class ServerSession: @unchecked Sendable {
             send(message: .setOptions(options: []), to: client)
             updateState(.ready)
         case .clipboard(_, _, _, let data):
-            guard client.protocolMinor.map({
-                $0 >= atomicFileClipboardProtocolMinorVersion
-            }) == true,
-                  let snapshot = ClipboardPayload.decode(data),
-                  let offer = snapshot.fileOffer,
+            guard let protocolMinor = client.protocolMinor,
+                  var snapshot = ClipboardPayload.decode(
+                      data,
+                      allowLegacyNativeFormat:
+                          protocolMinor == legacyNativeClipboardProtocolMinorVersion
+                  ),
                   case .hostPort(let host, _) = client.connection.endpoint,
-                  let protocolMinor = client.protocolMinor else {
+                  snapshot.text != nil || snapshot.fileOffer != nil else {
                 return
             }
-            onFileClipboardMessage?(
-                .offer(offer),
-                ServerFileClipboardPeer(
+            if protocolMinor < atomicFileClipboardProtocolMinorVersion {
+                snapshot = ClipboardSnapshot(text: snapshot.text)
+            }
+            onClipboardSnapshot?(
+                snapshot,
+                ServerClipboardPeer(
                     connectionID: id,
                     host: String(describing: host),
                     protocolMinor: protocolMinor
@@ -300,7 +318,7 @@ public final class ServerSession: @unchecked Sendable {
             }
             onFileClipboardMessage?(
                 message,
-                ServerFileClipboardPeer(
+                ServerClipboardPeer(
                     connectionID: id,
                     host: String(describing: host),
                     protocolMinor: protocolMinor
@@ -316,8 +334,8 @@ public final class ServerSession: @unchecked Sendable {
         if let protocolMinor = client.protocolMinor,
            protocolMinor >= minimumFileClipboardProtocolMinorVersion,
            case .hostPort(let host, _) = client.connection.endpoint {
-            onFileClipboardPeerDisconnected?(
-                ServerFileClipboardPeer(
+            onClipboardPeerDisconnected?(
+                ServerClipboardPeer(
                     connectionID: id,
                     host: String(describing: host),
                     protocolMinor: protocolMinor

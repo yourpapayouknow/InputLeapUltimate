@@ -84,7 +84,19 @@ struct CoreTests {
         try send(.info(x: 0, y: 0, w: 100, h: 80, warp: 0, mx: 50, my: 40), over: connection)
         #expect(try receiveMessage(from: connection, filter: filter) == .infoAck)
         #expect(try receiveMessage(from: connection, filter: filter) == .setOptions(options: []))
-        #expect(server.fileClipboardPeer() == nil)
+        let clipboardPeer = try #require(server.clipboardPeer())
+        #expect(clipboardPeer.protocolMinor == 6)
+        #expect(!clipboardPeer.supportsFileClipboard)
+        try server.sendClipboardSnapshot(
+            ClipboardSnapshot(text: "source.txt"),
+            to: clipboardPeer
+        )
+        guard case .clipboard(_, _, _, let clipboardData) =
+            try receiveMessage(from: connection, filter: filter) else {
+            Issue.record("Expected original-compatible DCLP fallback")
+            return
+        }
+        #expect(ClipboardPayload.decodeText(clipboardData) == "source.txt")
 
         let captured = server.routeCapturedInput(.mouseMovedOnPrimary(
             x: 1919,
@@ -231,22 +243,28 @@ struct CoreTests {
                 ),
             ]
         )
-        let (serverMessages, serverContinuation) =
-            AsyncStream<(FileClipboardMessage, ServerFileClipboardPeer)>.makeStream()
-        let (clientMessages, clientContinuation) =
+        let (serverSnapshots, serverSnapshotContinuation) =
+            AsyncStream<(ClipboardSnapshot, ServerClipboardPeer)>.makeStream()
+        let (clientSnapshots, clientSnapshotContinuation) =
+            AsyncStream<ClipboardSnapshot>.makeStream()
+        let (clientFileMessages, clientFileContinuation) =
             AsyncStream<FileClipboardMessage>.makeStream()
         let (peerDisconnects, peerDisconnectContinuation) =
-            AsyncStream<ServerFileClipboardPeer>.makeStream()
-        var serverIterator = serverMessages.makeAsyncIterator()
-        var clientIterator = clientMessages.makeAsyncIterator()
+            AsyncStream<ServerClipboardPeer>.makeStream()
+        var serverSnapshotIterator = serverSnapshots.makeAsyncIterator()
+        var clientSnapshotIterator = clientSnapshots.makeAsyncIterator()
+        var clientFileIterator = clientFileMessages.makeAsyncIterator()
         var peerDisconnectIterator = peerDisconnects.makeAsyncIterator()
-        server.onFileClipboardMessage = {
-            serverContinuation.yield(($0, $1))
+        server.onClipboardSnapshot = {
+            serverSnapshotContinuation.yield(($0, $1))
+        }
+        client.onClipboardSnapshot = {
+            clientSnapshotContinuation.yield($0)
         }
         client.onFileClipboardMessage = {
-            clientContinuation.yield($0)
+            clientFileContinuation.yield($0)
         }
-        server.onFileClipboardPeerDisconnected = {
+        server.onClipboardPeerDisconnected = {
             peerDisconnectContinuation.yield($0)
         }
 
@@ -263,20 +281,16 @@ struct CoreTests {
             try await Task.sleep(for: .milliseconds(50))
         }
         #expect(client.supportsFileClipboard())
-        let peer = try #require(server.fileClipboardPeer())
+        let peer = try #require(server.clipboardPeer())
 
-        try client.sendClipboardSnapshot(
-            ClipboardSnapshot(text: "source.txt", fileOffer: offer)
-        )
-        let receivedOffer = await serverIterator.next()
-        #expect(receivedOffer?.0 == .offer(offer))
-        #expect(receivedOffer?.1 == peer)
+        let snapshot = ClipboardSnapshot(text: "source.txt", fileOffer: offer)
+        try client.sendClipboardSnapshot(snapshot)
+        let serverSnapshot = await serverSnapshotIterator.next()
+        #expect(serverSnapshot?.0 == snapshot)
+        #expect(serverSnapshot?.1 == peer)
 
-        try server.sendClipboardSnapshot(
-            ClipboardSnapshot(text: "source.txt", fileOffer: offer),
-            to: peer
-        )
-        #expect(await clientIterator.next() == .offer(offer))
+        try server.sendClipboardSnapshot(snapshot, to: peer)
+        #expect(await clientSnapshotIterator.next() == snapshot)
 
         let request = FileClipboardMessage.request(
             try FileClipboardRequest(
@@ -285,7 +299,7 @@ struct CoreTests {
             )
         )
         try server.sendFileClipboard(request, to: peer)
-        #expect(await clientIterator.next() == request)
+        #expect(await clientFileIterator.next() == request)
 
         let cancel = FileClipboardMessage.cancel(
             try FileClipboardRequest(
@@ -294,7 +308,7 @@ struct CoreTests {
             )
         )
         try server.sendFileClipboard(cancel, to: peer)
-        #expect(await clientIterator.next() == cancel)
+        #expect(await clientFileIterator.next() == cancel)
 
         client.disconnect()
         #expect(await peerDisconnectIterator.next() == peer)

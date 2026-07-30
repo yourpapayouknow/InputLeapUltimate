@@ -109,9 +109,14 @@ struct PlatformTests {
         defer { pasteboard.releaseGlobally() }
 
         let sourceURL = URL(fileURLWithPath: "/tmp/source.txt")
-        #expect(pasteboard.writeObjects([sourceURL as NSURL]))
+        let copiedItem = NSPasteboardItem()
+        copiedItem.setString("source.txt", forType: .string)
+        copiedItem.setString(sourceURL.absoluteString, forType: .fileURL)
+        #expect(pasteboard.writeObjects([copiedItem]))
         let manager = MacOSPasteboardManager(pasteboard: pasteboard)
-        #expect(manager.getCurrentFileURLs() == [sourceURL])
+        let copiedSnapshot = manager.readSnapshot()
+        #expect(copiedSnapshot.text == "source.txt")
+        #expect(copiedSnapshot.fileURLs == [sourceURL])
 
         var resolutionCount = 0
         let receivedURL = URL(fileURLWithPath: "/tmp/received.txt")
@@ -120,7 +125,7 @@ struct PlatformTests {
             return receivedURL
         }]))
         #expect(resolutionCount == 0)
-        #expect(manager.getCurrentFileURLs().isEmpty)
+        #expect(manager.readSnapshot().fileURLs.isEmpty)
 
         let item = try #require(pasteboard.pasteboardItems?.first)
         #expect(item.string(forType: .fileURL) == receivedURL.absoluteString)

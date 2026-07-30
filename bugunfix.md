@@ -190,3 +190,4 @@
 - **现象**: 文本走 DCLP，文件 offer 走独立 DFCB；Finder 的一次文件复制同时包含文件 URL 与文件名文本时，对端无法把两种表示识别为同一原子剪贴板快照。
 - **风险**: 两条消息分别落入同一个系统剪贴板会产生最后写入覆盖、延迟文件 provider 被文本清空以及新旧 offer 状态交叉。
 - **阶段修复记录**: 协议 1.8 在一个 DCLP payload 中同时携带原版格式 `0` 文本和私有 `ILFC` 文件 offer；接收端优先安装文件 offer，DFCB 只保留 request/cancel。滚动升级时 1.7 仍发送旧 DFCB offer；1.8 双向 DCLP offer 与 DFCB 控制回环、Mac 全量 64/64 和 Release 构建均通过。剪贴板所有权与请求中事务寿命将在后续独立提交继续收口。
+- **所有权修复记录**: `AppModel` 现在是唯一剪贴板所有者：同一个 changeCount 只读取一次文本/文件快照并按文件优先分类，Client/Server Session 只上报完整 `ClipboardSnapshot`，不再直接写 AppKit pasteboard。文本监控不再依赖文件传输开关或 QUIC receiver；1.6 文件复制退化为原版格式 `0` 文件名文本的真实线回归、统一快照回环、Mac 全量 64/64 与 Release 构建均通过。请求已开始后的事务寿命仍由下一独立提交处理。

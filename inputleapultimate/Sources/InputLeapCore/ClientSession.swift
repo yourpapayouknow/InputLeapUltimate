@@ -73,7 +73,6 @@ public final class ClientSession: @unchecked Sendable {
     private let queue = DispatchQueue(label: "inputleap.client.queue")
     private let filter = PacketStreamFilter()
     private let injector = MacOSInputInjector()
-    private let pasteboard = MacOSPasteboardManager()
     private let clientName: String
     private let reconnectDelay: TimeInterval
     private let accessibilityCheckInterval: TimeInterval
@@ -94,6 +93,7 @@ public final class ClientSession: @unchecked Sendable {
     public private(set) var options = ClientOptions()
     public var usesTLS: Bool { tlsConfiguration != nil }
     public var onStateChanged: ((SessionState) -> Void)?
+    public var onClipboardSnapshot: ((ClipboardSnapshot) -> Void)?
     public var onFileClipboardMessage: ((FileClipboardMessage) -> Void)?
 
     public init(
@@ -124,6 +124,7 @@ public final class ClientSession: @unchecked Sendable {
         filter.reset()
         keepAliveMonitor.cancel()
         negotiatedProtocolMinor = nil
+        clipboardSequence = 0
 
         let endpointHost = NWEndpoint.Host(endpoint.host)
         let endpointPort = NWEndpoint.Port(rawValue: endpoint.port) ?? 24800
@@ -170,7 +171,12 @@ public final class ClientSession: @unchecked Sendable {
         conn?.cancel()
         filter.reset()
         negotiatedProtocolMinor = nil
+        clipboardSequence = 0
         updateState(.disconnected)
+    }
+
+    public func clipboardProtocolMinor() -> UInt16? {
+        queue.sync { negotiatedProtocolMinor }
     }
 
     public func supportsFileClipboard() -> Bool {
@@ -190,14 +196,26 @@ public final class ClientSession: @unchecked Sendable {
     }
 
     public func sendClipboardSnapshot(_ snapshot: ClipboardSnapshot) throws {
-        let data = try ClipboardPayload.encode(snapshot)
+        let atomicData = try ClipboardPayload.encode(snapshot)
+        let originalTextData = snapshot.text.map {
+            ClipboardPayload.encodeText($0)
+        }
+        let legacyTextData = snapshot.text.map {
+            ClipboardPayload.encodeText($0, useLegacyNativeFormat: true)
+        }
         queue.async { [weak self] in
-            guard let self,
-                  self.negotiatedProtocolMinor.map({
-                      $0 >= atomicFileClipboardProtocolMinorVersion
-                  }) == true else {
+            guard let self, let protocolMinor = self.negotiatedProtocolMinor else {
                 return
             }
+            let data: Data?
+            if protocolMinor >= atomicFileClipboardProtocolMinorVersion {
+                data = atomicData
+            } else if protocolMinor == legacyNativeClipboardProtocolMinorVersion {
+                data = legacyTextData
+            } else {
+                data = originalTextData
+            }
+            guard let data else { return }
             self.send(message: .clipboard(
                 id: 0,
                 seqNum: self.clipboardSequence,
@@ -398,21 +416,19 @@ public final class ClientSession: @unchecked Sendable {
         case .clipboard(_, _, _, let data):
             guard options.clipboardSharingEnabled,
                   options.maximumClipboardSize.map({ data.count <= $0 }) ?? true else { return }
-            guard let snapshot = ClipboardPayload.decode(
+            guard var snapshot = ClipboardPayload.decode(
                 data,
                 allowLegacyNativeFormat:
                     negotiatedProtocolMinor == legacyNativeClipboardProtocolMinorVersion
             ) else {
                 return
             }
-            if let offer = snapshot.fileOffer,
-               negotiatedProtocolMinor.map({
-                   $0 >= atomicFileClipboardProtocolMinorVersion
-               }) == true {
-                onFileClipboardMessage?(.offer(offer))
-            } else if let text = snapshot.text {
-                pasteboard.setText(text)
+            if negotiatedProtocolMinor.map({
+                $0 >= atomicFileClipboardProtocolMinorVersion
+            }) != true {
+                snapshot = ClipboardSnapshot(text: snapshot.text)
             }
+            onClipboardSnapshot?(snapshot)
         case .fileClipboard(let data):
             guard negotiatedProtocolMinor.map({
                 $0 >= minimumFileClipboardProtocolMinorVersion
