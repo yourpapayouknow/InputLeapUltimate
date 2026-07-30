@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import Network
+import Security
 @testable import InputLeapCore
 @testable import InputLeapPlatform
 @testable import InputLeapProtocol
@@ -430,6 +431,44 @@ struct CoreTests {
         try trustInputLeapSHA256Fingerprint(trusted, at: url)
         try trustInputLeapSHA256Fingerprint(trusted, at: url)
         #expect(try readInputLeapSHA256Fingerprints(at: url) == [fingerprints[0], trusted])
+    }
+
+    @Test func testControlTLSIdentityUnlocksPrivateKeyAfterKeychainRelocks() throws {
+        let pemURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
+        guard FileManager.default.fileExists(atPath: pemURL.path) else { return }
+
+        let identity = try ControlTLSIdentity(pemURL: pemURL)
+        let keychainValue = try #require(
+            Mirror(reflecting: identity).children
+                .first(where: { $0.label == "keychain" })?.value
+        )
+        let keychain = keychainValue as! SecKeychain
+        typealias Lock = @convention(c) (SecKeychain?) -> OSStatus
+        let security = dlopen(
+            "/System/Library/Frameworks/Security.framework/Security",
+            RTLD_LAZY
+        )!
+        let lock = unsafeBitCast(
+            dlsym(security, "SecKeychainLock"),
+            to: Lock.self
+        )
+
+        #expect(lock(keychain) == errSecSuccess)
+        try identity.unlockForTLS()
+
+        var privateKey: SecKey?
+        #expect(SecIdentityCopyPrivateKey(identity.identity, &privateKey) == errSecSuccess)
+        let key = try #require(privateKey)
+        var error: Unmanaged<CFError>?
+        let signature = SecKeyCreateSignature(
+            key,
+            .rsaSignatureMessagePKCS1v15SHA256,
+            Data("InputLeap TLS unlock probe".utf8) as CFData,
+            &error
+        )
+        #expect(signature != nil)
+        #expect(error == nil)
     }
 
     @Test func testControlTLSLoopbackWithOriginalIdentity() async throws {

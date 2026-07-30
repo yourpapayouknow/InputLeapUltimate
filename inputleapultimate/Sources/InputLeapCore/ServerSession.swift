@@ -106,6 +106,13 @@ public final class ServerSession: @unchecked Sendable {
     }
 
     private func handleNewConnection(_ conn: NWConnection) {
+        do {
+            try tlsConfiguration?.identity.unlockForTLS()
+        } catch {
+            conn.cancel()
+            updateState(.failed(error.localizedDescription))
+            return
+        }
         let id = UUID()
         let client = ClientConnection(conn)
         connections[id] = client

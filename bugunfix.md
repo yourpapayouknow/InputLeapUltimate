@@ -160,7 +160,9 @@
 - **文件与行号**: `Sources/InputLeapCore/ControlTLS.swift` (`ControlTLSIdentity.init`)
 - **现象**: TLS 握手使用临时钥匙串中的私钥签名时，默认访问控制未将原生 InputLeap App 明确列为可信应用，系统反复要求输入临时钥匙串的随机 UUID 密码；取消后连接重试会再次弹出。
 - **风险**: 用户无法得知程序内部随机密码，TLS 连接队列永久阻塞在 `SecKeyCreateSignature`，Server/Client 均无法正常工作。
-- **修复记录**: 导入私钥前创建仅信任当前 InputLeap 可无提示访问的显式 `SecAccess`，并通过 `SecItemImportExportKeyParameters.accessRef` 应用；保留随机密码、独立临时钥匙串及私钥 ACL。TLS 定向测试、Mac 全量 58/58 与 Release 构建均通过。
+- **初次修复记录**: 导入私钥前创建仅信任当前 InputLeap 可无提示访问的显式 `SecAccess`，并通过 `SecItemImportExportKeyParameters.accessRef` 应用；保留随机密码、独立临时钥匙串及私钥 ACL。TLS 定向测试、Mac 全量 58/58 与 Release 构建均通过。
+- **复验纠正**: 即时 TLS loopback 掩盖了临时钥匙串默认“睡眠锁定、300 秒超时”的行为。实机经过锁屏/睡眠后再连接 Windows，服务端仍会阻塞在 `SecKeyCreateSignature` 并重新要求随机密码。
+- **最终修复记录**: `ControlTLSIdentity` 仅在进程内保留临时钥匙串的随机密码，并在控制通道和 QUIC 的每次客户端建连、服务端接受连接前调用 `SecKeychainUnlock`；不改登录钥匙串、不依赖 Apple 私有 entitlement，也不改变系统锁定策略。新增“强制锁定临时钥匙串后重新解锁并完成 RSA 私钥签名”回归。
 
 ### [BUG-18] 鼠标离开 macOS 后未锁定本机光标
 - **文件与行号**: `Sources/InputLeapPlatform/MacOSInputCapture.swift` / `Sources/InputLeapCore/ServerSession.swift`

@@ -34,6 +34,9 @@ private enum TemporaryKeychain {
     typealias CreateAccess = @convention(c) (
         CFString, CFArray?, UnsafeMutablePointer<SecAccess?>?
     ) -> OSStatus
+    typealias Unlock = @convention(c) (
+        SecKeychain?, UInt32, UnsafeRawPointer?, UInt8
+    ) -> OSStatus
     typealias Delete = @convention(c) (SecKeychain) -> OSStatus
 
     // Keep the original PEM private key out of the user's default keychain.
@@ -45,6 +48,10 @@ private enum TemporaryKeychain {
         let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY)!
         return unsafeBitCast(dlsym(handle, "SecAccessCreate"), to: CreateAccess.self)
     }()
+    static let unlock: Unlock = {
+        let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY)!
+        return unsafeBitCast(dlsym(handle, "SecKeychainUnlock"), to: Unlock.self)
+    }()
     static let delete: Delete = {
         let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_LAZY)!
         return unsafeBitCast(dlsym(handle, "SecKeychainDelete"), to: Delete.self)
@@ -55,6 +62,7 @@ public final class ControlTLSIdentity: @unchecked Sendable {
     let identity: SecIdentity
     public let certificateSHA256: Data
     private let keychain: SecKeychain
+    private let keychainPassword: String
 
     public init(pemURL: URL) throws {
         guard let pemData = try? Data(contentsOf: pemURL) else {
@@ -141,8 +149,23 @@ public final class ControlTLSIdentity: @unchecked Sendable {
         }
 
         keychain = temporaryKeychain
+        keychainPassword = password
         identity = importedIdentity
         certificateSHA256 = Data(SHA256.hash(data: SecCertificateCopyData(certificate) as Data))
+    }
+
+    func unlockForTLS() throws {
+        let status = keychainPassword.withCString {
+            TemporaryKeychain.unlock(
+                keychain,
+                UInt32(keychainPassword.utf8.count),
+                $0,
+                1
+            )
+        }
+        guard status == errSecSuccess else {
+            throw ControlTLSError.identityCreationFailed(status)
+        }
     }
 
     deinit {
@@ -231,6 +254,7 @@ func peerCertificateSHA256(_ trust: sec_trust_t) -> Data? {
 
 func makeControlParameters(_ configuration: ControlTLSConfiguration?) throws -> NWParameters {
     guard let configuration else { return .tcp }
+    try configuration.identity.unlockForTLS()
     guard let protocolIdentity = sec_identity_create(configuration.identity.identity) else {
         throw ControlTLSError.identityCreationFailed(errSecParam)
     }

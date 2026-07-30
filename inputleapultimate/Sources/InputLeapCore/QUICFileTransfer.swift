@@ -65,6 +65,7 @@ func configureQUICMutualTLS(
     queue: DispatchQueue
 ) throws {
     let expectedFingerprints = try validatedQUICCertificateFingerprints(trustedPeerCertificateSHA256)
+    try identity.unlockForTLS()
     guard let protocolIdentity = sec_identity_create(identity.identity) else {
         throw QUICTransferError.invalidIdentity
     }
@@ -445,6 +446,12 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
 
     private func handleConnection(_ conn: NWConnection) {
         guard isRunning else {
+            conn.cancel()
+            return
+        }
+        do {
+            try identity.unlockForTLS()
+        } catch {
             conn.cancel()
             return
         }
