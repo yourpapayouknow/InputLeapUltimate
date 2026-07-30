@@ -274,7 +274,7 @@ InputLeap.Windows.sln
 |---|---:|---:|---|
 | Client/server ready | ✓ | ✓ | TLS/非 TLS 设置结果、真实锁状态 |
 | 首次证书信任/拒绝 | ✓ | ✓ | 接受持久化、拒绝 fail closed |
-| 自动重连/flatline | ✓ | ✓ | 拔网、进程崩溃、静默黑洞 |
+| 自动重连/flatline | ✓ | ✓ | 拔网、进程崩溃、静默黑洞、锁屏/睡眠恢复 |
 | 鼠标移动/按键/滚轮 | ✓ | ✓ | 多显示器、负坐标、DPI |
 | 修饰键拖拽 | ✓ | ✓ | Shift/Ctrl/Alt/Super，无卡键 |
 | 导航/功能/标点键 | ✓ | ✓ | Delete/Home/End/Page/F1～F12 |
@@ -298,3 +298,34 @@ Windows 原生端只有同时满足以下条件才可称为“功能全部 OK”
 4. macOS ↔ Windows 双向矩阵全部通过。
 5. 已知问题全部进入 Windows `bugunfix.md` 并逐项评估，没有“待核验”被当作完成。
 6. 每项改动均有独立提交，可按功能逐项回滚。
+
+## 10. 待对齐任务 WIN-10：Windows 锁屏/睡眠后的 TLS/QUIC 恢复（P0）
+
+### 当前评估
+
+- macOS 基线提交为 `34245be`：应用自有临时 keychain 在睡眠后会锁定，因此在每次控制 TLS 和 QUIC 握手前解锁该 keychain。
+- Windows 当前通过 `X509CertificateLoader.LoadPkcs12(..., PersistKeySet | Exportable)` 导入私钥，并由页面级 `_tls` 同时供 `SslStream` 和 `System.Net.Quic` 复用。Windows 没有需要照搬的 macOS 临时 keychain 解锁 API。
+- 现有自动重连实现会复用同一份 `ControlTlsConfiguration`，但尚未完成 Windows 11 锁屏和真实睡眠后的双通道真机验收，因此本项仍为“待对齐”，不能按代码形似直接关闭。
+
+### 另一线程执行顺序
+
+1. 先增加最小回归：同一个 `ControlTlsConfiguration` 连续完成“TLS 建连 → 断线 → TLS 重连”，随后用同一身份完成一次 QUIC mTLS 传输。
+2. 在 `10.1.1.x` 直连网段分别执行两组真机测试：
+   - Windows 客户端达到 Ready 后 `Win+L` 锁屏至少 5 分钟，再解锁；
+   - Windows 客户端达到 Ready 后进入真实睡眠/Modern Standby，再恢复。
+3. 每次恢复后验证：控制通道按现有 1 秒重试策略自动回到 Ready；Mac ↔ Windows 指针切屏、键盘、纵向/横向滚动正常；传统 Send File 和延迟文件/文件夹粘贴均能完成。
+4. 同时确认：不出现系统证书/私钥密码弹窗；已信任对端不再次询问信任；Explorer、桌面、任务栏和 InputLeap UI 不阻塞。
+5. 只有真机或回归失败时才修改生产代码，并修复到共享的证书生命周期或控制连接恢复边界；不得增加 UI 定时器掩盖底层失联。
+
+### 实现边界
+
+- 复用现有 `ControlTlsConfiguration.FromPem`、`TlsStream`、`QuicFileTransferReceiver` 和 `QuicFileTransferSender`，不新增证书管理抽象或依赖。
+- 不改成 `EphemeralKeySet`：现有验证已证明它会使 Windows Schannel 客户端证书认证在 `AcquireCredentialsHandle` 返回 `0x8009030D`。
+- 不预先增加 `SystemEvents.SessionSwitch`、`PowerModeChanged` 或每次握手重载 PEM；只有真机证据证明现有 socket/证书生命周期无法恢复时才采用最小根因修复。
+- 若需要生产修复，测试与实现放在同一个独立提交；不得与 UI、滚动或文件协议改动混交。
+
+### 完成证据
+
+- 记录两组真机测试的锁屏/睡眠时间、恢复到 Ready 的耗时、双方 `10.1.1.x` 地址和 TLS/QUIC 日志。
+- Windows 全量测试通过（当前基线 97/97，后续以实际新增后的总数为准），Release 构建 0 warning / 0 error。
+- Mac → Windows 与 Windows → Mac 各完成一次恢复后的延迟文件和文件夹粘贴，SHA-256 一致，且键鼠流转延迟没有可感知退化。
