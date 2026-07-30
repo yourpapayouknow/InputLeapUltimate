@@ -17,12 +17,15 @@ public sealed class ServerInputCaptureSession : IDisposable
     private uint _enterSequence;
     private ushort _modifierMask;
     private readonly HashSet<ushort> _pressedKeys = [];
+    private readonly HashSet<ushort> _localKeysDownAtLeave = [];
 
     public ServerInputCaptureSession(ControlServer server)
     {
         _server = server;
         _capture.SuppressKey = QueueKey;
         _capture.SuppressMouse = QueueMouse;
+        _capture.SuppressPrimaryMotion = QueuePrimaryMotion;
+        _capture.SuppressSecondaryMotion = QueueSecondaryMotion;
     }
 
     public void Start()
@@ -35,34 +38,54 @@ public sealed class ServerInputCaptureSession : IDisposable
 
     private bool QueueKey(ushort virtualKey, bool down)
     {
-        if (_server.IsInputRemote && virtualKey == 0x91 && down) { CenterCursor(VirtualDesktopBounds.Current); _messages.Writer.TryWrite(new CapturedInput(null, true)); return true; }
+        if (_server.IsInputRemote && virtualKey == 0x91 && down) { var center = VirtualDesktopBounds.PrimaryCenter; _capture.Enter(center.X, center.Y); RestoreLocalKeyState(); _messages.Writer.TryWrite(new CapturedInput(null, true)); return true; }
         var repeat = down && !_pressedKeys.Add(virtualKey); if (!down) _pressedKeys.Remove(virtualKey);
         _modifierMask = UpdateModifierMask(_modifierMask, virtualKey, down, repeat);
-        return Queue(_mapper.Key(virtualKey, down, _modifierMask, repeat));
+        var message = _mapper.Key(virtualKey, down, _modifierMask, repeat);
+        var wasDownAtLeave = !down && _localKeysDownAtLeave.Remove(virtualKey);
+        if (ShouldPassLocalKeyRelease(_server.IsInputRemote, down, wasDownAtLeave))
+        {
+            if (message is not null) _messages.Writer.TryWrite(new CapturedInput(message, false, _server.ActiveScreenName));
+            return false;
+        }
+        return Queue(message);
     }
 
     private bool QueueMouse(MouseInputEvent input)
     {
         var message = _mapper.Mouse(input);
-        if (input.Message == 0x0200)
-        {
-            var bounds = VirtualDesktopBounds.Current;
-            if (!_server.IsInputRemote)
-            {
-                if (bounds.EdgeAt(input.X, input.Y) is not { } direction || _server.EnterRemoteScreen(direction, input.X, input.Y, bounds.X, bounds.Y, bounds.Width, bounds.Height) is not { } entered) return false;
-                _messages.Writer.TryWrite(new CapturedInput(ControlMessages.Enter((ushort)entered.X, (ushort)entered.Y, unchecked(++_enterSequence), _modifierMask), false, entered.ScreenName));
-                CenterCursor(bounds); return true;
-            }
-            if (message is null || _server.MoveRemotePointer(_mapper.LastDeltaX, _mapper.LastDeltaY, bounds.X, bounds.Y, bounds.Width, bounds.Height) is not { } route) return true;
-            if (route.LeaveScreen is not null) _messages.Writer.TryWrite(new CapturedInput(new Message("COUT", []), false, route.LeaveScreen));
-            if (route.ReturnedLocal) { WarpCursor(route.X, route.Y); return true; }
-            var routed = route.Enter
-                ? ControlMessages.Enter((ushort)route.X, (ushort)route.Y, unchecked(++_enterSequence), _modifierMask)
-                : ControlMessages.MouseMove((ushort)route.X, (ushort)route.Y);
-            _messages.Writer.TryWrite(new CapturedInput(routed, false, route.ScreenName));
-            CenterCursor(bounds); return true;
-        }
         return Queue(message);
+    }
+
+    private bool QueuePrimaryMotion(PrimaryMouseMotion motion)
+    {
+        if (!AcceptsMotion(_server.IsInputRemote, false, motion.Mark, _capture.CurrentMark)) return _server.IsInputRemote;
+        var bounds = VirtualDesktopBounds.Current;
+        if (bounds.EdgeAt(motion.X, motion.Y) is not { } direction || !_capture.CanLeave() ||
+            _server.EnterRemoteScreen(direction, motion.X, motion.Y, bounds.X, bounds.Y, bounds.Width, bounds.Height) is not { } entered) return false;
+        var center = VirtualDesktopBounds.PrimaryCenter;
+        if (!_capture.Leave(center.X, center.Y)) { _server.ReturnInputToLocal(); return false; }
+        _localKeysDownAtLeave.Clear(); _localKeysDownAtLeave.UnionWith(_pressedKeys);
+        _messages.Writer.TryWrite(new CapturedInput(ControlMessages.Enter((ushort)entered.X, (ushort)entered.Y, unchecked(++_enterSequence), _modifierMask), false, entered.ScreenName));
+        return true;
+    }
+
+    private bool QueueSecondaryMotion(SecondaryMouseMotion motion)
+    {
+        if (!AcceptsMotion(_server.IsInputRemote, true, motion.Mark, _capture.CurrentMark))
+        {
+            if (!_server.IsInputRemote && !_capture.IsOnScreen) { var center = VirtualDesktopBounds.PrimaryCenter; _capture.Enter(center.X, center.Y); RestoreLocalKeyState(); }
+            return _server.IsInputRemote;
+        }
+        var bounds = VirtualDesktopBounds.Current;
+        if (_server.MoveRemotePointer(motion.DeltaX, motion.DeltaY, bounds.X, bounds.Y, bounds.Width, bounds.Height) is not { } route) return true;
+        if (route.LeaveScreen is not null) _messages.Writer.TryWrite(new CapturedInput(new Message("COUT", []), false, route.LeaveScreen));
+        if (route.ReturnedLocal) { _capture.Enter(route.X, route.Y); RestoreLocalKeyState(); return true; }
+        var routed = route.Enter
+            ? ControlMessages.Enter((ushort)route.X, (ushort)route.Y, unchecked(++_enterSequence), _modifierMask)
+            : ControlMessages.MouseMove((ushort)route.X, (ushort)route.Y);
+        _messages.Writer.TryWrite(new CapturedInput(routed, false, route.ScreenName));
+        return true;
     }
 
     private bool Queue(Message? message)
@@ -92,11 +115,13 @@ public sealed class ServerInputCaptureSession : IDisposable
         _cancel.Dispose();
     }
 
-    private void CenterCursor(VirtualDesktopBounds bounds) => WarpCursor(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
-    private void WarpCursor(int x, int y) { _mapper.ResetMouse(x, y); _capture.WarpCursor(x, y); }
-
     private sealed record CapturedInput(Message? Message, bool ReturnToLocal, string? Target = null);
 
+    internal static bool AcceptsMotion(bool inputIsRemote, bool motionIsSecondary, uint mark, uint currentMark)
+        => inputIsRemote == motionIsSecondary && mark == currentMark;
+    internal static bool ShouldPassLocalKeyRelease(bool inputIsRemote, bool down, bool wasDownAtLeave)
+        => inputIsRemote && !down && wasDownAtLeave;
+    private void RestoreLocalKeyState() { _pressedKeys.Clear(); _localKeysDownAtLeave.Clear(); _modifierMask = (GetKeyState(0x14) & 1) != 0 ? (ushort)0x0001 : (ushort)0; }
     internal static ushort UpdateModifierMask(ushort current, ushort virtualKey, bool down, bool repeat)
     {
         if (virtualKey == 0x14 && down && !repeat) current ^= 0x0001;

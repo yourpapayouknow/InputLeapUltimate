@@ -4,10 +4,6 @@ namespace InputLeap.Windows;
 
 public sealed class CapturedInputMessageMapper
 {
-    private int? _lastX, _lastY;
-    public short LastDeltaX { get; private set; }
-    public short LastDeltaY { get; private set; }
-
     public Message? Key(ushort virtualKey, bool down, ushort mask = 0, bool repeat = false)
         => InputLeapKeyMap.TryFromVirtualKey(virtualKey, out var keyId) ? repeat ? ControlMessages.KeyRepeat(keyId, mask) : down ? ControlMessages.KeyDown(keyId, mask) : ControlMessages.KeyUp(keyId, mask) : null;
 
@@ -15,11 +11,6 @@ public sealed class CapturedInputMessageMapper
     {
         switch (input.Message)
         {
-            case 0x0200:
-                var x = _lastX; var y = _lastY; _lastX = input.X; _lastY = input.Y;
-                if (x is null || y is null) return null;
-                LastDeltaX = (short)Math.Clamp(input.X - x.Value, short.MinValue, short.MaxValue); LastDeltaY = (short)Math.Clamp(input.Y - y.Value, short.MinValue, short.MaxValue);
-                return ControlMessages.MouseRelative(LastDeltaX, LastDeltaY);
             case 0x0201: return ControlMessages.MouseDown(1);
             case 0x0202: return ControlMessages.MouseUp(1);
             case 0x0204: return ControlMessages.MouseDown(2);
@@ -33,6 +24,4 @@ public sealed class CapturedInputMessageMapper
             default: return null;
         }
     }
-
-    public void ResetMouse(int x, int y) { _lastX = x; _lastY = y; LastDeltaX = LastDeltaY = 0; }
 }
