@@ -6,6 +6,19 @@ public struct MacOSPasteboardSnapshot: Equatable, Sendable {
     public let fileURLs: [URL]
 }
 
+public struct MacOSLazyFile {
+    public let resolve: () -> URL?
+    public let didFinish: () -> Void
+
+    public init(
+        resolve: @escaping () -> URL?,
+        didFinish: @escaping () -> Void
+    ) {
+        self.resolve = resolve
+        self.didFinish = didFinish
+    }
+}
+
 public final class MacOSPasteboardManager {
     private static let lazyFileMarker = NSPasteboard.PasteboardType("org.inputleap.lazy-file")
 
@@ -52,10 +65,10 @@ public final class MacOSPasteboardManager {
     }
 
     @discardableResult
-    public func setLazyFileURLs(_ resolvers: [() -> URL?]) -> Bool {
-        guard !resolvers.isEmpty else { return false }
+    public func setLazyFileURLs(_ files: [MacOSLazyFile]) -> Bool {
+        guard !files.isEmpty else { return false }
 
-        let providers = resolvers.map(LazyFileURLProvider.init)
+        let providers = files.map(LazyFileURLProvider.init)
         let items = providers.map { provider in
             let item = NSPasteboardItem()
             item.setString("1", forType: Self.lazyFileMarker)
@@ -74,9 +87,13 @@ public final class MacOSPasteboardManager {
 
 private final class LazyFileURLProvider: NSObject, NSPasteboardItemDataProvider {
     private let resolve: () -> URL?
+    private let didFinish: () -> Void
+    private let finishLock = NSLock()
+    private var finished = false
 
-    init(resolve: @escaping () -> URL?) {
-        self.resolve = resolve
+    init(file: MacOSLazyFile) {
+        self.resolve = file.resolve
+        self.didFinish = file.didFinish
     }
 
     func pasteboard(
@@ -86,5 +103,16 @@ private final class LazyFileURLProvider: NSObject, NSPasteboardItemDataProvider 
     ) {
         guard type == .fileURL, let url = resolve() else { return }
         item.setString(url.absoluteString, forType: .fileURL)
+    }
+
+    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
+        finishLock.lock()
+        guard !finished else {
+            finishLock.unlock()
+            return
+        }
+        finished = true
+        finishLock.unlock()
+        didFinish()
     }
 }

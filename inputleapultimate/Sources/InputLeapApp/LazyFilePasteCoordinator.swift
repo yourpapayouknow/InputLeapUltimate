@@ -1,5 +1,6 @@
 import Foundation
 import InputLeapProtocol
+import InputLeapPlatform
 
 final class LazyFilePasteCoordinator: @unchecked Sendable {
     private struct Entry {
@@ -8,6 +9,7 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
         let sendRequest: @Sendable (FileClipboardRequest) -> Void
         var requested = false
         var receivedURL: URL?
+        var providerFinished = false
     }
 
     private let condition = NSCondition()
@@ -16,22 +18,50 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
     func install(
         offer: FileClipboardOffer,
         sendRequest: @escaping @Sendable (FileClipboardRequest) -> Void
-    ) -> [() -> URL?] {
+    ) -> [MacOSLazyFile] {
         condition.lock()
-        entries = Dictionary(
-            uniqueKeysWithValues: offer.items.map {
-                (
-                    $0.id,
-                    Entry(offerID: offer.id, item: $0, sendRequest: sendRequest)
-                )
-            }
-        )
+        entries = entries.filter { $0.value.requested }
+        for item in offer.items where entries[item.id] == nil {
+            entries[item.id] = Entry(
+                offerID: offer.id,
+                item: item,
+                sendRequest: sendRequest
+            )
+        }
         condition.broadcast()
         condition.unlock()
 
         return offer.items.map { item in
-            { [weak self] in self?.resolve(itemID: item.id) }
+            MacOSLazyFile(
+                resolve: { [weak self] in
+                    self?.resolve(offerID: offer.id, itemID: item.id)
+                },
+                didFinish: { [weak self] in
+                    self?.finish(offerID: offer.id, itemID: item.id)
+                }
+            )
         }
+    }
+
+    func retireUnrequested() {
+        condition.lock()
+        entries = entries.filter { $0.value.requested }
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    private func finish(offerID: UUID, itemID: UUID) {
+        condition.lock()
+        if var entry = entries[itemID], entry.offerID == offerID {
+            if entry.requested, entry.receivedURL == nil {
+                entry.providerFinished = true
+                entries[itemID] = entry
+            } else {
+                entries.removeValue(forKey: itemID)
+            }
+        }
+        condition.broadcast()
+        condition.unlock()
     }
 
     func complete(transferID: UUID?, url: URL) {
@@ -76,9 +106,9 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
         condition.unlock()
     }
 
-    private func resolve(itemID: UUID) -> URL? {
+    private func resolve(offerID: UUID, itemID: UUID) -> URL? {
         condition.lock()
-        guard var entry = entries[itemID] else {
+        guard var entry = entries[itemID], entry.offerID == offerID else {
             condition.unlock()
             return nil
         }
@@ -101,6 +131,9 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
             condition.wait()
         }
         let url = entries[itemID]?.receivedURL
+        if entries[itemID]?.providerFinished == true {
+            entries.removeValue(forKey: itemID)
+        }
         condition.unlock()
         return url
     }

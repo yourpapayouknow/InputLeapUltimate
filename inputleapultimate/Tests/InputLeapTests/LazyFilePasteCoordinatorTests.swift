@@ -52,7 +52,7 @@ struct LazyFilePasteCoordinatorTests {
         }
 
         #expect(requestSent.wait(timeout: .now() + 0.02) == .timedOut)
-        let resolverBox = ResolverBox(resolver: try #require(resolvers.first))
+        let resolverBox = ResolverBox(resolver: try #require(resolvers.first?.resolve))
         let resolutionFinished = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             resolverBox.result = resolverBox.resolver()
@@ -68,6 +68,56 @@ struct LazyFilePasteCoordinatorTests {
         coordinator.complete(transferID: itemID, url: receivedURL)
         #expect(resolutionFinished.wait(timeout: .now() + 1) == .success)
         #expect(resolverBox.result == receivedURL)
+    }
+
+    @Test func testClipboardReplacementPreservesRequestedResolution() throws {
+        let coordinator = LazyFilePasteCoordinator()
+        let oldItemID = UUID()
+        let oldOffer = try FileClipboardOffer(
+            id: UUID(),
+            items: [
+                try FileClipboardItem(
+                    id: oldItemID,
+                    name: "requested.txt",
+                    kind: .file,
+                    size: 1
+                ),
+            ]
+        )
+        let requestSent = DispatchSemaphore(value: 0)
+        let oldFiles = coordinator.install(offer: oldOffer) { _ in
+            requestSent.signal()
+        }
+        let resolverBox = ResolverBox(
+            resolver: try #require(oldFiles.first?.resolve)
+        )
+        let resolutionFinished = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            resolverBox.result = resolverBox.resolver()
+            resolutionFinished.signal()
+        }
+        #expect(requestSent.wait(timeout: .now() + 1) == .success)
+
+        coordinator.retireUnrequested()
+        let replacementOffer = try FileClipboardOffer(
+            id: UUID(),
+            items: [
+                try FileClipboardItem(
+                    id: UUID(),
+                    name: "replacement.txt",
+                    kind: .file,
+                    size: 1
+                ),
+            ]
+        )
+        _ = coordinator.install(offer: replacementOffer) { _ in }
+
+        oldFiles[0].didFinish()
+        let receivedURL = URL(fileURLWithPath: "/tmp/requested.txt")
+        coordinator.complete(transferID: oldItemID, url: receivedURL)
+        #expect(resolutionFinished.wait(timeout: .now() + 1) == .success)
+        #expect(resolverBox.result == receivedURL)
+        #expect(coordinator.item(for: oldItemID) == nil)
     }
 
     @Test func testCancellationUnblocksPendingResolution() throws {
@@ -88,7 +138,7 @@ struct LazyFilePasteCoordinatorTests {
         let resolvers = coordinator.install(offer: offer) { _ in
             requestSent.signal()
         }
-        let resolverBox = ResolverBox(resolver: try #require(resolvers.first))
+        let resolverBox = ResolverBox(resolver: try #require(resolvers.first?.resolve))
         let resolutionFinished = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             resolverBox.result = resolverBox.resolver()

@@ -630,8 +630,7 @@ final class AppModel: ObservableObject {
         }
 
         localFileOffers.removeAll()
-        cancelDelayedFileTransferTasks()
-        lazyFilePasteCoordinator.cancelAll()
+        lazyFilePasteCoordinator.retireUnrequested()
         let snapshot = pasteboardManager.readSnapshot()
         if fileTransferEnabled, !snapshot.fileURLs.isEmpty {
             advertiseCopiedFiles(snapshot.fileURLs, fallbackText: snapshot.text)
@@ -777,9 +776,8 @@ final class AppModel: ObservableObject {
             return
         }
         guard let text = snapshot.text else { return }
-        cancelDelayedFileTransferTasks()
         localFileOffers.removeAll()
-        lazyFilePasteCoordinator.cancelAll()
+        lazyFilePasteCoordinator.retireUnrequested()
         pasteboardManager.setText(text)
     }
 
@@ -816,9 +814,8 @@ final class AppModel: ObservableObject {
         _ offer: FileClipboardOffer,
         from route: ClipboardRoute
     ) {
-        cancelDelayedFileTransferTasks()
         localFileOffers.removeAll()
-        let resolvers: [() -> URL?]
+        let resolvers: [MacOSLazyFile]
         switch route {
         case .client:
             let clientEngine = clientEngine
@@ -833,7 +830,7 @@ final class AppModel: ObservableObject {
         }
 
         guard pasteboardManager.setLazyFileURLs(resolvers) else {
-            lazyFilePasteCoordinator.cancelAll()
+            lazyFilePasteCoordinator.retireUnrequested()
             return
         }
         appendLog("INFO", "Received \(offer.items.count) item(s) for delayed paste.")

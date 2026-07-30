@@ -119,17 +119,27 @@ struct PlatformTests {
         #expect(copiedSnapshot.fileURLs == [sourceURL])
 
         var resolutionCount = 0
+        var finishCount = 0
         let receivedURL = URL(fileURLWithPath: "/tmp/received.txt")
-        #expect(manager.setLazyFileURLs([{
-            resolutionCount += 1
-            return receivedURL
-        }]))
+        #expect(manager.setLazyFileURLs([
+            MacOSLazyFile(
+                resolve: {
+                    resolutionCount += 1
+                    return receivedURL
+                },
+                didFinish: {
+                    finishCount += 1
+                }
+            ),
+        ]))
         #expect(resolutionCount == 0)
         #expect(manager.readSnapshot().fileURLs.isEmpty)
 
         let item = try #require(pasteboard.pasteboardItems?.first)
         #expect(item.string(forType: .fileURL) == receivedURL.absoluteString)
         #expect(resolutionCount == 1)
+        manager.setText("replacement")
+        #expect(finishCount == 1)
     }
 
     @Test func testNativeFolderZIPRoundTripAndTraversalValidation() async throws {
