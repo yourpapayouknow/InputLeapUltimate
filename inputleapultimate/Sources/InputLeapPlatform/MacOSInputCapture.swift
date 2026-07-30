@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import Darwin
 
 func inputLeapScrollWheelDelta(_ delta: Double, scrollSpeed: Double) -> Int16 {
     let speed = max(0, scrollSpeed)
@@ -25,14 +26,13 @@ public struct MacOSDisplayBounds: Equatable, Sendable {
 }
 
 public enum MacOSCapturedInputEvent: Equatable, Sendable {
-    case mouseMoved(
+    case mouseMovedOnPrimary(
         x: Int32,
         y: Int32,
-        deltaX: Int32,
-        deltaY: Int32,
         bounds: MacOSDisplayBounds,
         modifierMask: UInt16
     )
+    case mouseMovedOnSecondary(deltaX: Int32, deltaY: Int32, modifierMask: UInt16)
     case mouseDown(button: UInt8, modifierMask: UInt16)
     case mouseUp(button: UInt8, modifierMask: UInt16)
     case mouseWheel(xDelta: Int16, yDelta: Int16, modifierMask: UInt16)
@@ -55,8 +55,8 @@ public final class MacOSInputCapture: @unchecked Sendable {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var handler: EventHandler?
-    private var cursorLocked = false
-    private var cursorLockPosition = CGPoint.zero
+    private var isOnScreen = true
+    private var cursorCenter = CGPoint.zero
     private var cursorPosition = CGPoint.zero
     private var fractionalDeltaX: CGFloat = 0
     private var fractionalDeltaY: CGFloat = 0
@@ -71,6 +71,9 @@ public final class MacOSInputCapture: @unchecked Sendable {
         self.handler = handler
         guard eventTap == nil else { return }
         cursorPosition = CGEvent(source: nil)?.location ?? .zero
+        let mainBounds = CGDisplayBounds(CGMainDisplayID())
+        cursorCenter = CGPoint(x: mainBounds.midX, y: mainBounds.midY)
+        isOnScreen = true
 
         let tap = CGEvent.tapCreate(
             tap: Self.eventTapLocation,
@@ -92,14 +95,16 @@ public final class MacOSInputCapture: @unchecked Sendable {
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         eventTap = tap
         runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)
         CGEvent.tapEnable(tap: tap, enable: true)
     }
 
     public func stop() {
-        unlockCursorForLocalScreen()
+        if !isOnScreen {
+            enter()
+        }
         if let source = runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .defaultMode)
         }
         if let eventTap {
             CFMachPortInvalidate(eventTap)
@@ -115,23 +120,20 @@ public final class MacOSInputCapture: @unchecked Sendable {
         CGWarpMouseCursorPosition(position)
     }
 
-    public func lockCursorForRemoteScreen() {
-        guard !cursorLocked else { return }
-        let bounds = Self.desktopBounds()
-        cursorLockPosition = CGPoint(
-            x: CGFloat(bounds.x + bounds.width / 2),
-            y: CGFloat(bounds.y + bounds.height / 2)
-        )
-        cursorLocked = true
+    public func leave() {
+        let mainBounds = CGDisplayBounds(CGMainDisplayID())
+        cursorCenter = CGPoint(x: mainBounds.midX, y: mainBounds.midY)
         _ = CGDisplayHideCursor(CGMainDisplayID())
         _ = CGAssociateMouseAndMouseCursorPosition(1)
+        _ = Self.setLocalEventsSuppressionInterval?(0.0001)
+        isOnScreen = false
     }
 
-    public func unlockCursorForLocalScreen() {
-        guard cursorLocked else { return }
-        cursorLocked = false
+    public func enter() {
         _ = CGDisplayShowCursor(CGMainDisplayID())
         _ = CGAssociateMouseAndMouseCursorPosition(1)
+        _ = Self.setLocalEventsSuppressionInterval?(0)
+        isOnScreen = true
     }
 
     public static func desktopBounds() -> MacOSDisplayBounds {
@@ -168,36 +170,39 @@ public final class MacOSInputCapture: @unchecked Sendable {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             let location = event.location
             let delta = inputLeapCursorDelta(from: cursorPosition, to: location)
-            guard delta.x != 0 || delta.y != 0 else {
+            guard delta.x != 0 || delta.y != 0,
+                  location.x != cursorCenter.x || location.x != cursorCenter.y else {
                 return Unmanaged.passUnretained(event)
             }
             cursorPosition = location
             let bounds = Self.desktopBounds()
-            if cursorLocked {
-                warpCursor(
-                    x: Int32(clamping: Int(cursorLockPosition.x)),
-                    y: Int32(clamping: Int(cursorLockPosition.y))
+            if isOnScreen {
+                captured = .mouseMovedOnPrimary(
+                    x: Int32(clamping: Int(location.x)),
+                    y: Int32(clamping: Int(location.y)),
+                    bounds: bounds,
+                    modifierMask: modifierMask
                 )
-                guard !isBogusLockedMotion(delta, bounds: bounds) else {
+            } else {
+                warpCursor(
+                    x: Int32(clamping: Int(cursorCenter.x)),
+                    y: Int32(clamping: Int(cursorCenter.y))
+                )
+                guard !isBogusMotion(delta, bounds: bounds) else {
                     return Unmanaged.passUnretained(event)
                 }
                 fractionalDeltaX += delta.x
                 fractionalDeltaY += delta.y
-            }
-            let deltaX = cursorLocked ? Int32(clamping: Int(fractionalDeltaX)) : Int32(clamping: Int(delta.x))
-            let deltaY = cursorLocked ? Int32(clamping: Int(fractionalDeltaY)) : Int32(clamping: Int(delta.y))
-            if cursorLocked {
+                let deltaX = Int32(clamping: Int(fractionalDeltaX))
+                let deltaY = Int32(clamping: Int(fractionalDeltaY))
                 fractionalDeltaX -= CGFloat(deltaX)
                 fractionalDeltaY -= CGFloat(deltaY)
+                captured = .mouseMovedOnSecondary(
+                    deltaX: deltaX,
+                    deltaY: deltaY,
+                    modifierMask: modifierMask
+                )
             }
-            captured = .mouseMoved(
-                x: Int32(clamping: Int(location.x.rounded())),
-                y: Int32(clamping: Int(location.y.rounded())),
-                deltaX: deltaX,
-                deltaY: deltaY,
-                bounds: bounds,
-                modifierMask: modifierMask
-            )
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             captured = .mouseDown(button: Self.buttonID(for: type, event: event), modifierMask: modifierMask)
         case .leftMouseUp, .rightMouseUp, .otherMouseUp:
@@ -249,15 +254,15 @@ public final class MacOSInputCapture: @unchecked Sendable {
         }
     }
 
-    private func isBogusLockedMotion(
+    private func isBogusMotion(
         _ delta: (x: CGFloat, y: CGFloat),
         bounds: MacOSDisplayBounds
     ) -> Bool {
         let zone: CGFloat = 10
-        return -delta.x + zone > cursorLockPosition.x - CGFloat(bounds.x)
-            || delta.x + zone > CGFloat(bounds.x + bounds.width) - cursorLockPosition.x
-            || -delta.y + zone > cursorLockPosition.y - CGFloat(bounds.y)
-            || delta.y + zone > CGFloat(bounds.y + bounds.height) - cursorLockPosition.y
+        return -delta.x + zone > cursorCenter.x - CGFloat(bounds.x)
+            || delta.x + zone > CGFloat(bounds.x + bounds.width) - cursorCenter.x
+            || -delta.y + zone > cursorCenter.y - CGFloat(bounds.y)
+            || delta.y + zone > CGFloat(bounds.y + bounds.height) - cursorCenter.y
     }
 
     private static let eventMask: CGEventMask = [
@@ -268,6 +273,20 @@ public final class MacOSInputCapture: @unchecked Sendable {
         .scrollWheel,
         .keyDown, .keyUp, .flagsChanged,
     ].reduce(0) { $0 | (CGEventMask(1) << $1.rawValue) }
+
+    private static let setLocalEventsSuppressionInterval:
+        (@convention(c) (CFTimeInterval) -> CGError)? = {
+        guard let framework = dlopen(
+            "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
+            RTLD_LAZY
+        ), let symbol = dlsym(framework, "CGSetLocalEventsSuppressionInterval") else {
+            return nil
+        }
+        return unsafeBitCast(
+            symbol,
+            to: (@convention(c) (CFTimeInterval) -> CGError).self
+        )
+    }()
 
     private static var scrollSpeed: Double {
         guard let value = CFPreferencesCopyValue(

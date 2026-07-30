@@ -287,16 +287,17 @@ public final class ServerSession: @unchecked Sendable {
         }
 
         switch event {
-        case .mouseMoved(let x, let y, let deltaX, let deltaY, let bounds, let modifierMask):
+        case .mouseMovedOnPrimary(let x, let y, let bounds, let modifierMask):
+            guard isActiveScreen(localScreenName) else { return false }
             lastLocalBounds = bounds
-            if isActiveScreen(localScreenName) {
-                return switchFromLocalIfNeeded(
-                    x: x,
-                    y: y,
-                    bounds: bounds,
-                    modifierMask: modifierMask
-                )
-            }
+            return switchFromLocalIfNeeded(
+                x: x,
+                y: y,
+                bounds: bounds,
+                modifierMask: modifierMask
+            )
+        case .mouseMovedOnSecondary(let deltaX, let deltaY, let modifierMask):
+            guard !isActiveScreen(localScreenName) else { return false }
             return moveOnRemoteScreen(deltaX: deltaX, deltaY: deltaY, modifierMask: modifierMask)
         case .mouseDown(let button, _):
             return sendToActiveRemote(.mouseDown(button: button))
@@ -355,7 +356,7 @@ public final class ServerSession: @unchecked Sendable {
         activeScreenName = target.name
         activeX = point.x
         activeY = point.y
-        inputCapture?.lockCursorForRemoteScreen()
+        inputCapture?.leave()
         return true
     }
 
@@ -451,7 +452,7 @@ public final class ServerSession: @unchecked Sendable {
 
     private func returnToLocalScreen() {
         activeScreenName = screenLayout?.localScreenName
-        inputCapture?.unlockCursorForLocalScreen()
+        inputCapture?.enter()
         if let bounds = lastLocalBounds {
             inputCapture?.warpCursor(
                 x: bounds.x + bounds.width / 2,
@@ -465,7 +466,7 @@ public final class ServerSession: @unchecked Sendable {
         sourceWidth: Int32,
         sourceHeight: Int32
     ) {
-        inputCapture?.unlockCursorForLocalScreen()
+        inputCapture?.enter()
         guard let bounds = lastLocalBounds else { return }
         let xFraction = normalized(activeX, length: sourceWidth)
         let yFraction = normalized(activeY, length: sourceHeight)

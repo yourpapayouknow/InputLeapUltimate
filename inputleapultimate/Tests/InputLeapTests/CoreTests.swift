@@ -86,11 +86,9 @@ struct CoreTests {
         #expect(try receiveMessage(from: connection, filter: filter) == .setOptions(options: []))
         #expect(server.fileClipboardPeer() == nil)
 
-        let captured = server.routeCapturedInput(.mouseMoved(
+        let captured = server.routeCapturedInput(.mouseMovedOnPrimary(
             x: 1919,
             y: 540,
-            deltaX: 1,
-            deltaY: 0,
             bounds: MacOSDisplayBounds(x: 0, y: 0, width: 1920, height: 1080),
             modifierMask: 0x0010
         ))
@@ -101,16 +99,38 @@ struct CoreTests {
             seqNum: 1,
             mask: 0x0010
         ))
-
-        #expect(server.routeCapturedInput(.mouseMoved(
-            x: 1919,
+        #expect(!server.routeCapturedInput(.mouseMovedOnPrimary(
+            x: 1918,
             y: 540,
-            deltaX: -1,
-            deltaY: 0,
             bounds: MacOSDisplayBounds(x: 0, y: 0, width: 1920, height: 1080),
             modifierMask: 0x0010
         )))
+
+        #expect(server.routeCapturedInput(.mouseMovedOnSecondary(
+            deltaX: 10,
+            deltaY: 0,
+            modifierMask: 0x0010
+        )))
+        #expect(try receiveMessage(from: connection, filter: filter) == .mouseMove(x: 10, y: 40))
+
+        #expect(server.routeCapturedInput(.mouseMovedOnSecondary(
+            deltaX: 12,
+            deltaY: 0,
+            modifierMask: 0x0010
+        )))
+        #expect(try receiveMessage(from: connection, filter: filter) == .mouseMove(x: 22, y: 40))
+
+        #expect(server.routeCapturedInput(.mouseMovedOnSecondary(
+            deltaX: -23,
+            deltaY: 0,
+            modifierMask: 0x0010
+        )))
         #expect(try receiveMessage(from: connection, filter: filter) == .leave)
+        #expect(!server.routeCapturedInput(.mouseMovedOnSecondary(
+            deltaX: 1,
+            deltaY: 0,
+            modifierMask: 0x0010
+        )))
     }
 
     private func send(_ message: Message, over connection: NWConnection) throws {
