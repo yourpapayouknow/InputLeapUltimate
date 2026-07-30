@@ -1,16 +1,18 @@
 # InputLeap Windows 11 原生端实施计划
 
-> 基线日期：2026-07-24  
+> 基线日期：2026-07-30
 > 目标：以 WinUI 3 构建 Windows 11 原生客户端/服务端，并与当前 macOS 原生端保持协议、功能、操作逻辑和文件延迟粘贴对称。
 
 ## 1. macOS 基线与 Windows 开工门槛
 
 当前 macOS 基线已经满足 Windows 端开工条件：
 
-- `bugunfix.md` 中 BUG-01～BUG-16 与 EXTRA-01～02 均已完成核验或修复。
-- Swift 全量测试 50/50 通过，Debug App 与 Release 均可构建。
+- `bugunfix.md` 已更新至 BUG-21；本轮 BUG-20/21 的协议、所有权与事务寿命修复均已闭环。
+- Swift 全量测试 65/65 通过，Debug App 与 Release 均可构建。
 - 控制通道、TLS 指纹信任、客户端恢复、多客户端、屏幕网格、输入捕获/注入、文本剪贴板、传统文件发送和延迟文件粘贴均已有回归。
 - 文件夹延迟粘贴已经完成：复制时只发布元数据；目标粘贴后才请求；源端此时创建 ZIP；目标端写入应用缓存、校验、解压，再向 Finder 提供文件夹 URL。
+- 剪贴板协议已升级到 1.8：DCLP 使用原版格式 `0` 文本和私有格式 `ILFC` 文件 offer 组成一个原子快照；1.7 保留旧 DFCB offer，1.6 及以下退化为原版文件名文本。
+- macOS 已由一个所有者统一读取/写入文本与文件剪贴板，并通过 AppKit provider 完成信号保留已经请求的粘贴事务。对应提交为 `914830c`、`7383731`、`bf9bce7`、`a1f0994`。
 
 这表示“当前已知问题关闭”，不等于免除 Windows/macOS 真机互通验收。Windows 端每个里程碑仍必须通过本计划第 8 节的双向矩阵。
 
@@ -54,7 +56,7 @@
 
 | 能力 | macOS oracle | Windows 端复用方式 |
 |---|---|---|
-| InputLeap 线协议 | `InputLeapProtocol/Protocol.swift`、`Message.swift`、`ProtocolUtil.swift` | 保持消息 ID、字段宽度、字节序和 v1.7 协商完全一致 |
+| InputLeap 线协议 | `InputLeapProtocol/Protocol.swift`、`Message.swift`、`ProtocolUtil.swift` | 保持消息 ID、字段宽度、字节序和 v1.8/1.7/1.6 协商完全一致 |
 | 帧解析与上限 | `PacketStreamFilter.swift` | 移植增量解析、非法长度断线、缓冲隔离；复用畸形帧 fixture |
 | 文件剪贴板契约 | `FileClipboardProtocol.swift` | 原样实现 `offer/request/cancel`、UUID、256 项限制、ZIP 目录声明和名称校验 |
 | 客户端状态机 | `ClientSession.swift` | 对称实现握手、CALV、flatline、自动重连、DSOP 与剪贴板能力协商 |
@@ -62,7 +64,8 @@
 | 屏幕布局 | `ServerScreenLayout.swift` | 直接移植大小写不敏感的 5×3 邻接算法与测试向量 |
 | TLS 信任模型 | `ControlTLS.swift` | 保持 PEM 身份、SHA-256 指纹格式、首次信任、TrustedServers/Clients 语义 |
 | QUIC 文件协议 | `QUICFileTransfer.swift` | 保持 ALPN、manifest、64 KiB chunk、1 MiB 消息上限、30 秒 idle、流式 SHA-256 与 transfer ID |
-| 延迟粘贴协调 | `LazyFilePasteCoordinator.swift` | 移植“首次取数据只发一次请求、等待匹配 transfer ID、完成/取消/失败唤醒” |
+| 原子剪贴板快照 | `ClipboardPayload.swift` | 逐字节实现格式 `0` 文本和 `ILFC` offer；未知格式跳过，格式 `3` 仅限协商 1.7 |
+| 延迟粘贴协调 | `LazyFilePasteCoordinator.swift` | 移植“首次取数据只发一次请求、等待匹配 transfer ID、替换剪贴板不取消已请求事务、完成/取消/失败唤醒” |
 | 线协议 oracle | `WireOracleTests.swift` 及其他 Swift tests | 导出为语言无关 fixture，C# 必须逐字节通过 |
 | 设置与文案语义 | `AppModel.swift`、`Resources/*.lproj` | 复用字段、默认值、菜单动作和中英文含义，不复制 SwiftUI 代码 |
 
@@ -118,17 +121,20 @@
 
 ### 4.4 文本剪贴板
 
-- 使用 `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE` 监控变化，并以 change token 防止回声。
+- 使用一个 `NativeClipboardHost` 在 STA 消息循环中统一处理 `AddClipboardFormatListener`/`WM_CLIPBOARDUPDATE`、读取、写入、回声抑制与 OLE 对象寿命；WinUI 页面不得分别订阅文本和文件事件。
+- 每个本地 clipboard generation 只读取一次并按文件优先分类：存在 `CF_HDROP`/Shell 文件对象时发布文件快照，否则发布文本快照。
 - Windows 本地优先读取/写入 `CF_UNICODETEXT`。
-- InputLeap 网络 payload 继续兼容格式 1 ASCII、格式 2 UTF-16BE、格式 3 UTF-8。
-- 所有长度、奇数 UTF-16、最大剪贴板尺寸与未知格式均复用 macOS 测试边界。
+- InputLeap DCLP 网络 payload 必须逐字节对齐原版：格式 `0` 是文本；格式 `1/2/3` 分别属于原版 HTML/bitmap/PNG，不得继续解释为 ASCII/UTF-16BE/UTF-8。
+- 仅在协商版本恰为原生重构 1.7 时接受历史格式 `3` UTF-8；1.8 及原版 1.6 以下使用格式 `0`。
+- 收到 `text + ILFC` 时必须优先安装延迟文件对象，不能先写文本再用文件覆盖。
+- 所有长度、最大剪贴板尺寸、畸形 payload 与未知格式跳过均复用 macOS `ClipboardPayloadTests` 字节 fixture。
 
 ### 4.5 文件与文件夹延迟粘贴
 
 #### Windows 作为复制源
 
 1. 从系统剪贴板读取 `CF_HDROP`，只解析文件/目录路径和元数据。
-2. 发送 DFCB `offer`；此时不读文件内容、不压缩目录、不建立 QUIC 文件连接。
+2. 对 1.8 peer 在一个 DCLP 中发送格式 `0` 文件名文本与 `ILFC` offer；对 1.7 peer 保留 DFCB `offer`；对 1.6 及以下只发格式 `0` 文件名文本。此时不读文件内容、不压缩目录、不建立 QUIC 文件连接。
 3. 收到匹配 `request` 后：
    - 普通文件直接流式发送；
    - 目录才在 `%LOCALAPPDATA%\InputLeap\Cache\Outgoing\<transferId>` 创建 ZIP；
@@ -140,7 +146,7 @@
 
 #### Windows 作为粘贴目标
 
-1. 收到 DFCB `offer` 后，在专用 STA 线程创建 COM `IDataObject` 并调用 `OleSetClipboard`。
+1. 1.8 从 DCLP `ILFC` 取得 offer，1.7 从 DFCB 取得 offer；两者进入同一个专用 STA 剪贴板所有者，创建 COM `IDataObject` 并调用 `OleSetClipboard`。
 2. 对 Explorer 提供延迟 `CF_HDROP`；不要在收到 offer 时立即请求文件。
 3. 只有 Explorer 粘贴并调用 `IDataObject.GetData(CF_HDROP)` 时才发送 DFCB `request`。
 4. 普通文件接收到 `%LOCALAPPDATA%\InputLeap\Cache\Incoming\<transferId>` 后返回其完整路径。
@@ -149,8 +155,9 @@
    - 解压到该 transfer ID 的缓存目录；
    - `CF_HDROP` 返回解压后目录路径；
    - Explorer 自己将该目录复制到用户实际选择的粘贴位置。
-6. 剪贴板所有权丢失、连接断开或 cancel 时唤醒所有等待者；不得留下永久阻塞的 STA/COM 调用。
-7. Incoming 缓存至少保留到 Explorer 完成读取；失去剪贴板所有权后清理，启动时再清理陈旧残留。
+6. 系统剪贴板替换时只撤销尚未请求的旧 offer；Explorer 已调用 `GetData`/`StartOperation` 的事务必须继续到 `EndOperation`、明确 cancel、失败或断线，不能同步 dispose/join OLE STA。
+7. 连接断开或 cancel 时唤醒所有等待者；不得留下永久阻塞的 STA/COM 调用。
+8. Incoming 缓存至少保留到 Explorer `EndOperation`；事务完成后清理，启动时再清理陈旧残留。
 
 `OleSetClipboard` 原生提供延迟呈现；长传输需要实现 `IDataObjectAsyncCapability` 并在首个里程碑就用 Explorer 真机验证，避免在 COM STA 上长时间假死。`CF_HDROP` 的数据必须是现存文件/目录的完整路径：
 
@@ -230,12 +237,13 @@ InputLeap.Windows.sln
 
 ### Phase 4：剪贴板与文件
 
-1. 文本剪贴板三格式互通。
+1. 原版格式 `0` 文本、1.7 历史格式 `3` 和 1.8 `ILFC` 原子快照互通。
 2. 保留传统“Send File…”单文件入口。
-3. QUIC mTLS、流式传输和 transfer ID 缓存。
-4. OLE 延迟 `CF_HDROP` 单/多文件。
-5. 请求触发的目录 ZIP、传输、验证、解压和 Explorer 粘贴。
-6. cancel、断线、源消失、缓存清理和异常恢复。
+3. 单一 STA `NativeClipboardHost` 统一文本、文件、回声抑制和 OLE 对象寿命。
+4. QUIC mTLS、流式传输和 transfer ID 缓存。
+5. OLE 延迟 `CF_HDROP` 单/多文件与 `IDataObjectAsyncCapability`。
+6. 请求触发的目录 ZIP、传输、验证、解压和 Explorer 粘贴。
+7. 剪贴板替换保留请求中事务，以及 cancel、断线、源消失、缓存清理和异常恢复。
 
 验收：没有粘贴动作就没有文件数据或 ZIP；Explorer 右键粘贴、菜单粘贴、Ctrl+V 均只触发一次请求。
 
@@ -278,13 +286,15 @@ InputLeap.Windows.sln
 | 鼠标移动/按键/滚轮 | ✓ | ✓ | 多显示器、负坐标、DPI |
 | 修饰键拖拽 | ✓ | ✓ | Shift/Ctrl/Alt/Super，无卡键 |
 | 导航/功能/标点键 | ✓ | ✓ | Delete/Home/End/Page/F1～F12 |
-| 文本剪贴板 | ✓ | ✓ | ASCII、UTF-8、UTF-16BE、大小上限 |
+| 文本剪贴板 | ✓ | ✓ | 原版格式 `0`、1.7 格式 `3` 兼容、大小上限、未知格式 |
+| 原子文件 offer | ✓ | ✓ | 1.8 `text + ILFC` 只产生一次系统剪贴板发布 |
 | 传统 Send File | ✓ | ✓ | 不经过剪贴板，目标目录设置生效 |
 | 延迟单文件 | ✓ | ✓ | 不粘贴不传；粘贴后 hash 一致 |
 | 延迟多文件 | ✓ | ✓ | 顺序、同名、部分失败、cancel |
 | 延迟文件夹 | ✓ | ✓ | 嵌套、Unicode、空目录、只在请求后 ZIP |
 | ZIP 安全 | ✓ | ✓ | `..`、绝对路径、额外顶层、符号链接/reparse point |
 | Explorer/Finder 操作 | ✓ | ✓ | 快捷键、右键菜单、菜单栏粘贴 |
+| 请求中替换剪贴板 | ✓ | ✓ | A 已请求后复制 B：A 完成，B 保持当前，无 UI/桌面阻塞 |
 | UI/语言 | N/A | Windows | 紧凑竖版、菜单、zh-Hans、不崩溃 |
 | 长时稳定性 | ✓ | ✓ | 8 小时、重复切屏、重复剪贴板、缓存可控 |
 
@@ -372,3 +382,80 @@ Windows 原生端只有同时满足以下条件才可称为“功能全部 OK”
 - 提交中能逐项映射原版五个函数，且不存在旧自造锁定状态或混合位移 payload。
 - Windows 全量测试及 Release x64/ARM64 构建通过；记录实际测试总数和提交号。
 - 真机连续移动不少于 2 分钟无卡顿、无漏步、无本机指针逃逸；往返切屏后桌面和任务栏无阻塞。
+
+## 12. 待对齐任务 WIN-12：统一剪贴板与请求中延迟粘贴事务（P0）
+
+### macOS 已落地基线
+
+- `914830c`：DCLP 文本逐字节恢复原版格式 `0`，格式 `3` 只作为协商 1.7 的历史兼容。
+- `7383731`：协议升级到 1.8；DCLP 私有格式 `ILFC` 携带现有 `FileClipboardOffer`，DFCB 只保留 request/cancel 与 1.7 offer。
+- `bf9bce7`：一个剪贴板所有者统一同一 generation 的文本/文件分类、远端安装与回声抑制。
+- `a1f0994`：系统剪贴板替换只退休未请求 offer；请求中事务保留到原生 provider 完成、cancel、失败或断线。
+
+Windows 必须对齐这些协议语义和状态边界，但继续复用现有 `NativeClipboardListener`、`WindowsTextClipboard`、`DelayedFileDropClipboard`、`LazyFilePasteCoordinator` 与 OLE STA 代码；不得重写已工作的 COM/QUIC 底层。
+
+### 独立提交顺序
+
+#### WIN-12.1：DCLP 1.8 字节编解码
+
+1. 将当前协议 minor 升到 `1.8`，另设 DFCB 最低 minor `1.7`。
+2. 复用现有 reader/writer，实现：
+   - `0`：原版 UTF-8 文本；
+   - `0x494C4643`：`ILFC`，内容为现有 `FileClipboardMessage.offer` 编码；
+   - 未知格式完整跳过；
+   - 格式 `3` 仅在协商 minor 恰为 `7` 时按历史 UTF-8 接受/发送。
+3. 1.8 发送 `text + ILFC`；1.7 发送旧 DFCB offer；1.6 及以下只发送格式 `0` 文件名文本。
+4. 直接移植 Mac 的 byte-exact、round-trip、unknown format、1.7 opt-in、malformed 和 atomic offer fixture。
+
+验收：C# 与 Swift 对同一 payload 逐字节一致；原版 3.0.2 文本双向互通。
+
+#### WIN-12.2：单一 STA 剪贴板所有者
+
+1. 在现有隐藏窗口/STA 边界建立一个具体 `NativeClipboardHost`；不要先建接口、工厂或第二个消息循环。
+2. 它统一拥有：
+   - `WM_CLIPBOARDUPDATE`；
+   - 一次 generation 的文本/文件读取与文件优先分类；
+   - 本地回声 token；
+   - 远端文本写入；
+   - `DelayedFileDropClipboard` 的安装/替换；
+   - 当前 clipboard snapshot。
+3. 删除 `MainPage` 中独立 `async void` 文本/文件 fan-out；一个本地 generation 只能发布一个 DCLP 快照或一个 1.7 降级 offer。
+4. 远端 `text + ILFC` 必须一次决策：启用文件传输时安装 OLE 文件对象；禁用时只写文本 fallback。禁止先 `SetText` 再 `OleSetClipboard`。
+
+验收：Explorer 复制一个文件只产生一个逻辑 publication；纯文本继续双向同步；WinUI 页面不再直接协调两个系统剪贴板 writer。
+
+#### WIN-12.3：`IDataObjectAsyncCapability` 请求中事务寿命
+
+1. 分离 `CurrentClipboardSnapshot` 与 `ActivePasteTransaction`：
+   - 替换系统剪贴板立即撤销未请求 offer；
+   - `GetData`/`StartOperation` 已开始的 transaction 保留 resolver、缓存、QUIC task 和 OLE data object；
+   - `EndOperation`、明确 cancel、失败或 peer disconnect 才终止并清理。
+2. `SetAsyncMode(true)` 后，`StartOperation` 只能标记并启动一次请求；重复 `GetData` 不得重复发 DFCB request。
+3. 剪贴板替换时不得同步 `Dispose` 并 `Join` 仍在 async operation 的 OLE STA；先撤销当前 ownership，transaction 自持有到 `EndOperation`。
+4. Incoming 文件/解压目录保留到 `EndOperation`；Outgoing ZIP/任务在已请求后即使用户复制新内容也继续完成。
+
+验收回归：
+
+- offer A 未粘贴，复制 B：A 不传输，B 成为当前。
+- Explorer 已请求 A，随后复制 B：A 仍完成到原粘贴目标，B 保持当前 clipboard。
+- provider/OLE 完成早于 QUIC 到达：等待者最终取得 A，不返回空路径。
+- cancel/失败/断线：等待者及时唤醒，STA、缓存和 task 全部释放。
+
+#### WIN-12.4：对称文档与物理验收
+
+1. 更新 Windows `bugunfix.md`，记录旧的双 writer、错误格式编号和同步 OLE 清理根因。
+2. 全量测试与 Release x64/ARM64 构建通过，记录实际总数和提交号。
+3. 双方固定在 `10.1.1.x` 直连网段，完成：
+   - Mac `⌘C` 文件/文件夹 → Windows Explorer `Ctrl+V`、右键粘贴、菜单粘贴；
+   - Windows Explorer 复制文件/文件夹 → Mac Finder `⌘V`；
+   - 纯文本双向复制；
+   - 大文件传输期间连续键鼠、滚轮和触控板输入无可感知卡顿；
+   - “A 已请求后复制 B”双向场景；
+   - Explorer 桌面、任务栏和右键操作始终可用。
+
+### 强制实现边界
+
+- Windows 本机所有命令只使用 PowerShell 7：`pwsh.exe -NoLogo -NoProfile`；不得调用 Windows PowerShell 5.1 或 CMD。
+- 不新增兼容层、第二套文件元数据、第二条传输协议或 Ctrl+V hook。
+- 不修改 Mac 1.8 wire contract 迁就 Windows 实现；差异必须在协商降级边界处理。
+- WIN-12.1～12.4 一项一提交，每项测试与实现同提交；不得把协议、OLE 生命周期和 WinUI UI 混成一个提交。
