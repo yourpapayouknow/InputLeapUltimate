@@ -366,7 +366,11 @@ public final class ClientSession: @unchecked Sendable {
         case .clipboard(_, _, _, let data):
             guard options.clipboardSharingEnabled,
                   options.maximumClipboardSize.map({ data.count <= $0 }) ?? true else { return }
-            if let text = pasteboard.unmarshallTextPayload(data) {
+            if let text = ClipboardPayload.decodeText(
+                data,
+                allowLegacyNativeFormat:
+                    negotiatedProtocolMinor == legacyNativeClipboardProtocolMinorVersion
+            ) {
                 pasteboard.setText(text)
             }
         case .fileClipboard(let data):

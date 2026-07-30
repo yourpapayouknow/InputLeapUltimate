@@ -101,37 +101,6 @@ struct PlatformTests {
         #expect(MacOSInputCapture.eventTapLocation.rawValue == CGEventTapLocation.cghidEventTap.rawValue)
     }
 
-    @Test func testPasteboardPayloadMarshalling() {
-        let manager = MacOSPasteboardManager()
-        let testString = "Hello InputLeap Swift!"
-        let payload = manager.marshallTextPayload(testString)
-
-        let unmarshalled = manager.unmarshallTextPayload(payload)
-        #expect(unmarshalled == testString)
-    }
-
-    @Test func testPasteboardRejectsOddLengthUTF16() {
-        let payload = Data([
-            0, 0, 0, 1,
-            0, 0, 0, 2,
-            0, 0, 0, 3,
-            0, 65, 0,
-        ])
-
-        #expect(MacOSPasteboardManager().unmarshallTextPayload(payload) == nil)
-    }
-
-    @Test func testPasteboardDecodesLegacyASCII() {
-        let payload = Data([
-            0, 0, 0, 1,
-            0, 0, 0, 1,
-            0, 0, 0, 5,
-            72, 101, 108, 108, 111,
-        ])
-
-        #expect(MacOSPasteboardManager().unmarshallTextPayload(payload) == "Hello")
-    }
-
     @Test @MainActor func testFilePasteboardDetectionAndLazyResolution() throws {
         let pasteboard = NSPasteboard(
             name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")

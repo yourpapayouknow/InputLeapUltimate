@@ -2,6 +2,7 @@ import Foundation
 
 public let inputLeapProtocolMajorVersion: UInt16 = 1
 public let inputLeapProtocolMinorVersion: UInt16 = 7
+public let legacyNativeClipboardProtocolMinorVersion: UInt16 = 7
 public let fileClipboardProtocolVersion: UInt8 = 1
 
 public enum FileClipboardProtocolError: Error, Equatable {

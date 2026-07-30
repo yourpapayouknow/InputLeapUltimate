@@ -178,3 +178,9 @@
 - **现象**: Finder `⌘C` 复制 `.component` 等包目录后，Windows `Ctrl+V` 已成功回发 DFCB request，但 Mac 在延迟创建 ZIP 时把包内相对文件链接一律判定为危险符号链接，最终没有传输或粘贴结果。
 - **风险**: 普通目录测试通过，但常见 macOS bundle/package 无法跨平台粘贴；用户侧表现与“延迟粘贴完全没有反应”相同。
 - **修复记录**: 目录校验现在仅允许解析后仍位于源目录内部的普通文件链接，外部链接、目录链接和源目录链接继续拒绝；ZIP 创建改用系统 `/usr/bin/zip -r -X`，安全内部链接在归档中解引用为普通文件，确保 Windows 解压不产生 symlink。实际 `Bandwidth.component` 探针成功，内部链接红/绿回归、外部普通文件链接拒绝、Mac 全量 61/61 与 Release 构建均通过，等待 `10.1.1.x` 实机粘贴复验。
+
+### [BUG-20] 原生重构使用了与 InputLeap 3.0.2 不兼容的 DCLP 文本格式编号
+- **文件与行号**: `Sources/InputLeapProtocol/ClipboardPayload.swift` / `Sources/InputLeapCore/ClientSession.swift`
+- **现象**: macOS/Windows 原生重构把 DCLP 的 UTF-8 文本格式硬编码为 `3`，但原版 InputLeap 3.0.2 的文本格式是 `0`；两端重构互通会掩盖与原版及后续统一剪贴板扩展不兼容的问题。
+- **风险**: 原版节点发来的文本可能被误判为未知格式；继续占用原版 `3`（PNG）会使文本与文件元数据的原子剪贴板扩展无法保持原协议兼容。
+- **修复记录**: 将纯 DCLP 编解码集中到 `InputLeapProtocol`，默认逐字节对齐原版格式 `0`，未知格式按原版安全跳过；仅在协商版本恰为原生重构 1.7 时显式接受历史格式 `3`。新增原版字节夹具、往返、未知格式、1.7 兼容及畸形负载测试，Mac 全量 63/63 与 Release 构建通过。
