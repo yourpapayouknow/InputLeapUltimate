@@ -21,10 +21,11 @@ public sealed class WindowsInputInjector
     public void SetModifierMask(ushort mask)
     {
         if (((mask & 0x0001) != 0) != ((GetKeyState(0x14) & 1) != 0)) { Send(Key(0x14, false)); Send(Key(0x14, true)); }
-        var desired = new[] { (Mask: (ushort)0x0002, Key: (ushort)0x10), (Mask: (ushort)0x0004, Key: (ushort)0x11), (Mask: (ushort)0x0008, Key: (ushort)0x12), (Mask: (ushort)0x0010, Key: (ushort)0x5B) }.Where(value => (mask & value.Mask) != 0).Select(value => value.Key).ToHashSet();
+        var desired = ModifierKeys(mask);
         foreach (var key in _pressedModifiers.Except(desired).ToArray()) KeyUp(key);
         foreach (var key in desired.Except(_pressedModifiers)) KeyDown(key);
     }
+    internal static HashSet<ushort> ModifierKeys(ushort mask) => new[] { (Mask: (ushort)0x0002, Key: (ushort)0xA0), (Mask: (ushort)0x0004, Key: (ushort)0xA2), (Mask: (ushort)0x0008, Key: (ushort)0xA4), (Mask: (ushort)0x0010, Key: (ushort)0x5B) }.Where(value => (mask & value.Mask) != 0).Select(value => value.Key).ToHashSet();
     public void ReleaseModifiers() { foreach (var key in _pressedModifiers.ToArray()) Send(Key(key, true)); _pressedModifiers.Clear(); }
     private static bool IsModifier(ushort key) => key is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5;
     private static Input Key(ushort key, bool up) => new() { Type = InputKeyboard, Data = new InputUnion { Keyboard = new KeyboardInput { VirtualKey = key, Flags = up ? KeyUpFlag : 0 } } };

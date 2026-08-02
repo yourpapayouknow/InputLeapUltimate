@@ -21,4 +21,10 @@ public sealed class InputLeapReverseKeyMapTests
         Assert.IsTrue(applier.Apply(unknown));
         Assert.IsFalse(applier.Apply(unknown with { Body = [.. unknown.Body, 0] }));
     }
+
+    [TestMethod]
+    public void UsesConcreteModifierKeysForMaskReconciliation()
+    {
+        CollectionAssert.AreEquivalent(new ushort[] { 0xA0, 0xA2, 0xA4, 0x5B }, WindowsInputInjector.ModifierKeys(0x001E).ToArray());
+    }
 }
