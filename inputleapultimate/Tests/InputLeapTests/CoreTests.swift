@@ -25,6 +25,15 @@ struct CoreTests {
         #expect(semaphore.wait(timeout: .now() + 0.05) == .timedOut)
     }
 
+    @Test func testControlParametersDisableNagle() throws {
+        let parameters = try makeControlParameters(nil)
+        let tcp = try #require(
+            parameters.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options
+        )
+
+        #expect(tcp.noDelay)
+    }
+
     @Test func testClientOptionsParsePairsAndRejectOddLists() {
         let options = ClientOptions(wireValues: [
             ClientOptions.heartbeat, 3_000,

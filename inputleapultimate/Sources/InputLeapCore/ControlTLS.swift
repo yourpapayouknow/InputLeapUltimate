@@ -253,7 +253,9 @@ func peerCertificateSHA256(_ trust: sec_trust_t) -> Data? {
 }
 
 func makeControlParameters(_ configuration: ControlTLSConfiguration?) throws -> NWParameters {
-    guard let configuration else { return .tcp }
+    let tcpOptions = NWProtocolTCP.Options()
+    tcpOptions.noDelay = true
+    guard let configuration else { return NWParameters(tls: nil, tcp: tcpOptions) }
     try configuration.identity.unlockForTLS()
     guard let protocolIdentity = sec_identity_create(configuration.identity.identity) else {
         throw ControlTLSError.identityCreationFailed(errSecParam)
@@ -282,5 +284,5 @@ func makeControlParameters(_ configuration: ControlTLSConfiguration?) throws -> 
         }, DispatchQueue(label: "inputleap.control.tls.verify"))
     }
 
-    return NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
+    return NWParameters(tls: tlsOptions, tcp: tcpOptions)
 }
