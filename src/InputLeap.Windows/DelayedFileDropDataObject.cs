@@ -60,7 +60,7 @@ public sealed class DelayedFileDropDataObject(Func<Task<IReadOnlyList<string>>> 
     private sealed class FormatEnumerator : IEnumFORMATETC
     {
         private bool _served;
-        public int Next(int count, FORMATETC[] formats, int[] fetched) { if (_served || count < 1) return 1; formats[0] = new FORMATETC { cfFormat = CfHDrop, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL }; if (fetched.Length > 0) fetched[0] = 1; _served = true; return 0; }
+        public int Next(int count, FORMATETC[] formats, int[] fetched) { if (_served || count < 1) return 1; formats[0] = new FORMATETC { cfFormat = CfHDrop, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL }; if (fetched is { Length: > 0 }) fetched[0] = 1; _served = true; return 0; }
         public int Skip(int count) { _served = true; return 1; }
         public int Reset() { _served = false; return 0; }
         public void Clone(out IEnumFORMATETC enumerator) => enumerator = new FormatEnumerator();

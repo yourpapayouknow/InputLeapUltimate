@@ -19,6 +19,17 @@ public sealed class DelayedFileDropDataObjectTests
     }
 
     [TestMethod]
+    public void FormatEnumerationAllowsNullFetchedCountForSingleItem()
+    {
+        var data = new DelayedFileDropDataObject(() => Task.FromResult<IReadOnlyList<string>>([]));
+        var formats = new FORMATETC[1];
+        var result = data.EnumFormatEtc(DATADIR.DATADIR_GET).Next(1, formats, null!);
+        Assert.AreEqual(0, result);
+        Assert.AreEqual(15, formats[0].cfFormat);
+        Assert.AreEqual(TYMED.TYMED_HGLOBAL, formats[0].tymed);
+    }
+
+    [TestMethod]
     public void AdvertisesAsyncExtractionByDefault()
     {
         IDataObjectAsyncCapability data = new DelayedFileDropDataObject(() => Task.FromResult<IReadOnlyList<string>>([]));
