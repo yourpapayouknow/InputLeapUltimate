@@ -25,4 +25,21 @@ public sealed class VirtualDesktopCoordinatesTests
         Assert.IsNull(bounds.EdgeAt(0, 0));
     }
 
+    [TestMethod]
+    public void MapsDpiLogicalProtocolCoordinatesAcrossPhysicalDesktop()
+    {
+        var bounds = new VirtualDesktopBounds(0, 0, 3440, 1440);
+        Assert.AreEqual((2752, 1152), bounds.ProtocolSize(120));
+        Assert.AreEqual((0, 0), bounds.ProtocolToPhysical(0, 0, 120));
+        Assert.AreEqual((3439, 1439), bounds.ProtocolToPhysical(2751, 1151, 120));
+    }
+
+    [TestMethod]
+    public void PreservesNinetySixDpiCoordinatesAndNegativeOrigin()
+    {
+        var bounds = new VirtualDesktopBounds(-1920, -1080, 3840, 2160);
+        Assert.AreEqual((3840, 2160), bounds.ProtocolSize(96));
+        Assert.AreEqual((-1920, -1080), bounds.ProtocolToPhysical(0, 0, 96));
+        Assert.AreEqual((1919, 1079), bounds.ProtocolToPhysical(3839, 2159, 96));
+    }
 }

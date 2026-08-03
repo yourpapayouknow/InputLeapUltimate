@@ -338,7 +338,8 @@ public sealed partial class MainPage : Page
     private static (ushort Width, ushort Height) DesktopSize()
     {
         var bounds = VirtualDesktopBounds.Current;
-        return ((ushort)Math.Clamp(bounds.Width, 0, ushort.MaxValue), (ushort)Math.Clamp(bounds.Height, 0, ushort.MaxValue));
+        var size = bounds.ProtocolSize(VirtualDesktopBounds.CurrentDpi);
+        return ((ushort)Math.Clamp(size.Width, 0, ushort.MaxValue), (ushort)Math.Clamp(size.Height, 0, ushort.MaxValue));
     }
 
     private bool ConfirmTrust(string path, byte[] fingerprint)
