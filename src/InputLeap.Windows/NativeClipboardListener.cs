@@ -10,6 +10,7 @@ public sealed class NativeClipboardListener : IDisposable
     private readonly GCHandle _handle;
     private bool _attached;
     private int _suppressFileChange;
+    private long _suppressedFileSequence = -1;
     private readonly ClipboardEchoGuard _echoGuard = new();
 
     public NativeClipboardListener(nint window)
@@ -37,10 +38,33 @@ public sealed class NativeClipboardListener : IDisposable
         return false;
     }
 
-    public void SuppressNextFileChange() => Interlocked.Exchange(ref _suppressFileChange, 1);
+    public void SuppressNextFileChange()
+    {
+        Interlocked.Exchange(ref _suppressedFileSequence, -1);
+        Interlocked.Exchange(ref _suppressFileChange, 1);
+    }
 
     internal IReadOnlyList<string>? ReadChangedFiles(Func<IReadOnlyList<string>> readPaths)
-        => Interlocked.Exchange(ref _suppressFileChange, 0) == 0 ? readPaths() : null;
+        => ReadChangedFiles(readPaths, GetClipboardSequenceNumber());
+
+    internal IReadOnlyList<string>? ReadChangedFiles(
+        Func<IReadOnlyList<string>> readPaths,
+        uint sequence)
+    {
+        if (Volatile.Read(ref _suppressFileChange) != 0)
+        {
+            var suppressedSequence = Interlocked.Read(ref _suppressedFileSequence);
+            if (suppressedSequence < 0)
+            {
+                Interlocked.Exchange(ref _suppressedFileSequence, sequence);
+                return null;
+            }
+            if ((uint)suppressedSequence == sequence) return null;
+            Interlocked.Exchange(ref _suppressFileChange, 0);
+            Interlocked.Exchange(ref _suppressedFileSequence, -1);
+        }
+        return readPaths();
+    }
 
     public void Dispose()
     {
@@ -65,6 +89,7 @@ public sealed class NativeClipboardListener : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool AddClipboardFormatListener(nint window);
     [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool RemoveClipboardFormatListener(nint window);
+    [DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
     [DllImport("comctl32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetWindowSubclass(nint window, SubclassProc procedure, nuint id, nint reference);
     [DllImport("comctl32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool RemoveWindowSubclass(nint window, SubclassProc procedure, nuint id);
     [DllImport("comctl32.dll")] private static extern nint DefSubclassProc(nint window, uint message, nuint wParam, nint lParam);
