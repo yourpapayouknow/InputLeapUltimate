@@ -31,7 +31,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     public async Task ConnectAsync(string host, int port, CancellationToken cancellationToken = default)
     {
         await DisconnectAsync(); while (Volatile.Read(ref _reconnecting) != 0) await Task.Delay(10, cancellationToken);
-        _host = host; _port = port; _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _client = new TcpClient(); SetState(SessionState.Connecting);
+        _host = host; _port = port; _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); _client = new TcpClient { NoDelay = true }; SetState(SessionState.Connecting);
         try
         {
             await _client.ConnectAsync(host, port, _cancel.Token); SetState(SessionState.Handshaking);
@@ -140,7 +140,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
                 TcpClient? client = null;
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(1), token); client = new TcpClient(); SetState(SessionState.Connecting); await client.ConnectAsync(_host, _port, token);
+                    await Task.Delay(TimeSpan.FromSeconds(1), token); client = new TcpClient { NoDelay = true }; SetState(SessionState.Connecting); await client.ConnectAsync(_host, _port, token);
                     Stream stream = client.GetStream(); if (tls is not null) stream = await TlsStream.AuthenticateClientAsync(stream, _host, tls, token);
                     _client?.Dispose(); _client = client; _stream = stream; Interlocked.Exchange(ref _negotiatedProtocolMinor, -1); SetState(SessionState.Handshaking); _ = ReceiveAsync(stream, token); return;
                 }
@@ -294,7 +294,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 
     private async Task AcceptAsync(CancellationToken token)
     {
-        try { while (!token.IsCancellationRequested) { var client = await _listener!.AcceptTcpClientAsync(token); _ = ReceiveAsync(client, token); } }
+        try { while (!token.IsCancellationRequested) { var client = await _listener!.AcceptTcpClientAsync(token); client.NoDelay = true; _ = ReceiveAsync(client, token); } }
         catch when (token.IsCancellationRequested) { }
         catch { SetState(SessionState.Failed); }
     }

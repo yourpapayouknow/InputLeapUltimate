@@ -3,6 +3,8 @@ using InputLeap.Protocol;
 using System.Net;
 using System.Net.Sockets;
 using System.Buffers.Binary;
+using System.Collections;
+using System.Reflection;
 
 namespace InputLeap.Core.Tests;
 
@@ -16,6 +18,29 @@ public sealed class ControlSessionTests
         await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port);
         await WaitForAsync(() => server.State == SessionState.Ready && client.State == SessionState.Ready);
         Assert.AreEqual(1, server.ClientCount); await client.DisconnectAsync(); await server.StopAsync();
+    }
+
+    [TestMethod]
+    public async Task LoopbackSocketsDisableNagle()
+    {
+        var server = new ControlServer(); var client = new ControlClient("windows-test");
+        await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port);
+        await WaitForAsync(() => server.State == SessionState.Ready && client.State == SessionState.Ready);
+        Assert.IsTrue(ClientSocket(client).NoDelay); Assert.IsTrue(ServerSocket(server).NoDelay);
+        await client.DisconnectAsync(); await server.StopAsync();
+    }
+
+    [TestMethod]
+    public async Task ReconnectedClientSocketDisablesNagle()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
+        var client = new ControlClient("windows-test"); var firstAccept = listener.AcceptTcpClientAsync();
+        await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port);
+        using (var first = await firstAccept) first.Dispose();
+        await WaitForAsync(() => client.State == SessionState.Connecting);
+        using var reconnected = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        await WaitForAsync(() => ClientSocket(client).Connected); Assert.IsTrue(ClientSocket(client).NoDelay);
+        await client.DisconnectAsync(); listener.Stop();
     }
 
     [TestMethod]
@@ -195,5 +220,13 @@ public sealed class ControlSessionTests
     {
         for (var i = 0; i < 50 && !ready(); i++) await Task.Delay(50);
         Assert.IsTrue(ready());
+    }
+    private static TcpClient ClientSocket(ControlClient client)
+        => (TcpClient)typeof(ControlClient).GetField("_client", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(client)!;
+    private static TcpClient ServerSocket(ControlServer server)
+    {
+        var clients = (IDictionary)typeof(ControlServer).GetField("_clients", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(server)!;
+        var peer = clients.Values.Cast<object>().Single();
+        return (TcpClient)peer.GetType().GetProperty("Client")!.GetValue(peer)!;
     }
 }
