@@ -7,7 +7,7 @@ using InputLeap.Protocol;
 namespace InputLeap.Core;
 
 public enum SessionState { Disconnected, Connecting, Handshaking, Ready, Failed }
-public sealed record ControlPeer(string Name, string Host, ushort Width, ushort Height);
+public sealed record ControlPeer(string Name, string Host, ushort Width, ushort Height, ushort ProtocolMinor = 0);
 
 public sealed class ControlClient(string name, ControlTlsConfiguration? tls = null, Func<(ushort Width, ushort Height)>? screenSize = null)
 {
@@ -21,7 +21,9 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
     private int _negotiatedProtocolMinor = -1;
     public SessionState State { get; private set; } = SessionState.Disconnected;
     public ClientOptions Options { get; private set; } = new();
-    public bool SupportsFileClipboard => Volatile.Read(ref _negotiatedProtocolMinor) >= ControlWire.Minor;
+    public int? NegotiatedProtocolMinor => Volatile.Read(ref _negotiatedProtocolMinor) is var minor && minor >= 0 ? minor : null;
+    public bool SupportsFileClipboard => Volatile.Read(ref _negotiatedProtocolMinor) >= ControlWire.FileClipboardMinor;
+    public bool SupportsAtomicClipboard => Volatile.Read(ref _negotiatedProtocolMinor) >= ControlWire.AtomicClipboardMinor;
     public event Action<SessionState>? StateChanged;
     public event Action<byte[]>? ClipboardReceived;
     public event Action<FileClipboardMessage>? FileClipboardReceived;
@@ -193,7 +195,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
             var name = _inputRouter is { IsLocal: false } router ? router.ActiveScreenName : null;
             var active = name is null ? null : _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
             if (active?.Name is null) { peer = default!; return false; }
-            peer = new ControlPeer(active.Name, active.Host, active.Width, active.Height); return true;
+            peer = new ControlPeer(active.Name, active.Host, active.Width, active.Height, active.ProtocolMinor ?? 0); return true;
         }
     }
     public bool TryGetFileClipboardPeer(out ControlPeer peer)
@@ -201,8 +203,8 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         lock (_clients)
         {
             var active = SelectedClipboardPeer();
-            if (active is not { Name: { } peerName, ProtocolMinor: >= ControlWire.Minor }) { peer = default!; return false; }
-            peer = new ControlPeer(peerName, active.Host, active.Width, active.Height); return true;
+            if (active is not { Name: { } peerName, ProtocolMinor: >= ControlWire.FileClipboardMinor }) { peer = default!; return false; }
+            peer = new ControlPeer(peerName, active.Host, active.Width, active.Height, active.ProtocolMinor ?? 0); return true;
         }
     }
     public bool TryGetClipboardPeer(out ControlPeer peer)
@@ -211,7 +213,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         {
             var active = SelectedClipboardPeer();
             if (active?.Name is not { } peerName) { peer = default!; return false; }
-            peer = new ControlPeer(peerName, active.Host, active.Width, active.Height); return true;
+            peer = new ControlPeer(peerName, active.Host, active.Width, active.Height, active.ProtocolMinor ?? 0); return true;
         }
     }
     public event Action<SessionState>? StateChanged;
@@ -235,14 +237,14 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
 
     public async Task BroadcastAsync(Message message, CancellationToken cancellationToken = default)
     {
-        Peer[] peers; lock (_clients) peers = _clients.Values.Where(peer => message.Code != "DFCB" || peer.ProtocolMinor is >= ControlWire.Minor).ToArray();
+        Peer[] peers; lock (_clients) peers = _clients.Values.Where(peer => message.Code != "DFCB" || peer.ProtocolMinor is >= ControlWire.FileClipboardMinor).ToArray();
         await Task.WhenAll(peers.Select(peer => TrySendAsync(peer, message, cancellationToken)));
     }
 
     public async Task<bool> SendToClientAsync(string name, Message message, CancellationToken cancellationToken = default)
     {
         Peer? peer; lock (_clients) peer = _clients.Values.FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (peer is null || message.Code == "DFCB" && peer.ProtocolMinor is not >= ControlWire.Minor) return false;
+        if (peer is null || message.Code == "DFCB" && peer.ProtocolMinor is not >= ControlWire.FileClipboardMinor) return false;
         return await TrySendAsync(peer, message, cancellationToken);
     }
 
@@ -256,7 +258,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
     {
         Peer? peer;
         lock (_clients) peer = _fileOfferSources.TryGetValue(request.OfferId, out var sourceId) && _clients.TryGetValue(sourceId, out var source) ? source : null;
-        if (peer?.ProtocolMinor is not >= ControlWire.Minor) return false;
+        if (peer?.ProtocolMinor is not >= ControlWire.FileClipboardMinor) return false;
         return await TrySendAsync(peer, ControlMessages.FileClipboard(FileClipboardMessage.FromRequest(request).Encode()), cancellationToken);
     }
 
@@ -317,7 +319,7 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
         catch { }
         finally
         {
-            var disconnectedFilePeer = !token.IsCancellationRequested && peer is { Name: { } peerName, ProtocolMinor: >= ControlWire.Minor } ? new ControlPeer(peerName, peer.Host, peer.Width, peer.Height) : null;
+            var disconnectedFilePeer = !token.IsCancellationRequested && peer is { Name: { } peerName, ProtocolMinor: >= ControlWire.FileClipboardMinor } ? new ControlPeer(peerName, peer.Host, peer.Width, peer.Height, peer.ProtocolMinor ?? 0) : null;
             lock (_clients)
             {
                 _clients.Remove(id); foreach (var offer in _fileOfferSources.Where(pair => pair.Value == id).Select(pair => pair.Key).ToArray()) _fileOfferSources.Remove(offer);
@@ -341,18 +343,19 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 var info = ControlWire.ReadInfo(message); peer.Width = Math.Max((ushort)1, info.Width); peer.Height = Math.Max((ushort)1, info.Height); await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
             case "DCLP":
                 if (!ControlMessages.TryReadClipboard(message, out var clipboardData)) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                if (ClipboardPayload.Decode(clipboardData, peer.ProtocolMinor == ControlWire.FileClipboardMinor)?.FileOffer is { } atomicOffer) lock (_clients) _fileOfferSources[atomicOffer.Id] = sourceId;
                 ClipboardReceived?.Invoke(clipboardData); await BroadcastExceptAsync(sourceId, message, token); break;
             case "DFCB":
-                if (peer.ProtocolMinor is not >= ControlWire.Minor) break;
+                if (peer.ProtocolMinor is not >= ControlWire.FileClipboardMinor) break;
                 if (!ControlMessages.TryDecodeFileClipboard(message, out var fileClipboard) || fileClipboard is null) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
                 if (fileClipboard.Type == "offer" && fileClipboard.Offer is { } offer) lock (_clients) _fileOfferSources[offer.Id] = sourceId;
-                FileClipboardReceived?.Invoke(fileClipboard); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height), fileClipboard); break;
+                FileClipboardReceived?.Invoke(fileClipboard); if (peer.Name is not null) FileClipboardReceivedFrom?.Invoke(new ControlPeer(peer.Name, peer.Host, peer.Width, peer.Height, peer.ProtocolMinor ?? 0), fileClipboard); break;
         }
     }
 
     private async Task BroadcastExceptAsync(Guid sourceId, Message message, CancellationToken token)
     {
-        Peer[] peers; lock (_clients) peers = _clients.Where(pair => pair.Key != sourceId && (message.Code != "DFCB" || pair.Value.ProtocolMinor is >= ControlWire.Minor)).Select(pair => pair.Value).ToArray();
+        Peer[] peers; lock (_clients) peers = _clients.Where(pair => pair.Key != sourceId && (message.Code != "DFCB" || pair.Value.ProtocolMinor is >= ControlWire.FileClipboardMinor)).Select(pair => pair.Value).ToArray();
         await Task.WhenAll(peers.Select(peer => TrySendAsync(peer, message, token)));
     }
 

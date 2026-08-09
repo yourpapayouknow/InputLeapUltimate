@@ -5,7 +5,9 @@ namespace InputLeap.Core;
 public static class ControlWire
 {
     public const ushort Major = 1;
-    public const ushort Minor = 7;
+    public const ushort Minor = 8;
+    public const ushort FileClipboardMinor = 7;
+    public const ushort AtomicClipboardMinor = 8;
 
     public static Message Hello(ushort major = Major, ushort minor = Minor)
     {

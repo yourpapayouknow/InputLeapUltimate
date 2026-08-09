@@ -21,6 +21,17 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task LoopbackNegotiatesAtomicClipboard18()
+    {
+        var server = new ControlServer(); var client = new ControlClient("windows-test");
+        await server.StartAsync(0); await client.ConnectAsync("127.0.0.1", server.Port);
+        await WaitForAsync(() => server.State == SessionState.Ready && client.State == SessionState.Ready);
+        Assert.AreEqual(8, client.NegotiatedProtocolMinor); Assert.IsTrue(client.SupportsAtomicClipboard);
+        Assert.IsTrue(server.TryGetClipboardPeer(out var peer)); Assert.AreEqual((ushort)8, peer.ProtocolMinor);
+        await client.DisconnectAsync(); await server.StopAsync();
+    }
+
+    [TestMethod]
     public async Task LoopbackSocketsDisableNagle()
     {
         var server = new ControlServer(); var client = new ControlClient("windows-test");
@@ -102,6 +113,23 @@ public sealed class ControlSessionTests
         await server.BroadcastAsync(ControlMessages.FileClipboard(FileClipboardMessage.FromCancel(cancel).Encode())); await Task.Delay(100); Assert.IsFalse(stream.DataAvailable);
         await stream.WriteAsync(new Message("DFCB", [1]).EncodeFramed()); await Task.Delay(100);
         Assert.IsFalse(received); Assert.AreEqual(1, server.ClientCount);
+        await server.StopAsync();
+    }
+
+    [TestMethod]
+    public async Task ServerRoutesRequestsForAtomicFileOffersBackToSource()
+    {
+        var server = new ControlServer(); var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.ClipboardReceived += _ => received.TrySetResult(); await server.StartAsync(0);
+        using var client = new TcpClient(); await client.ConnectAsync(IPAddress.Loopback, server.Port); var stream = client.GetStream();
+        _ = await ReadMessageAsync(stream); await stream.WriteAsync(ControlWire.HelloBack("source", 1, 8).EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.Info(1920, 1080).EncodeFramed()); _ = await ReadMessageAsync(stream); _ = await ReadMessageAsync(stream);
+        var item = new FileClipboardItem(Guid.NewGuid(), "file.txt", FileClipboardItemKind.File, 1); var offer = new FileClipboardOffer(Guid.NewGuid(), [item]);
+        var payload = ClipboardPayload.Encode(new ClipboardSnapshot(FileOffer: offer));
+        await stream.WriteAsync(ControlMessages.Clipboard(0, 1, 0, payload).EncodeFramed()); await received.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var request = new FileClipboardRequest(offer.Id, [item.Id]); Assert.IsTrue(await server.SendFileClipboardRequestToSourceAsync(request));
+        Assert.IsTrue(ControlMessages.TryDecodeFileClipboard(await ReadMessageAsync(stream), out var routed));
+        Assert.AreEqual(request.OfferId, routed?.Request?.OfferId); CollectionAssert.AreEqual(request.ItemIds.ToArray(), routed?.Request?.ItemIds.ToArray());
         await server.StopAsync();
     }
 
