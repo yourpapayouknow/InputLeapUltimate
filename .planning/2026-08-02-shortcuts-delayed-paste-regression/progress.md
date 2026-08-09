@@ -1,0 +1,74 @@
+# Progress
+
+## 2026-08-02
+
+- Verified macOS command execution uses `/bin/zsh` 5.9.
+- Confirmed the workspace is an existing Git repository on `main` before any code change.
+- Restored prior plans and identified the still-open physical delayed-paste acceptance gate.
+- Started Phase 1; no product source has been modified.
+- Read prior memory and rollout evidence for commits `c56e810` and the delayed Explorer OLE path.
+- A remote `pwsh.exe` verification attempt was intercepted by `/usr/bin/bash` and failed before PowerShell started; no Windows product command ran and no prohibited shell fallback was used.
+- Backed up the three new planning files through shell-free SFTP to `F:\Backup\2026-08-02_input-paste-regression`.
+- Queried CodeGraph for both defect flows; confirmed the index is healthy (38 files, 666 nodes, 825 edges) and narrowed the Mac boundaries to input modifier mapping and existing QUIC clipboard flow.
+- Confirmed captured input is serialized into `processCapturedInput`; began comparison with the upstream modifier state model.
+- Located a likely protocol-level modifier bit mismatch in `MacOSKeyMap`; deferred editing until the v3.0.2 table and Windows injection behavior are both verified.
+- Verified the full modifier table against tag `v3.0.2` and enumerated the exact remote Windows source/test files through SFTP without invoking its non-compliant command shell.
+- Downloaded a read-only snapshot of the relevant Windows core/platform source into `/tmp/inputleap-win-20260802` for local inspection.
+- Verified Windows modifier injection logic and found it mirrors Swift's non-upstream bit table; paused any one-sided edit because it would create a new cross-platform regression.
+- Inspected the Windows delayed OLE data object and coordinator; narrowed the unresolved file defect to WinUI clipboard ownership/echo handling and request/completion wiring.
+- Verified the current WinUI path suppresses its own file-clipboard notification and has complete offer→request→QUIC→completion wiring; moved the first-unproven boundary to effective runtime/deployment or Mac-side request handling.
+- Briefly suspected a 1.8 DCLP drop, then disproved it by checking `ControlWire.Minor == 7`; retained the 1.7 DFCB path as the active investigation target.
+- The first patch attempt to correct this note used a progress-file line as findings-file context and failed verification; reapplied with file-specific context.
+- Verified the effective Mac binary, PID, settings, and listeners; found no active Windows control connection at the time of inspection.
+- Inspected both transfer-cache roots; found no artifact proving that today's paste reached DFCB request or QUIC.
+- Verified Windows is configured as the expected TLS client with both clipboard features enabled; persistent runtime logging is disabled.
+- Completed capture/injection source tracing in both directions; no in-source branch drops Control for the native-native pair.
+- Parsed the Windows desktop shortcut and then verified its isolated publish `118219d` matches the current Windows `main` commit; ruled out stale deployment.
+- A combined findings/progress correction first used the progress line as findings context and failed verification; reapplied with correct file scopes.
+- Identified the duplicate generic/side-specific modifier injection sequence that releases Ctrl before ordinary key injection; selected a Windows-only minimal fix pending compliant PowerShell access.
+- Verified the virtual-key distinction against Microsoft Learn and refined the fix to replace generic synthesized modifier keys with left-specific real keys in `SetModifierMask`.
+
+## 2026-08-03
+
+- Restored the task plan, findings, and progress after session compaction.
+- Retried `ssh windows`; it still invoked `/usr/bin/bash`, so the SSH route was stopped again without any Shell fallback.
+- Located the repaired Codex Windows connection and reused its existing test task as a read-only execution bridge; no new task was created.
+- Verified the remote platform as Windows build 26200 / 25H2 and the execution process as PowerShell Core 7.6.1 at `pwsh.exe`.
+- Reverified Windows Git HEAD and preserved the pre-existing `bugunfix.md`, `.codegraph/`, and `UIrefrence/` changes.
+- Used the remote CodeGraph index to confirm all four `SetModifierMask` callers and the closest existing MSTest file.
+- Advanced to Phase 2; no product source has yet been modified.
+- Added one pure MSTest regression for modifier-mask reconciliation. The first assertion form exposed a test-only `HashSet`/`ICollection` compile mismatch; stopped, added `.ToArray()`, and reran successfully.
+- Confirmed the red test failed on the exact old generic virtual keys, then changed only `0x10/0x11/0x12` to `0xA0/0xA2/0xA4` in the shared modifier helper.
+- Focused test passed 1/1; full Windows tests passed 34/34; `InputLeap.Windows.sln` Release build completed with zero warnings and zero errors; `git diff --check` passed.
+- Committed only the two modifier files as `42aee58 fix(win): preserve modifier state for shortcuts`.
+- Published a new self-contained unpackaged win-x64 build into the isolated `42aee58` output directory and verified the required EXE, CoreCLR, WinUI DLL, PRI, hash, and ProductVersion.
+- Backed up the desktop shortcut with matching length/SHA256, updated only its target, and preserved all other shortcut properties after WScript initially rewrote `WorkingDirectory`.
+- Gracefully closed old PID 25716 and launched new PID 35804 from `42aee58` in interactive Session 1 without forced termination.
+- Read-only TCP inspection found no active connection or endpoint for PID 35804; continued diagnosis at the app session-start boundary.
+- Used CodeGraph to prove the WinUI app requires the existing Start entry; invoked the unique visible/enabled Start button exactly once through native UI Automation with no keyboard or mouse simulation.
+- Confirmed the control TCP connection reached ESTABLISHED and mutual TLS 1.3 completed successfully.
+- The later Windows reset, Codex/SFTP outage, ICMP loss, and `No route to host` were caused by the user's scheduled 01:00 shutdown; withdrew the post-TLS handshake defect hypothesis.
+- Ran current Mac control-wire/message fixtures while waiting; all 3 selected tests passed, including the exact control-wire oracle.
+- Paused remote runtime acceptance during the intentional shutdown without changing network state; resume after boot.
+- User confirmed the 01:00 disconnect was an intentional shutdown; corrected the findings and withdrew the handshake-failure hypothesis.
+- Verified the rebooted Windows host is reachable with 0% ping loss and TCP 22 online, but the Codex Windows execution host/task is not yet registered; waiting for the desktop app endpoint before runtime acceptance.
+- User authorized SSH only as a Codex bootstrap. Revalidated after reboot: SSH still runs `/usr/bin/bash` before `pwsh.exe`, and shell-free inspection of `sshd_config` found only the SFTP subsystem. Stopped without launching Codex or using a prohibited Shell fallback.
+- Corrected the Windows Codex model: no Windows project is required; the missing dependency is only a projectless Windows task replacing the lost pre-shutdown `Test task` execution bridge.
+- Verified the Mac InputLeap server is still running and listening on TCP 24800/UDP 24801, ready for immediate runtime acceptance once a Windows task is exposed.
+- Revalidated Windows `sshd_config` through shell-free SFTP after the user supplied the older SSH workflow; it still defines only SFTP and no direct PowerShell subsystem, so no remote command was run through the Bash dispatcher.
+- Verified the user's replacement link runs the remote command and parent process directly under PowerShell Core 7.6.1 `pwsh.exe`; resumed all Windows work through that compliant link.
+- Reverified commit `42aee58`, the deployed shortcut target, and the untouched Windows user changes.
+- Launched the verified client into interactive Session 1 as PID 21160, invoked Start once through native UI Automation, and confirmed Ready/Stop state plus an established TCP control channel to the Mac server.
+- Launched a native Session 1 WinForms probe and drove Ctrl+V and Ctrl+C from Mac CoreGraphics through the actual InputLeap capture path. Both exact-content assertions passed, closing the shortcut acceptance gate.
+- Selected the existing 1492-byte `fixtures/control-wire.txt` fixture and a new empty Windows temp directory for delayed-paste acceptance, recording the source SHA256 and clean transfer-cache baseline.
+- Published the fixture as a Mac file clipboard and confirmed both native pasteboard enumeration and InputLeap's own unified-log reads saw the correct file URL.
+- Inspected the Windows Session 1 clipboard and Explorer paste surface before invoking paste: neither CF_HDROP nor a Paste verb exists, and no new transfer artifact was created. Narrowed the failure to Mac DFCB send routing versus Windows DFCB receive/install, before QUIC.
+- Proved the Mac did send the delayed-file offer and plain-text sync still worked; a high-frequency Windows clipboard sequence trace exposed duplicate self-notifications retracting the OLE object.
+- Added a red sequence-suppression regression, fixed suppression to cover the complete repeated sequence, ran full tests/build, and committed `0e1ac68 fix(win): preserve delayed file clipboard ownership`.
+- Published and deployed `0e1ac68`; native inspection proved the delayed OLE object now remained stable, but it advertised only private OLE formats and Explorer still had no Paste action.
+- Verified the Microsoft `IEnumFORMATETC.Next` contract: `pceltFetched` may be NULL for a one-item request. Added a red test reproducing the current `NullReferenceException` and changed only the fetched-count guard.
+- Focused test passed; full Release verification passed Protocol 8/8, Windows 35/35, Core 59/59, build 0 warnings/0 errors. Committed `69adabf fix(win): expose delayed file format to shell`.
+- Published self-contained `69adabf`, backed up the desktop shortcut, changed only its target, gracefully closed the old process, launched PID 5692 in Session 1, invoked Start through UI Automation, and confirmed Ready plus an established control TCP connection.
+- Reset the Mac clipboard generation from text to the 1492-byte fixture. Before Paste, the destination remained empty and transfer cache remained at 27 items; Windows then exposed `FileDrop`, `HasFileDrop=true`, and Explorer Paste.
+- Invoked the Shell Paste verb. The received `control-wire.txt` is 1492 bytes and its SHA256 exactly matches the Mac source; transfer cache rose to 29 items with the new incoming file.
+- Removed every temporary task/script and the empty temporary directory. Final Windows Git HEAD is `69adabf`; the running app remains connected, and only the user's original `bugunfix.md`, `.codegraph/`, and `UIrefrence/` changes remain.

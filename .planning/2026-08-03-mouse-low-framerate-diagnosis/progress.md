@@ -1,0 +1,184 @@
+# Progress
+
+## 2026-08-03
+
+- Started a separate read-only diagnosis for visibly low-cadence Windows pointer motion after crossing from macOS.
+- Verified local command execution is Zsh 5.9 through explicit `/bin/zsh`.
+- Read prior cursor-lifecycle memory and the `0e61c77` rollout; retained its source/lifecycle map but reopened the physical Mac-to-Windows cadence gate.
+- Queried CodeGraph for the Mac motion path and identified the event-tap callback → `ServerSession.routeCapturedInput` synchronous handoff as the first timing-sensitive seam.
+- Read the exact `routeCapturedInput` body and recorded its synchronous shared-queue wait as the first high-risk cadence boundary pending live measurement.
+- Traced remote motion through `moveOnRemoteScreen` and `sendActiveMousePosition`: one absolute control message and one Network.framework send are created for every captured delta, with no coalescing.
+- Read the full Mac capture loop: main-run-loop event tap, per-event center warp, associated cursor state in both local and remote modes, and no capture-side cadence instrumentation.
+- Completed Phase 1 runtime baseline: exact deployed processes connected, sub-millisecond LAN, zero packet errors, no idle CPU pressure, no Windows Parsec/VNC process, and a 60 Hz virtual primary display.
+- Advanced to Phase 2 structural motion-path tracing.
+- Verified the existing Windows CodeGraph CLI/index and read its built-in command contract; no index mutation is needed.
+- Used the Windows CodeGraph index to inspect the native injector; found direct one-message/one-`SendInput` handling and no downstream timer or frame cap.
+- Traced `RemoteInputApplier.Apply` directly into `WindowsInputInjector.MoveAbsolute`, eliminating WinUI dispatch/render scheduling from the pointer path.
+- Read the exact `DMMV` branch: decode, current virtual bounds, and `SendInput` occur inline with no frame limiter.
+- The guessed `ClientControlSession` symbol name was absent; pivoted to the verified `ApplyRemoteInput` callback instead of repeating the query.
+- Traced `_client.InputReceived` through `WireSessions` to inline decode/injection; ruled out the WinUI dispatcher as a movement bottleneck.
+- Followed `ConnectAsync` to the actual background `ReceiveAsync` method after two guessed event/loop names were not indexed.
+- Read the complete Windows client receive loop and Mac TCP parameter construction. Identified absent `TCP_NODELAY` on one-message-per-motion sends as the leading candidate for bursty low-FPS movement.
+- A tightly filtered passive tcpdump could not start without a sudo password; recorded the failure and moved to unprivileged counters without prompting the user or changing capture privileges.
+- Collected ten unprivileged `nettop` samples. The lossless control socket's 47.91 ms TCP RTT versus 0.714 ms ICMP RTT materially supports delayed ACK/Nagle batching.
+- Verified the Nagle/noDelay semantics against Apple and Microsoft primary documentation; current transport shape is exactly the documented small-message latency hazard.
+- Checked local caches and the official repository tree path for an upstream socket-option comparison; neither exposed the source without expanding scope, so retained current-code/API/runtime evidence.
+- Confirmed `NWProtocolTCP.Options()` reports `noDelay=false` on this Mac and verified DMMV is a tiny coordinate-only frame.
+- Audited queue QoS and App Nap controls: neither is configured; retained background scheduling as a secondary amplifier behind the absent TCP no-delay setting.
+- The first `top` scheduling probe requested unsupported columns; captured the valid column list and corrected the read-only sample.
+- Corrected process sampling and checked unified logs; ruled out sustained CPU starvation and found no InputLeap event-tap timeout evidence.
+# 追加进度（2026-08-03）
+
+- 已用 Apple 官方 API 语义确认当前关联/中心回正方案不是原生解除关联的相对增量捕获方式。
+- 一次限定目录的字面搜索未命中；没有改文件、改配置、重启进程或注入输入。
+- 已完成 Phase 2：从 macOS HID event tap 一直追到 Windows `SendInput`，没有发现 Windows 端计时器、UI 调度或主动限帧。
+- 进入 Phase 3：只用现有连接的被动运行态数据确认第一个异常时序边界。
+- 已定位实际源码目录为 `inputleapultimate/Sources/...`；此前限定目录未命中只是路径层级差异。
+- 已读取远端移动分支精确源码：绝对位置差分、每事件中心 warp、每事件桌面边界读取均已确认；没有使用 CoreGraphics 原生相对 delta 字段。
+- 已确认 `desktopBounds()` 在每个移动事件中枚举并合并全部显示器，是主回调固定开销。
+- Phase 3 完成：在不注入鼠标、不提权抓包的边界内，已取得 TCP RTT、ICMP、错误计数、CPU、事件 tap 日志与显示链路证据；未伪称测得运动期 FPS。
+- Git 核对显示产品源码未改；进入 Phase 4 输出根因排序与未来最小 A/B 验收边界。
+- Phase 4 完成：首要原因锁定为默认 Nagle 与 Windows delayed ACK 对逐事件 12-byte 单向消息的聚合；其余为捕获回调内的次级放大因素。
+- 本轮排查结束，未实施任何产品修复、配置变更、进程重启、网络调整或输入注入。
+
+## 2026-08-03 Repair Session
+
+- User authorized a thorough repair plan and immediate implementation.
+- Re-read the complete planning skill, restored all diagnosis files, and ran session catch-up before editing.
+- Extended the existing plan with Phases 5–10: safety baseline, bidirectional transport fix, build/deploy, physical A/B, conditional hot-path work, and final rollback audit.
+- No product source has been edited yet.
+- Completed the initial Git safety audit on both machines and recorded all pre-existing dirty paths for preservation.
+- Reverified macOS Zsh 5.9 and Windows PowerShell Core 7.6.1 execution; no prohibited shell fallback occurred.
+- Began the Phase 5 CodeGraph audit. The first broad context result was incomplete for transport construction, so the plan records a single narrowed explore call rather than a grep loop.
+- Completed the local CodeGraph structural pass: the Mac transport fix belongs in the single shared `makeControlParameters` constructor and must cover TLS and non-TLS branches.
+- Completed the first Windows CodeGraph pass: initial connect, reconnect, and accepted server sockets are the three no-delay boundaries; focused tests already exist in `ControlSessionTests.cs`.
+- Remote CodeGraph `node --code` was invalid; documented the error and checked the real CLI signature. The next call will omit the flag rather than repeat it.
+- Located the Windows accepted-client boundary structurally at `ControlServer.AcceptAsync`; the remaining read is a narrow CodeGraph file slice for the exact construction lines and adjacent test style.
+- Read the exact accepted-client flow. All three Windows socket boundaries are now known; the CodeGraph file-slice formatting gap was handled with one targeted PowerShell read of the already identified lines.
+- Reviewed both test suites. The repair can reuse existing Core/ControlSession test files and loopback infrastructure; no new package, test project, or dependency is needed.
+- Ran unmodified baselines: Windows focused ControlSession suite passed 13/13; Mac package built but an existing folder-archive subprocess test stalled, now under read-only isolation.
+- Confirmed the Mac stall has no surviving archive child process. The baseline runner will be stopped and transport-focused tests will be used until the unrelated archive-suite defect is separately addressed.
+- Gracefully terminated only the test runner started by this session (exit 143); the formal InputLeap application and its listener were not touched.
+- Enumerated Swift test specifiers using the documented CLI. The transport-focused Mac baseline will run the complete `InputLeapTests.CoreTests` group.
+- Mac transport-focused baseline passed 14/14. Verified the exact Network.framework initializer in the installed SDK; Phase 5 is complete and Phase 6 implementation begins.
+- Confirmed the existing Mac test imports and Windows test-access boundary. Tests will assert live transport options without adding public APIs or a new test dependency.
+- Added the Mac no-delay regression check first and observed the required red state: 1 test failed because `noDelay` was `false`.
+- Implemented the shared Mac transport fix and reran the focused test successfully (1/1).
+- Added and transferred the Windows loopback socket-policy test. Its first run was blocked before execution by a macOS AppleDouble transfer artifact; cleanup is scoped to that newly created file.
+- Removed the scoped transfer artifact and observed the required Windows red state: the real connected client socket reported `NoDelay=false`.
+- Added reconnect-path coverage, implemented the three Windows native no-delay assignments, transferred with AppleDouble suppression, and passed both focused tests (2/2).
+- Audited both diffs and worktree status. Changes remain limited to four intended source/test files across the two repositories, with no whitespace errors or user-file overlap.
+- Completed broad post-fix regressions: Mac 65/65 (one known pre-existing archive-cancellation test skipped) and Windows Core 61/61 passed. Solution-level Windows tests remain.
+- Ran the complete Windows solution test matrix successfully (104/104). Phase 6 is complete; Phase 7 build/publish/deploy begins.
+- Started Phase 7 by inventorying existing Mac build surfaces. No custom source-level packager is indexed, so the next step is to read only the repository's existing packaging metadata/instructions.
+- Enumerated exact build-related files. An unmatched README glob was rejected by Zsh and logged; the follow-up will use exact known paths.
+- Read the existing Mac/Windows implementation plans and package manifest. Identified the accepted Release gates and the existing Debug app bundle as the packaging layout oracle.
+- Built the Mac product in Release successfully and verified all resources needed to assemble the existing approved `.app` layout are present.
+- Assembled a separate Release `.app`, but strict codesign verification caught an unsealed root resource bundle inherited from the Debug layout. Deployment paused; the active app remains untouched while the exact SwiftPM lookup path is checked.
+- Followed the generated accessor, removed only the redundant root copy from the new Release app, re-signed, and passed strict verification. The active Debug app is still untouched.
+- Completed Windows restore/build/publish for win-x64 and win-arm64 successfully without replacing the old `69adabf` deployment or shortcut.
+- Recovered the verified Session 1 launch/UIA acceptance sequence from the prior rollout. Deployment will use a temporary interactive task, verify the real window, invoke exactly one `StartButton`, then remove the task.
+- Switched Mac from old Debug PID 58219 to Release PID 58517. Release launch is healthy but awaiting Accessibility authorization; Computer Use's first read-only inspection failed at its native pipe before acting.
+- Recovered Computer Use, inspected InputLeap and System Settings, and confirmed both existing InputLeap Accessibility toggles are already enabled. No privacy/security toggle was changed; a clean Release restart is next.
+- Restarted the Release process cleanly as PID 59915. Two subsequent InputLeap Computer Use reads timed out; logged the failure and stopped repeating that UI route.
+## 2026-08-03 deployment gate update
+
+- Confirmed the rebuilt Mac Release process remains alive but has no TCP listener while Accessibility startup gating is active.
+- Confirmed the old Debug app's ad-hoc designated requirement is cdhash-bound, so replacing its executable would also invalidate the existing authorization.
+- Next: restore the authorized Debug server only as a temporary baseline, deploy/start the new Windows x64 publish in Session 1, then complete the Mac Release authorization and physical A/B.
+- Stopped the gated Release process and launched the unchanged, previously authorized Debug bundle as PID 61234 for the temporary Windows-deployment baseline.
+- Reconnected to the existing Computer Use session; the native desktop-control surface is available for the baseline Start action.
+- Computer Use identifies the running replacement app as bundle id `org.input-leap.InputLeapUltimate`; the historical original InputLeap entry (`input-leap`) is not running.
+- Reconfirmed the Computer Use contract for path/bundle targeting and fresh accessibility indices before operating the Debug Start button.
+- Debug and Release share a bundle id, so UI automation must target their full bundle paths. The Debug path inspection hit a closed native pipe and is queued for one clean-session retry.
+- Resetting and bootstrapping the Computer Use runtime recovered the pipe. The authorized Debug UI is ready in server mode at 10.1.1.1 and exposes enabled Start button index 17.
+- Invoked Debug Start exactly once. UI now reports `InputLeap 正在运行`, the button changed to Stop, and PID 61234 is listening on TCP 24800.
+- Mac worktree remains limited to the two intended code/test files plus the pre-existing `plan_mac.md` and this session's `.planning/` records.
+- Windows SSH execution is reconfirmed on PowerShell Core 7.6.1 (`pwsh.exe`) with active Explorer Session 1.
+- Found an old x64 InputLeap process (PID 5692) in Session 1 at the previous `69adabf` build path with no visible main window. It will be stopped by exact PID before launching the new non-overwriting publish.
+- Stopped only the verified old PID 5692 and launched the new x64 publish through a temporary limited, interactive Session 1 scheduled task. New PID 9400 is alive, responsive, and running from the exact `artifacts\mouse-nodelay-20260803\win-x64` path.
+- The temporary task was removed. PID 9400 still reports a zero main-window handle, so the next check is scoped WinUI diagnostics/UI Automation rather than relaunching or changing the shortcut.
+- Session 1 UI Automation found the visible `InputLeap` window despite `MainWindowHandle=0`, found exactly one visible enabled `StartButton`, and invoked it once. The automation task and result file were both removed.
+- The new Windows PID 9400 now owns a TCP state 5 (Established) connection from 10.1.1.2 to the Mac baseline server at 10.1.1.1:24800. Mac PID 61234 remains listening.
+- Read-only Session 1 UI Automation confirms the new Windows client reports `InputLeap control channel is ready.` and exposes an enabled visible `StopButton`. All temporary UIA artifacts were cleaned up.
+- Cleanly stopped the temporary Mac Debug server through its UI; it now reports `InputLeap 未运行`. The connected Windows Release client remains in place for reconnect verification.
+- Terminated the stopped Debug process and launched the repaired Release as PID 63880. Its first exact-path Computer Use inspection timed out, so the next attempt changes the targeting method instead of repeating the failed call.
+- Running-app discovery/display-name targeting also timed out for Release PID 63880. Computer Use retries are stopped for this PID; Windows remains deployed and waiting for reconnect.
+- Read-only System Settings inspection confirms two visible InputLeap Accessibility entries are currently on, but cannot distinguish their paths. CodeGraph confirms no existing non-UI autostart route.
+- Final diff review remains surgical: Mac touches only `ControlTLS.swift` plus its test; Windows touches only `ControlSessions.cs` plus its tests. Pre-existing user changes remain unstaged.
+- Created rollback checkpoints after all automated gates passed: Mac commit `2985e21` and Windows commit `0dc507d`, both titled `Fix control channel mouse latency`.
+- Mac commit left only `.planning/` and the user's pre-existing `plan_mac.md` untracked. Windows commit preserved `bugunfix.md`, `.codegraph/`, `UIrefrence/`, and build `artifacts/` outside the commit.
+- Sent a normal reopen event to the existing Release PID 63880 to restore its SwiftUI `WindowGroup` if it was hidden; this is a changed UI state, so one final scoped Computer Use inspection is justified.
+- After one Computer Use runtime reset, the repaired Release UI became readable. Invoking its enabled Start button reproduced the explicit Accessibility refusal, proving the remaining gate is TCC identity rather than a crash, listener bug, or hidden window.
+- User explicitly approved refreshing the two InputLeap Accessibility grants and authorized continuation. Computer Use will perform the UI actions; no user-operated UI is required.
+- Restored the full active plan, progress, and findings. Session catch-up reported only two unsynchronized tool events; a scoped Git diff-stat check will verify no product change is missing before UI work resumes.
+- Catch-up verification is clean: no tracked product diff remains after commits; only `.planning/` and the user's pre-existing `plan_mac.md` are untracked.
+- Refreshed the prior InputLeap deployment memory: retain Session 1/UIA/TCP acceptance checks and do not confuse duplicate Launch Services entries with distinct installed products.
+- Computer Use read both InputLeap Accessibility toggles as on. Clicking the first approved toggle triggered macOS authentication before any state change; the sheet requires Touch ID or the account password.
+- Inspected the password branch without entering data; it has no automatic authorization path. Cancelled it cleanly, leaving both permissions unchanged.
+- Reopened the approved first-toggle change and left macOS at the Touch ID authorization sheet. A 15-second observation showed no authorization completion; no permission state has changed yet.
+- The Touch ID sheet later fell back to password entry. System Settings changed concurrently before the attempted cancel, so Computer Use discarded the stale action and re-read the page; both InputLeap toggles remain on.
+- User requested continuation after the Touch ID handoff. Revalidated `/bin/zsh` and reloaded the planning/Computer Use contracts before reading fresh UI state.
+- Restored the active plan and reran catch-up. The single reported unsynchronized tool event introduced no tracked diff; only `.planning/` and the user's pre-existing `plan_mac.md` remain untracked.
+- Touch ID authorization succeeded: fresh System Settings state showed the first InputLeap grant off. Computer Use re-enabled it successfully without another prompt; first grant refresh is complete.
+- Refreshed the second InputLeap grant off→on during the same authorized window. Both visible InputLeap Accessibility entries now report on.
+- Verified old repaired Release PID 63880 had no listener, terminated it cleanly, and relaunched the exact repaired bundle as PID 90048 after the grant refresh.
+- Resetting Computer Use recovered one transient pipe closure. The relaunched repaired Release UI was healthy, but Start still returned the explicit Accessibility refusal after both existing grants were refreshed.
+- Dismissed the denial alert and returned to the unchanged Accessibility list. The Add button is available; adding the exact repaired Release bundle is now the remaining security-sensitive action.
+- Opened the Add file picker and invoked its native Go-to-Folder path field. It is ready to replace the stale Debug path with the exact Release app path; no permission has been added yet.
+- File picker now has the exact repaired Release `InputLeap.app` selected at `/Users/mac/codexproj/InputleapUltimate/inputleapultimate/.build/arm64-apple-macosx/release/InputLeap.app`; the enabled `打开` button is the final action that will add persistent Accessibility access.
+- User clarified that full access is enabled and that repeated turn breaks harm efficiency. Treat the clarification as the requested action-time confirmation for the already staged exact Release addition, then continue continuously through automated deployment and validation.
+- The first Open click used the wrong Computer Use argument name (`target`) and was rejected before any UI change; re-read the skill API and retried with `element_index`.
+- Added the exact repaired Release bundle through the Accessibility picker. System Settings returned to the list with both visible `InputLeap.app` grants on and no further authentication prompt.
+- Verified the old repaired Release PID 90048 still had no listener, terminated only that exact path-matched PID, and relaunched the same bundle as PID 94594.
+- The first post-relaunch exact-path UI read hit one closed Computer Use native pipe before returning state; reset-and-bootstrap is the single recovery path, not a repeated identical retry.
+- Reset/bootstrap recovered Computer Use. PID 94594's exact Release UI loaded normally with an enabled Start button.
+- Clicking Start still reproduced the same Accessibility refusal after exact-bundle addition. The remaining issue is stale/mismatched TCC code identity, not UI launch, app crash, or TCP startup.
+- Confirmed the running Release is ad-hoc signed with designated requirement `cdhash 0bd32b9a72bb8f11136df0136bca60a1c448bb53`; rebuilding at the same path changes this identity. Direct read-only TCC database inspection was denied by macOS, so no database file was modified.
+- Dismissed the refusal alert. The minimal next repair is a bundle-id-scoped Accessibility reset followed by re-adding only the exact current Release, which replaces the stale cdhash record without touching unrelated privacy grants.
+- Stopped only Release PID 94594 and ran `/usr/bin/tccutil reset Accessibility org.input-leap.InputLeapUltimate`; macOS reported success for both stale matching records.
+- Fresh Accessibility state now shows only the unrelated InputLeap entry remaining. Reopened Add; the picker is already at the current Release directory and shows the exact `InputLeap.app` ready for selection.
+- Selected and added the exact current Release after the scoped reset. Fresh System Settings state now shows two InputLeap entries again, both on: the unrelated existing entry plus the newly recreated current cdhash grant.
+- Launched the cleanly authorized Release as PID 95549. Its first UI read hit the known native-pipe closure after app relaunch; one reset/bootstrap will recover before the Start/acceptance check.
+- Reset/bootstrap recovered the UI. Invoked Start once on PID 95549; it now reports `InputLeap 正在运行。`, shows the secure-connection icon, and exposes Stop instead of any Accessibility alert.
+- Verified Mac PID 95549 is listening on TCP 24800.
+- Revalidated Windows execution as PowerShell Core 7.6.1 through `pwsh.exe`; PID 9400 still matches the new x64 artifact and owns an Established `10.1.1.2:54300 -> 10.1.1.1:24800` connection.
+- Session 1 read-only UI Automation confirms Windows reports `InputLeap control channel is ready.`, Stop is visible, and Start is hidden. The temporary task/result were removed.
+- A 20-second Session 1 cursor sampler completed and cleaned up, but recorded no Windows cursor changes because no physical mouse movement occurred during the window. It proves the sampler works but provides no frame-cadence verdict; physical A/B remains the only open acceptance gate.
+- Final automated audit: Mac HEAD is `2985e21`, PID 95549 still listens on 24800, and only `.planning/` plus the user's pre-existing `plan_mac.md` are untracked.
+- Windows HEAD is `0dc507d`, PID 9400 remains Established to Mac, no temporary Codex scheduled tasks/results remain, and the user's pre-existing `bugunfix.md`, `.codegraph/`, `UIrefrence/`, plus build `artifacts/` remain untouched outside the commit.
+- User completed physical A/B: clipboard and delayed file paste pass; pointer stutter is basically fixed; Windows-side pointer acceleration still feels absent.
+- Closed Phase 8 with that evidence and opened Phase 9. The next action is CodeGraph-first tracing of delta extraction, remote-coordinate accumulation, scaling, and native Windows injection before any source edit.
+- Completed the local CodeGraph context/explore pass for the motion curve. It narrows the repair boundary to Mac captured delta/warp semantics versus Windows absolute injection; no source edit has been made.
+- Read the exact Mac capture/accumulation bodies after CodeGraph identified them. The first remote CodeGraph command used a stale wrapper path and failed before querying; the next action will locate the existing wrapper once rather than repeat it.
+- Remote file enumeration confirmed there is no repository-local wrapper. `Get-Command` resolved the valid PowerShell-native CodeGraph wrapper at `D:\AppData\Roaming\npm\codegraph.ps1`; structural Windows inspection can resume through that exact path.
+- The corrected remote CodeGraph call shows `RemoteInputApplier.Apply -> WindowsInputInjector.MoveAbsolute`, whose flags bypass Windows acceleration. Official InputLeap v3.0.2 macOS capture follows the same broad recenter/delta model; next check is reuse of the protocol's existing relative-motion path, not custom acceleration code.
+- Remote CodeGraph `Apply` source proves DMRM already routes to native `MoveRelative`; local CodeGraph finds the matching Mac protocol case. The two extra remote `search` attempts were unsupported and are logged; no raw grep loop will replace them.
+- CodeGraph impact places the fix at the existing `moveOnRemoteScreen` boundary with direct coverage in `CoreTests`. The planned behavior is absolute `CINN` on entry, relative `DMRM` during remote motion, and unchanged internal absolute tracking for topology decisions.
+- Exact tests/protocol source show DMRM is wire-ready, but review identified a topology invariant: native Windows acceleration would desynchronize the actual cursor from Mac `activeX/activeY`. Implementation is paused until the official relative-motion semantics or a safer absolute-path root cause is established.
+- Official InputLeap documentation confirms relative mouse messages are intended only while the cursor is locked to a screen, so the unlocked DMMV path remains required. Shifted diagnosis to live DPI/coordinate-unit measurement before any code change.
+- CodeGraph found no hidden scale helper to reuse. The next step is a read-only live comparison of macOS logical/pixel display geometry and Windows virtual-desktop pixels/effective DPI.
+- Measured macOS as 2993x1253 logical over 5986x2506 backing pixels. Rejected the SSH-session Windows geometry as session-scoped `WinDisc`; next probe will execute in logged-in Session 1 and clean up its temporary task/result.
+- Session 1 measurement completed and cleaned up: Windows is 3440x1440 at 120 DPI; Mac is 2993x1253 points at 2x backing scale. The remaining decision is which existing/native coordinate invariant the product should preserve, not whether a unit mismatch exists.
+- Compared exact lifecycle semantics to official v3.0.2 and rejected changing cursor association: both upstream and this project keep association enabled during hidden/remote capture. Coordinate normalization remains the only evidence-backed repair candidate.
+- Read the full official secondary-motion routine: ordinary unlocked motion is intentionally 1:1 absolute there as well. Deferred scaling until the local event-delta/recenter implementation has been checked line-for-line for a true parity defect.
+- Completed exact local capture/recenter comparison. No true parity defect was found; the only remaining evidence-backed cause is the coordinate-scale discontinuity between the 2993x1253 Mac logical space and 3440x1440 Windows pixel space.
+- Located existing `ServerSession.normalized`/`scaled` coordinate helpers while tracing the correct local-motion member names. Next step is to reuse them if their existing edge-mapping semantics fit delta scaling.
+- Confirmed the shared core already retains source bounds and target bounds. No protocol/UI/Windows change is needed for normalized travel; remaining design work is limited to bias-free fractional scaling at `moveOnRemoteScreen` plus transition reset coverage.
+- Rejected the initial normalized-travel implementation after reading the direct grid-routing test: screen-resolution ratios are not motion gain and would break existing semantics on mismatched resolutions. Returned to measuring source platform gain/backing units before selecting the smallest correction.
+- Recorded both OS pointer settings and searched the official project families for a native prior fix. No reusable acceleration implementation exists; avoid a custom curve. Next investigate whether macOS already exposes an adjusted/unaccelerated delta field that the current location-difference port is mishandling.
+- SDK headers and current upstream source do not support replacing location deltas with `kCGMouseEventDeltaX/Y`; upstream remains unchanged. The repair now needs a narrowly scoped, testable gain normalization rather than a capture API swap.
+- Started a 20-second listen-only CoreGraphics sampler to compare event delta fields with location differences and verified the app is already operating in 2x Retina logical geometry. No input injection or settings change is involved.
+- Completed the live sampler: the Mac accelerated displacement survives capture. Rejected DINF-per-move feedback after reading its handler side effects. Next inspect the full existing protocol enum for a dedicated cursor-position acknowledgement before considering any extension.
+- The broad CodeGraph protocol-context query ranked framing utilities but not `Message`; exact structural search located the enum at `Message.swift:3`. Next read that one enum directly and do not repeat the broad query.
+- Confirmed no cursor-feedback message exists and rejected a new relative-motion protocol as oversized. Shifted to auditing whether the Windows WinUI port reports physical pixels where the original/native protocol path expected DPI-virtualized logical coordinates.
+- Upstream manifest audit confirmed PerMonitor DPI awareness, so physical absolute coordinates are inherited behavior, not a porting error. Proceed only with a focused Windows logical-coordinate normalization test/implementation, explicitly preserving CINN/DMMV topology and DMRM semantics.
+- Windows CodeGraph found the exact shared bounds type and two boundary callers. Next read those files plus existing coordinate tests, then add a red test proving 120-DPI protocol coordinates map 2752 logical units across all 3440 physical pixels while relative DMRM remains untouched.
+- Read the exact native bounds/injector/tests. Planned one pure helper regression at 120 DPI plus identity/negative-origin coverage; product changes stay at the existing desktop-info and absolute-apply boundaries. Verify Git state before writing the red test.
+- Verified the native API contract and clean intended source baseline. Begin red-test-first Windows edit; preserve all recorded user/build dirt.
+- Added the two focused Windows coordinate tests and observed the expected red compile failure. Implement the pure mapping plus the two existing CINN/DMMV and desktop-info boundary calls now.
+- Applied the production patch after exact-context validation and passed focused `VirtualDesktopCoordinatesTests` 4/4 in Release. Proceed to diff/whitespace audit, Windows solution tests, Release publish, commit, and Session 1 deployment.
+- Completed first diff audit. Before broad tests, add the one-line single-monitor guard so mixed-DPI multi-monitor users retain prior behavior rather than receiving an invalid global scale.
+- Added and documented the single-monitor guard, passed all 106 tests, built WinUI Release cleanly, and published the new x64 artifact. Stage only the four intended source/test files and create the rollback commit before live Session 1 deployment.
+- Created commit `87b0568`, launched the new x64 artifact as Session 1 PID 29604, clicked Start through UI Automation, and reached Ready. Perform final socket/DPI/task/worktree audit; physical acceleration feel is then the only remaining acceptance gate.
+- Final automated audit passed: deployed code computes 3440x1440/120 DPI -> 2752x1152, TCP is Established, Mac listener is healthy, and temporary tasks/results are gone. Phase 9 implementation/deployment is complete; only physical pointer-feel and cross-edge A/B remain.
