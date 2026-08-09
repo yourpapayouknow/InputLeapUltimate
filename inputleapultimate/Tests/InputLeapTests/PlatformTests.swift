@@ -204,6 +204,16 @@ struct PlatformTests {
                 expectedDirectoryName: "Project"
             )
         }
+        try MacOSFolderArchive.validateZIPEntries(
+            "zipinfo-garbled-root/file.txt\n",
+            expectedDirectoryName: "量化交易绕不开的开源库"
+        )
+        #expect(throws: MacOSFolderArchiveError.invalidArchive) {
+            try MacOSFolderArchive.validateZIPEntries(
+                "Project/file.txt\nOther/file.txt\n",
+                expectedDirectoryName: "Project"
+            )
+        }
         #expect(throws: MacOSFolderArchiveError.invalidArchive) {
             try MacOSFolderArchive.validateZIPEntryAttributes(
                 "lrwxr-xr-x  3.0 unx 4 bx stor 24-Jul-24 01:00 Project/link"

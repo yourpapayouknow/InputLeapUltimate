@@ -116,17 +116,21 @@ public enum MacOSFolderArchive {
 
     static func validateZIPEntries(
         _ listing: String,
-        expectedDirectoryName: String
+        expectedDirectoryName _: String
     ) throws {
         let entries = listing.split(separator: "\n", omittingEmptySubsequences: true)
         guard !entries.isEmpty else { throw MacOSFolderArchiveError.invalidArchive }
+        let root = entries[0]
+            .replacingOccurrences(of: "\\", with: "/")
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .first
 
         for entry in entries {
             let path = entry.replacingOccurrences(of: "\\", with: "/")
             let components = path.split(separator: "/", omittingEmptySubsequences: true)
             guard !path.hasPrefix("/"),
                   !components.isEmpty,
-                  components.first == Substring(expectedDirectoryName),
+                  components.first == root,
                   components.allSatisfy({ $0 != "." && $0 != ".." && !$0.contains(":") })
             else {
                 throw MacOSFolderArchiveError.invalidArchive
