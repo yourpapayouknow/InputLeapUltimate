@@ -46,7 +46,7 @@ internal sealed class Service
     {
         while (!Stop.WaitOne(0))
         {
-            try { if (_process.hProcess == IntPtr.Zero || GetExitCodeProcess(_process.hProcess, out var code) && code != 259) StartClient(); } catch (Exception error) { Log($"launch failed: {error}"); }
+            try { if (_process.hProcess == IntPtr.Zero) StartClient(); else if (GetExitCodeProcess(_process.hProcess, out var code) && code != 259) { Log($"client exited code={code}"); CloseProcessHandles(); } } catch (Exception error) { Log($"launch failed: {error}"); }
             await Task.Delay(1000);
         }
     }
