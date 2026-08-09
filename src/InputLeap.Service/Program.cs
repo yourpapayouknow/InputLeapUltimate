@@ -44,10 +44,10 @@ internal sealed class Service
 
     private static async Task Monitor()
     {
+        Log("service running; no GUI client is launched because the current core is hosted by MainPage");
         while (!Stop.WaitOne(0))
         {
-            try { if (_process.hProcess == IntPtr.Zero) StartClient(); else if (GetExitCodeProcess(_process.hProcess, out var code) && code != 259) { Log($"client exited code={code}"); CloseProcessHandles(); } } catch (Exception error) { Log($"launch failed: {error}"); }
-            await Task.Delay(1000);
+            await Task.Delay(5000);
         }
     }
 
