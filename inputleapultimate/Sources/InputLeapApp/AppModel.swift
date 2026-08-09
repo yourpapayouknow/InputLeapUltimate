@@ -580,19 +580,28 @@ final class AppModel: ObservableObject {
                 delayedCacheDirectory: Self.incomingFileTransferCacheDirectory,
                 identity: security.identity,
                 trustedPeerCertificateSHA256: security.trustedFingerprints,
-                onFileReceived: { [weak self, lazyFilePasteCoordinator] transferID, url in
+                onFileReceived: { [lazyFilePasteCoordinator] transferID, url in
                     guard let transferID,
                           let item = lazyFilePasteCoordinator.item(for: transferID),
                           item.kind == .directory else {
                         lazyFilePasteCoordinator.complete(transferID: transferID, url: url)
                         return
                     }
-                    Task { @MainActor [weak self] in
-                        self?.startFolderExtraction(
-                            transferID: transferID,
-                            archiveURL: url,
-                            directoryName: item.name
-                        )
+                    Task.detached {
+                        do {
+                            let extractedURL = try await MacOSFolderArchive.extractZIP(
+                                at: url,
+                                into: url.deletingLastPathComponent()
+                                    .appendingPathComponent("expanded", isDirectory: true),
+                                expectedDirectoryName: item.name
+                            )
+                            lazyFilePasteCoordinator.complete(
+                                transferID: transferID,
+                                url: extractedURL
+                            )
+                        } catch {
+                            lazyFilePasteCoordinator.fail(transferID: transferID)
+                        }
                     }
                 }
             )
@@ -952,36 +961,6 @@ final class AppModel: ObservableObject {
                 }
             )
         }
-    }
-
-    private func startFolderExtraction(
-        transferID: UUID,
-        archiveURL: URL,
-        directoryName: String
-    ) {
-        delayedFileTransferTasks.removeValue(forKey: transferID)?.task.cancel()
-        let token = UUID()
-        delayedFileTransferTasks[transferID] = (
-            token,
-            Task { [weak self] in
-                guard let self else { return }
-                defer { finishDelayedFileTransfer(itemID: transferID, token: token) }
-                do {
-                    let extractedURL = try await MacOSFolderArchive.extractZIP(
-                        at: archiveURL,
-                        into: archiveURL.deletingLastPathComponent()
-                            .appendingPathComponent("expanded", isDirectory: true),
-                        expectedDirectoryName: directoryName
-                    )
-                    lazyFilePasteCoordinator.complete(
-                        transferID: transferID,
-                        url: extractedURL
-                    )
-                } catch {
-                    lazyFilePasteCoordinator.fail(transferID: transferID)
-                }
-            }
-        )
     }
 
     private func finishDelayedFileTransfer(itemID: UUID, token: UUID) {

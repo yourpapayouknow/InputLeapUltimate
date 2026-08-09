@@ -169,14 +169,19 @@ public enum MacOSFolderArchive {
         process.currentDirectoryURL = currentDirectoryURL
         process.standardOutput = output
         process.standardError = output
+        let terminated = AsyncStream<Void> { continuation in
+            process.terminationHandler = { _ in
+                continuation.yield()
+                continuation.finish()
+            }
+        }
         try Task.checkCancellation()
         try process.run()
         let worker = Task.detached(priority: .utility) {
-            let data = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return data
+            output.fileHandleForReading.readDataToEndOfFile()
         }
         let data = try await withTaskCancellationHandler(operation: {
+            for await _ in terminated { break }
             let data = await worker.value
             try Task.checkCancellation()
             return data
