@@ -7,7 +7,7 @@ Service.Run();
 
 internal sealed class Service
 {
-    private const string Name = "InputLeap";
+    private const string Name = "InputLeapUltimate";
     private const int ServiceWin32OwnProcess = 0x10, ServiceAutoStart = 2, ServiceErrorNormal = 1, ServiceControlStop = 1, ServiceRunning = 4, ServiceStartPending = 2, ServiceStopped = 1;
     private static readonly ManualResetEvent Stop = new(false);
     private static SERVICE_STATUS_HANDLE _statusHandle;
@@ -24,7 +24,7 @@ internal sealed class Service
     {
         var scm = OpenSCManager(null, null, 0xF003F); if (scm == IntPtr.Zero) throw new Win32Exception();
         var servicePath = Environment.ProcessPath!;
-        var service = CreateService(scm, Name, "InputLeap", 0xF01FF, ServiceWin32OwnProcess, ServiceAutoStart, ServiceErrorNormal, $"\"{servicePath}\" \"{clientPath}\"", null, IntPtr.Zero, null, null, null);
+        var service = CreateService(scm, Name, "InputLeap Ultimate", 0xF01FF, ServiceWin32OwnProcess, ServiceAutoStart, ServiceErrorNormal, $"\"{servicePath}\" \"{clientPath}\"", null, IntPtr.Zero, null, null, null);
         if (service == IntPtr.Zero) throw new Win32Exception();
     }
 
