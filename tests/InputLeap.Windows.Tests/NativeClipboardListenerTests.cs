@@ -21,4 +21,16 @@ public sealed class NativeClipboardListenerTests
         CollectionAssert.AreEqual(new[] { "local.txt" }, local?.ToArray());
         Assert.AreEqual(1, reads);
     }
+
+    [TestMethod]
+    public void EmptyFileSnapshotDoesNotPublishFileChange()
+    {
+        using var listener = new NativeClipboardListener(0);
+        var fileChanges = 0;
+        listener.FilesChanged += _ => fileChanges++;
+
+        listener.PublishChange(null, []);
+
+        Assert.AreEqual(0, fileChanges);
+    }
 }

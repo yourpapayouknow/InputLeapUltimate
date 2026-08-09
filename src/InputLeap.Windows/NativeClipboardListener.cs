@@ -66,6 +66,12 @@ public sealed class NativeClipboardListener : IDisposable
         return readPaths();
     }
 
+    internal void PublishChange(string? text, IReadOnlyList<string>? paths)
+    {
+        if (text is not null && _echoGuard.ShouldPublish(text)) TextChanged?.Invoke(text);
+        if (paths is { Count: > 0 }) FilesChanged?.Invoke(paths);
+    }
+
     public void Dispose()
     {
         if (_attached) { RemoveClipboardFormatListener(_window); RemoveWindowSubclass(_window, SubclassProcedure, 1); _attached = false; }
@@ -76,10 +82,9 @@ public sealed class NativeClipboardListener : IDisposable
     {
         if (message == WmClipboardUpdate && GCHandle.FromIntPtr(reference).Target is NativeClipboardListener listener)
         {
-            var text = WindowsTextClipboard.GetText();
-            if (text is not null && listener._echoGuard.ShouldPublish(text)) listener.TextChanged?.Invoke(text);
             var paths = listener.ReadChangedFiles(FileClipboardOfferSource.ReadClipboardPaths);
-            if (paths is not null) listener.FilesChanged?.Invoke(paths);
+            var text = WindowsTextClipboard.GetText();
+            listener.PublishChange(text, paths);
         }
         return DefSubclassProc(window, message, wParam, lParam);
     }

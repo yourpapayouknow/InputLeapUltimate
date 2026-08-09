@@ -163,6 +163,7 @@ public sealed partial class MainPage : Page
     private async void SendClipboardAsync(string text)
     {
         if (!_settings.ClipboardSharingEnabled) return;
+        ClearFileClipboardState();
         var sequence = unchecked(++_clipboardSequence); var data = TextClipboardCodec.Encode(text);
         try
         {
