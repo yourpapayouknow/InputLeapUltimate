@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using InputLeap.Protocol;
 
 namespace InputLeap.Windows;
 
@@ -21,6 +22,7 @@ public sealed class NativeClipboardListener : IDisposable
 
     public event Action<string>? TextChanged;
     public event Action<IReadOnlyList<string>>? FilesChanged;
+    public event Action<ClipboardImage>? ImageChanged;
 
     public bool Attach()
     {
@@ -35,6 +37,15 @@ public sealed class NativeClipboardListener : IDisposable
         _echoGuard.MarkRemote(text);
         if (WindowsTextClipboard.SetText(text)) return true;
         _echoGuard.ClearPending();
+        return false;
+    }
+
+    public bool TrySetRemoteImage(ClipboardImage image)
+    {
+        SuppressNextFileChange();
+        if (WindowsImageClipboard.SetImage(image)) return true;
+        Interlocked.Exchange(ref _suppressFileChange, 0);
+        Interlocked.Exchange(ref _suppressedFileSequence, -1);
         return false;
     }
 
@@ -66,10 +77,11 @@ public sealed class NativeClipboardListener : IDisposable
         return readPaths();
     }
 
-    internal void PublishChange(string? text, IReadOnlyList<string>? paths)
+    internal void PublishChange(string? text, IReadOnlyList<string>? paths, ClipboardImage? image = null)
     {
+        if (paths is { Count: > 0 }) { FilesChanged?.Invoke(paths); return; }
+        if (image is not null) { ImageChanged?.Invoke(image); return; }
         if (text is not null && _echoGuard.ShouldPublish(text)) TextChanged?.Invoke(text);
-        if (paths is { Count: > 0 }) FilesChanged?.Invoke(paths);
     }
 
     public void Dispose()
@@ -83,8 +95,10 @@ public sealed class NativeClipboardListener : IDisposable
         if (message == WmClipboardUpdate && GCHandle.FromIntPtr(reference).Target is NativeClipboardListener listener)
         {
             var paths = listener.ReadChangedFiles(FileClipboardOfferSource.ReadClipboardPaths);
-            var text = WindowsTextClipboard.GetText();
-            listener.PublishChange(text, paths);
+            if (paths is null) return DefSubclassProc(window, message, wParam, lParam);
+            var image = paths.Count == 0 ? WindowsImageClipboard.GetImage() : null;
+            var text = paths.Count == 0 && image is null ? WindowsTextClipboard.GetText() : null;
+            listener.PublishChange(text, paths, image);
         }
         return DefSubclassProc(window, message, wParam, lParam);
     }
