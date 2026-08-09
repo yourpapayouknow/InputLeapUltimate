@@ -39,6 +39,7 @@ public sealed partial class MainPage : Page
         try { _settings = _settingsStore.Load(); } catch { }
         try { WindowsStartupShortcut.Sync(_settings.AutoStart); } catch { }
         _loadingSettings = true;
+        UacControlToggle.IsChecked = WindowsSecureDesktopService.IsRunning;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; UpdateRoleControlAvailability(); ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
         ConfigClipboardToggle.IsChecked = _settings.ClipboardSharingEnabled; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; ConfigServerFileTransferToggle.IsChecked = _settings.FileTransferEnabled; TlsToggle.IsChecked = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
         FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; AutoStartToggle.IsChecked = _settings.AutoStart; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
@@ -64,6 +65,14 @@ public sealed partial class MainPage : Page
     public void DetachClipboardListener() { _clipboard?.Dispose(); ClearFileClipboardState(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
+    private async void UacControlToggle_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_loadingSettings) return;
+        var requested = UacControlToggle.IsChecked == true;
+        try { await Task.Run(() => WindowsSecureDesktopService.SetEnabled(requested)); }
+        catch (Exception error) { UacControlToggle.IsChecked = WindowsSecureDesktopService.IsRunning; UpdateState(SessionState.Failed); _ = error; }
+        finally { UacControlToggle.IsChecked = WindowsSecureDesktopService.IsRunning; }
+    }
     private void UpdateRoleControlAvailability()
     {
         ConfigureServerButton.IsEnabled = ServerEnabled.IsChecked == true;
