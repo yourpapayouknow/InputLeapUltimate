@@ -53,9 +53,9 @@ internal sealed class Service
 
     private static void StartClient()
     {
-        CloseProcessHandles(); var session = WTSGetActiveConsoleSessionId(); var source = SecureDesktop() ? WinlogonToken(session) : UserToken(session);
+        CloseProcessHandles(); var session = WTSGetActiveConsoleSessionId(); var user = UserToken(session); var source = SecureDesktop(user) ? WinlogonToken(session) : user;
         if (!DuplicateTokenEx(source, 0xF01FF, IntPtr.Zero, 2, 1, out var token)) throw new Win32Exception();
-        if (!CreateEnvironmentBlock(out var environment, token, false)) throw new Win32Exception(); var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = "winsta0\\Default" }; Log($"launching session={session} secure={SecureDesktop()} client={_clientPath}");
+        if (!CreateEnvironmentBlock(out var environment, token, false)) throw new Win32Exception(); var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = "winsta0\\Default" }; Log($"launching session={session} secure={SecureDesktop(source)} client={_clientPath}");
         if (!CreateProcessAsUser(token, _clientPath, $"\"{_clientPath}\" --service", IntPtr.Zero, IntPtr.Zero, false, 0x400 | 0x8000000, environment, Path.GetDirectoryName(_clientPath), ref si, out _process)) { var error = Marshal.GetLastWin32Error(); Log($"CreateProcessAsUser failed={error}"); throw new Win32Exception(error); }
         DestroyEnvironmentBlock(environment); CloseHandle(token); CloseHandle(source);
     }
@@ -69,11 +69,11 @@ internal sealed class Service
             using (process) if ((uint)process.SessionId == session && OpenProcessToken(OpenProcess(0x400, false, process.Id), 0xF01FF, out var token)) return token;
         throw new Win32Exception(1314);
     }
-    private static bool SecureDesktop()
+    private static bool SecureDesktop(IntPtr userToken)
     {
-        var desktop = OpenInputDesktop(0, false, 1); if (desktop == IntPtr.Zero) return true;
-        var buffer = new char[64]; GetUserObjectInformation(desktop, 2, buffer, buffer.Length, out _); CloseHandle(desktop);
-        return !new string(buffer).TrimEnd('\0').Equals("Default", StringComparison.OrdinalIgnoreCase);
+        if (!ImpersonateLoggedOnUser(userToken)) return true;
+        try { var desktop = OpenInputDesktop(0, false, 1); if (desktop == IntPtr.Zero) return true; var buffer = new char[64]; GetUserObjectInformation(desktop, 2, buffer, buffer.Length, out _); CloseHandle(desktop); return !new string(buffer).TrimEnd('\0').Equals("Default", StringComparison.OrdinalIgnoreCase); }
+        finally { RevertToSelf(); }
     }
     private static void CloseProcessHandles() { if (_process.hProcess != IntPtr.Zero) CloseHandle(_process.hProcess); if (_process.hThread != IntPtr.Zero) CloseHandle(_process.hThread); _process = default; }
     private static void Control(int control) { if (control == ServiceControlStop) Stop.Set(); }
@@ -90,6 +90,8 @@ internal sealed class Service
     [DllImport("wtsapi32", SetLastError = true)] private static extern bool WTSQueryUserToken(uint session, out IntPtr token);
     [DllImport("kernel32", SetLastError = true)] private static extern IntPtr OpenProcess(int access, bool inherit, int pid);
     [DllImport("advapi32", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
+    [DllImport("advapi32", SetLastError = true)] private static extern bool ImpersonateLoggedOnUser(IntPtr token);
+    [DllImport("advapi32", SetLastError = true)] private static extern bool RevertToSelf();
     [DllImport("user32", SetLastError = true)] private static extern IntPtr OpenInputDesktop(int flags, bool inherit, int access);
     [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool GetUserObjectInformation(IntPtr handle, int index, [Out] char[] buffer, int length, out int needed);
     [DllImport("advapi32", SetLastError = true)] private static extern bool DuplicateTokenEx(IntPtr existing, int access, IntPtr attributes, int impersonation, int type, out IntPtr token);
