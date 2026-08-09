@@ -20,6 +20,7 @@ public sealed record InputLeapSettings(
     string FileTransferDirectory = "",
     bool MinimizeToTray = false,
     bool HideOnStartup = false,
+    bool AutoStart = false,
     bool ShowTrayIcon = true,
     string NetworkAddress = "",
     bool RequireClientCertificate = false,

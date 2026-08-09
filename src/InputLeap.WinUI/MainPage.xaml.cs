@@ -37,10 +37,11 @@ public sealed partial class MainPage : Page
         ScreenGrid.ScreenRemoved += RemoveScreen;
         ScreenGrid.ScreenEditRequested += (row, column) => _ = EditScreenAsync(row, column);
         try { _settings = _settingsStore.Load(); } catch { }
+        try { WindowsStartupShortcut.Sync(_settings.AutoStart); } catch { }
         _loadingSettings = true;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; UpdateRoleControlAvailability(); ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
         ConfigClipboardToggle.IsChecked = _settings.ClipboardSharingEnabled; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; ConfigServerFileTransferToggle.IsChecked = _settings.FileTransferEnabled; TlsToggle.IsChecked = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
-        FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
+        FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; AutoStartToggle.IsChecked = _settings.AutoStart; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
         LocalScreenName.Text = string.IsNullOrWhiteSpace(_settings.LocalScreenName) ? Environment.MachineName : _settings.LocalScreenName;
         SettingsScreenName.Text = LocalScreenName.Text;
         _screenGrid = _settings.GetServerScreenGrid(LocalScreenName.Text);
@@ -104,7 +105,7 @@ public sealed partial class MainPage : Page
     }
     private void SettingsScreenNameChanged(object sender, RoutedEventArgs args) { LocalScreenName.Text = SettingsScreenName.Text; ReplaceLocalScreenNameInGrid(); }
     private void SettingsOk_Click(object sender, RoutedEventArgs args) { LocalScreenName.Text = SettingsScreenName.Text; SaveSettings(); BackToMain_Click(sender, args); }
-    private void SettingsCancel_Click(object sender, RoutedEventArgs args) { SettingsScreenName.Text = _settings.LocalScreenName; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress; TlsToggle.IsChecked = _settings.UseTls; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); SettingsView.Visibility = Visibility.Collapsed; MainView.Visibility = Visibility.Visible; }
+    private void SettingsCancel_Click(object sender, RoutedEventArgs args) { SettingsScreenName.Text = _settings.LocalScreenName; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress; TlsToggle.IsChecked = _settings.UseTls; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; AutoStartToggle.IsChecked = _settings.AutoStart; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); SettingsView.Visibility = Visibility.Collapsed; MainView.Visibility = Visibility.Visible; }
     private void RoleEnabled_Click(object sender, RoutedEventArgs args)
     {
         if (_loadingSettings) return;
@@ -133,7 +134,7 @@ public sealed partial class MainPage : Page
             Role: RoleSelection.SelectedIndex == 0 ? InputLeapRole.Server : InputLeapRole.Client, ServerHost: ServerHost.Text.Trim(), Port: port,
             ClipboardSharingEnabled: ConfigClipboardToggle.IsChecked == true, FileTransferEnabled: FileTransferToggle.IsChecked == true, Language: _settings.Language,
             UseTls: useTls, LocalScreenName: LocalScreenName.Text.Trim(), FileTransferDirectory: FileTransferDirectory.Text.Trim(),
-            MinimizeToTray: MinimizeToTrayToggle.IsChecked == true, HideOnStartup: HideOnStartupToggle.IsChecked == true, ShowTrayIcon: ShowTrayIconToggle.IsChecked == true,
+            MinimizeToTray: MinimizeToTrayToggle.IsChecked == true, HideOnStartup: HideOnStartupToggle.IsChecked == true, AutoStart: AutoStartToggle.IsChecked == true, ShowTrayIcon: ShowTrayIconToggle.IsChecked == true,
             NetworkAddress: NetworkAddress.Text.Trim(), RequireClientCertificate: RequireClientCertificateToggle.IsChecked == true,
             LogLevel: ((ComboBoxItem)LogLevelSelection.SelectedItem).Content?.ToString() ?? "Info", LogToFile: LogToFileToggle.IsChecked == true, LogFile: LogFile.Text.Trim(),
             SwitchAfterWaiting: SwitchAfterWaitingToggle.IsChecked == true, SwitchAfterWaitingMilliseconds: (int)SwitchAfterWaitingMilliseconds.Value,
@@ -145,7 +146,7 @@ public sealed partial class MainPage : Page
             DeadCornerBottomLeft: DeadCornerBottomLeftToggle.IsChecked == true, DeadCornerBottomRight: DeadCornerBottomRightToggle.IsChecked == true,
             DeadCornerSize: (int)DeadCornerSize.Value, ServerScreenGrid: CloneScreenGrid());
         UpdateFingerprint();
-        try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
+        try { _settingsStore.Save(_settings); WindowsStartupShortcut.Sync(_settings.AutoStart); } catch { UpdateState(SessionState.Failed); }
     }
 
     private void UpdateFingerprint()

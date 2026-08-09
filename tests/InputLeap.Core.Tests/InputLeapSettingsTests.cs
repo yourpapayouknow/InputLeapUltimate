@@ -12,7 +12,7 @@ public sealed class InputLeapSettingsTests
         try
         {
             var store = new InputLeapSettingsStore(Path.Combine(directory, "settings.json"));
-            var settings = new InputLeapSettings(InputLeapRole.Client, "mac.local", 24801, false, true, "zh-Hans"); store.Save(settings);
+            var settings = new InputLeapSettings(InputLeapRole.Client, "mac.local", 24801, false, true, "zh-Hans", AutoStart: true); store.Save(settings);
             Assert.AreEqual(settings, store.Load());
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
