@@ -46,7 +46,7 @@ internal sealed class Service
     {
         while (!Stop.WaitOne(0))
         {
-            try { if (_process.hProcess == IntPtr.Zero || GetExitCodeProcess(_process.hProcess, out var code) && code != 259) StartClient(); } catch { }
+            try { if (_process.hProcess == IntPtr.Zero || GetExitCodeProcess(_process.hProcess, out var code) && code != 259) StartClient(); } catch (Exception error) { Log($"launch failed: {error}"); }
             await Task.Delay(1000);
         }
     }
@@ -55,12 +55,13 @@ internal sealed class Service
     {
         CloseProcessHandles(); var session = WTSGetActiveConsoleSessionId(); var source = SecureDesktop() ? WinlogonToken(session) : UserToken(session);
         if (!DuplicateTokenEx(source, 0xF01FF, IntPtr.Zero, 2, 1, out var token)) throw new Win32Exception();
-        CreateEnvironmentBlock(out var environment, token, false); var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = "winsta0\\Default" };
-        if (!CreateProcessAsUser(token, null, $"\"{_clientPath}\" --service", IntPtr.Zero, IntPtr.Zero, false, 0x400 | 0x8000000, environment, Path.GetDirectoryName(_clientPath), ref si, out _process)) throw new Win32Exception();
+        if (!CreateEnvironmentBlock(out var environment, token, false)) throw new Win32Exception(); var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = "winsta0\\Default" }; Log($"launching session={session} secure={SecureDesktop()} client={_clientPath}");
+        if (!CreateProcessAsUser(token, _clientPath, $"\"{_clientPath}\" --service", IntPtr.Zero, IntPtr.Zero, false, 0x400 | 0x8000000, environment, Path.GetDirectoryName(_clientPath), ref si, out _process)) { var error = Marshal.GetLastWin32Error(); Log($"CreateProcessAsUser failed={error}"); throw new Win32Exception(error); }
         DestroyEnvironmentBlock(environment); CloseHandle(token); CloseHandle(source);
     }
 
     private static void StopProcess() { if (_process.hProcess != IntPtr.Zero) { TerminateProcess(_process.hProcess, 0); CloseProcessHandles(); } }
+    private static void Log(string message) { try { var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "InputLeapUltimate", "service.log"); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.AppendAllText(path, $"{DateTime.UtcNow:O} {message}{Environment.NewLine}"); } catch { } }
     private static IntPtr UserToken(uint session) { if (!WTSQueryUserToken(session, out var token)) throw new Win32Exception(); return token; }
     private static IntPtr WinlogonToken(uint session)
     {
