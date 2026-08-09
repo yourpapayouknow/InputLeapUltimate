@@ -53,7 +53,13 @@ public sealed partial class MainPage : Page
         WireSessions();
     }
 
-    public void AttachClipboardListener(nint window) { _window = window; _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.FilesChanged += SendFileOfferAsync; _clipboard.ImageChanged += SendImageAsync; _clipboard.Attach(); }
+    public bool AttachClipboardListener(nint window)
+    {
+        _clipboard?.Dispose(); _window = window; var listener = new NativeClipboardListener(window);
+        listener.TextChanged += SendClipboardAsync; listener.FilesChanged += SendFileOfferAsync; listener.ImageChanged += SendImageAsync;
+        if (!listener.Attach()) { listener.Dispose(); return false; }
+        _clipboard = listener; return true;
+    }
     public void DetachClipboardListener() { _clipboard?.Dispose(); ClearFileClipboardState(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();

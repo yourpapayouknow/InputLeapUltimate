@@ -9,6 +9,7 @@ namespace InputLeap.WinUI;
 public sealed partial class MainWindow : Window
 {
     private readonly NativeTrayIcon _tray;
+    private bool _clipboardAttached;
 
     public MainWindow()
     {
@@ -25,13 +26,19 @@ public sealed partial class MainWindow : Window
         _tray.ActivateRequested += Activate;
         _tray.ExitRequested += Close;
         RootFrame.Navigate(typeof(MainPage));
+        Activated += (_, _) => TryAttachClipboard();
         if (RootFrame.Content is MainPage page)
         {
-            page.AttachClipboardListener(WinRT.Interop.WindowNative.GetWindowHandle(this));
             page.SessionStateChanged += state => _tray.SetToolTip($"InputLeap: {state}");
             page.ServerConfigurationVisibilityChanged += visible => AppWindow.Resize(visible ? new SizeInt32(1022, 720) : new SizeInt32(680, 610));
             Closed += (_, _) => { page.DetachClipboardListener(); _tray.Dispose(); };
         }
+    }
+
+    private void TryAttachClipboard()
+    {
+        if (_clipboardAttached || RootFrame.Content is not MainPage page) return;
+        _clipboardAttached = page.AttachClipboardListener(WinRT.Interop.WindowNative.GetWindowHandle(this));
     }
 
     private MainPage? Page => RootFrame.Content as MainPage;

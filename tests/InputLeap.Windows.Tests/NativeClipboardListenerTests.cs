@@ -8,6 +8,14 @@ namespace InputLeap.Windows.Tests;
 public sealed class NativeClipboardListenerTests
 {
     [TestMethod]
+    public void InvalidWindowCannotAttachClipboardListener()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var listener = new NativeClipboardListener(0);
+        Assert.IsFalse(listener.Attach());
+    }
+
+    [TestMethod]
     public void SuppressedRemoteSequenceDoesNotReadDelayedFiles()
     {
         using var listener = new NativeClipboardListener(0);
