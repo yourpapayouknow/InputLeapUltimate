@@ -53,7 +53,7 @@ internal sealed class Service
 
     private static void StartClient()
     {
-        CloseProcessHandles(); var session = WTSGetActiveConsoleSessionId(); var user = UserToken(session); var source = SecureDesktop(user) ? WinlogonToken(session) : user;
+        CloseProcessHandles(); var session = WTSGetActiveConsoleSessionId(); var source = UserToken(session);
         if (!DuplicateTokenEx(source, 0xF01FF, IntPtr.Zero, 2, 1, out var token)) throw new Win32Exception();
         if (!CreateEnvironmentBlock(out var environment, token, false)) throw new Win32Exception(); var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = "winsta0\\Default" }; Log($"launching session={session} secure={SecureDesktop(source)} client={_clientPath}");
         if (!CreateProcessAsUser(token, _clientPath, $"\"{_clientPath}\" --service", IntPtr.Zero, IntPtr.Zero, false, 0x400 | 0x8000000, environment, Path.GetDirectoryName(_clientPath), ref si, out _process)) { var error = Marshal.GetLastWin32Error(); Log($"CreateProcessAsUser failed={error}"); throw new Win32Exception(error); }
