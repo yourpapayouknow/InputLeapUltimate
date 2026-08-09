@@ -13,8 +13,8 @@ public static class WindowsImageClipboard
         if (!OpenClipboard(0)) return null;
         try
         {
-            var format = CfDib; var handle = GetClipboardData(format);
-            if (handle == 0) { format = PngFormat; handle = GetClipboardData(format); }
+            var format = PngFormat; var handle = GetClipboardData(format);
+            if (handle == 0) { format = CfDib; handle = GetClipboardData(format); }
             if (handle == 0) return null;
             var size = GlobalSize(handle); if (size == 0 || size > int.MaxValue) return null;
             var pointer = GlobalLock(handle); if (pointer == 0) return null;
@@ -27,6 +27,8 @@ public static class WindowsImageClipboard
         }
         finally { CloseClipboard(); }
     }
+
+    internal static uint PreferredFormat(nint pngHandle, nint dibHandle) => pngHandle != 0 ? PngFormat : CfDib;
 
     public static bool SetImage(ClipboardImage image)
     {

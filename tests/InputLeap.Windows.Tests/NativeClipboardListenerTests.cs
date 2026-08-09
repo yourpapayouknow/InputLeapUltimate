@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using InputLeap.Windows;
 using InputLeap.Protocol;
 
@@ -33,6 +34,46 @@ public sealed class NativeClipboardListenerTests
         listener.PublishChange(null, []);
 
         Assert.AreEqual(0, fileChanges);
+    }
+
+    [TestMethod]
+    public void RegisteredPngWinsWhenDibIsAlsoAvailable()
+    {
+        Assert.AreEqual(WindowsImageClipboard.PreferredFormat(1, 2), WindowsImageClipboard.PreferredFormat(1, 0));
+        Assert.AreNotEqual(WindowsImageClipboard.PreferredFormat(1, 2), WindowsImageClipboard.PreferredFormat(0, 2));
+    }
+
+    private sealed class NativeClipboardTestData : IDisposable
+    {
+        private readonly List<nint> _handles = [];
+        public NativeClipboardTestData() { Assert.IsTrue(OpenClipboard(0)); Assert.IsTrue(EmptyClipboard()); }
+        public void Open() => Assert.IsTrue(OpenClipboard(0));
+        public uint Register(string name) => RegisterClipboardFormat(name);
+        public void Set(uint format, byte[] data)
+        {
+            var handle = GlobalAlloc(2, (nuint)data.Length); _handles.Add(handle);
+            var pointer = GlobalLock(handle); Marshal.Copy(data, 0, pointer, data.Length); GlobalUnlock(handle);
+            Assert.AreNotEqual(0, SetClipboardData(format, handle)); _handles.Remove(handle);
+        }
+        public void Release() => CloseClipboard();
+        public void Dispose()
+        {
+            var opened = false;
+            for (var attempt = 0; attempt < 10 && !(opened = OpenClipboard(0)); attempt++) Thread.Sleep(25);
+            if (!opened) Assert.Fail("Could not reopen test clipboard for cleanup.");
+            if (!EmptyClipboard()) Assert.Fail("Could not clear test clipboard.");
+            CloseClipboard();
+            foreach (var handle in _handles) GlobalFree(handle);
+        }
+        [DllImport("user32.dll")] static extern bool OpenClipboard(nint owner);
+        [DllImport("user32.dll")] static extern bool CloseClipboard();
+        [DllImport("user32.dll")] static extern bool EmptyClipboard();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterClipboardFormat(string name);
+        [DllImport("user32.dll")] static extern nint SetClipboardData(uint format, nint memory);
+        [DllImport("kernel32.dll")] static extern nint GlobalAlloc(uint flags, nuint bytes);
+        [DllImport("kernel32.dll")] static extern nint GlobalLock(nint memory);
+        [DllImport("kernel32.dll")] static extern bool GlobalUnlock(nint memory);
+        [DllImport("kernel32.dll")] static extern nint GlobalFree(nint memory);
     }
 
     [TestMethod]
