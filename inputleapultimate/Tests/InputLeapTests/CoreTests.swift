@@ -260,11 +260,14 @@ struct CoreTests {
             AsyncStream<FileClipboardMessage>.makeStream()
         let (peerDisconnects, peerDisconnectContinuation) =
             AsyncStream<ServerClipboardPeer>.makeStream()
+        let (serverImages, serverImageContinuation) =
+            AsyncStream<ClipboardSnapshot>.makeStream()
         var serverSnapshotIterator = serverSnapshots.makeAsyncIterator()
         var clientSnapshotIterator = clientSnapshots.makeAsyncIterator()
         var clientFileIterator = clientFileMessages.makeAsyncIterator()
         var peerDisconnectIterator = peerDisconnects.makeAsyncIterator()
         server.onClipboardSnapshot = {
+            if $0.image != nil { serverImageContinuation.yield($0) }
             serverSnapshotContinuation.yield(($0, $1))
         }
         client.onClipboardSnapshot = {
@@ -297,6 +300,23 @@ struct CoreTests {
         let serverSnapshot = await serverSnapshotIterator.next()
         #expect(serverSnapshot?.0 == snapshot)
         #expect(serverSnapshot?.1 == peer)
+
+        let imageSnapshot = ClipboardSnapshot(image: .png(Data([137, 80, 78, 71])))
+        try client.sendClipboardSnapshot(imageSnapshot)
+        let receivedImageSnapshot = await withTaskGroup(of: ClipboardSnapshot?.self) { group in
+            group.addTask {
+                var iterator = serverImages.makeAsyncIterator()
+                return await iterator.next()
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(1))
+                return nil
+            }
+            let first = await group.next()!
+            group.cancelAll()
+            return first
+        }
+        #expect(receivedImageSnapshot == imageSnapshot)
 
         try server.sendClipboardSnapshot(snapshot, to: peer)
         #expect(await clientSnapshotIterator.next() == snapshot)

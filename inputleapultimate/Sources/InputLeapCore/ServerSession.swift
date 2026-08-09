@@ -293,7 +293,7 @@ public final class ServerSession: @unchecked Sendable {
                           protocolMinor == legacyNativeClipboardProtocolMinorVersion
                   ),
                   case .hostPort(let host, _) = client.connection.endpoint,
-                  snapshot.text != nil || snapshot.fileOffer != nil else {
+                  snapshot.text != nil || snapshot.fileOffer != nil || snapshot.image != nil else {
                 return
             }
             if protocolMinor < atomicFileClipboardProtocolMinorVersion {
