@@ -42,18 +42,19 @@ public sealed class NativeClipboardListener : IDisposable
 
     public bool TrySetRemoteImage(ClipboardImage image)
     {
-        SuppressNextFileChange();
-        if (WindowsImageClipboard.SetImage(image)) return true;
+        if (WindowsImageClipboard.SetImage(image)) { SuppressNextFileChange(GetClipboardSequenceNumber()); return true; }
         Interlocked.Exchange(ref _suppressFileChange, 0);
         Interlocked.Exchange(ref _suppressedFileSequence, -1);
         return false;
     }
 
-    public void SuppressNextFileChange()
+    public void SuppressNextFileChange(uint sequence)
     {
-        Interlocked.Exchange(ref _suppressedFileSequence, -1);
+        Interlocked.Exchange(ref _suppressedFileSequence, sequence);
         Interlocked.Exchange(ref _suppressFileChange, 1);
     }
+
+    public void SuppressNextFileChange() => SuppressNextFileChange(GetClipboardSequenceNumber());
 
     internal IReadOnlyList<string>? ReadChangedFiles(Func<IReadOnlyList<string>> readPaths)
         => ReadChangedFiles(readPaths, GetClipboardSequenceNumber());
@@ -65,11 +66,7 @@ public sealed class NativeClipboardListener : IDisposable
         if (Volatile.Read(ref _suppressFileChange) != 0)
         {
             var suppressedSequence = Interlocked.Read(ref _suppressedFileSequence);
-            if (suppressedSequence < 0)
-            {
-                Interlocked.Exchange(ref _suppressedFileSequence, sequence);
-                return null;
-            }
+            if (suppressedSequence < 0) return readPaths();
             if ((uint)suppressedSequence == sequence) return null;
             Interlocked.Exchange(ref _suppressFileChange, 0);
             Interlocked.Exchange(ref _suppressedFileSequence, -1);

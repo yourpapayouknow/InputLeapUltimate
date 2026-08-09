@@ -231,7 +231,7 @@ public sealed partial class MainPage : Page
                     var paths = await Task.WhenAll(offer.Items.Select(item => _filePaste.ResolveAsync(item.Id)));
                     return paths.Where(path => path is not null).Cast<string>().ToArray();
                 });
-                try { _clipboard?.SuppressNextFileChange(); _fileDropClipboard.Publish(); } catch { UpdateState(SessionState.Failed); }
+                try { _fileDropClipboard.Publish(); _clipboard?.SuppressNextFileChange(); } catch { UpdateState(SessionState.Failed); }
             }
             else if (fileClipboard.Type == "request" && fileClipboard.Request is { } fileRequest && RoleSelection.SelectedIndex == 1) SendRequestedFilesAsync(fileRequest, _settings.ServerHost, null);
             else if (fileClipboard.Type == "cancel" && fileClipboard.Request is { } request) _filePaste.Cancel(request);
