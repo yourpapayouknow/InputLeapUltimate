@@ -10,25 +10,30 @@ public static class WindowsImageClipboard
 
     public static ClipboardImage? GetImage()
     {
-        if (!OpenClipboard(0)) return null;
-        try
+        for (var attempt = 0; attempt < 10; attempt++)
         {
-            var format = PngFormat; var handle = GetClipboardData(format);
-            if (handle == 0) { format = CfDib; handle = GetClipboardData(format); }
-            if (handle == 0) return null;
-            var size = GlobalSize(handle); if (size == 0 || size > int.MaxValue) return null;
-            var pointer = GlobalLock(handle); if (pointer == 0) return null;
+            if (attempt > 0) Thread.Sleep(20);
+            if (!OpenClipboard(0)) { Thread.Sleep(20); continue; }
             try
             {
-                var data = new byte[(int)size]; Marshal.Copy(pointer, data, 0, data.Length);
-                return new(format == CfDib ? ClipboardPayload.BitmapFormat : ClipboardPayload.PngFormat, data);
+                var format = PreferredFormat(IsClipboardFormatAvailable(PngFormat), IsClipboardFormatAvailable(CfDib));
+                if (format == 0) return null;
+                var handle = GetClipboardData(format); if (handle == 0) continue;
+                var size = GlobalSize(handle); if (size == 0 || size > int.MaxValue) continue;
+                var pointer = GlobalLock(handle); if (pointer == 0) continue;
+                try
+                {
+                    var data = new byte[(int)size]; Marshal.Copy(pointer, data, 0, data.Length);
+                    return new(format == CfDib ? ClipboardPayload.BitmapFormat : ClipboardPayload.PngFormat, data);
+                }
+                finally { GlobalUnlock(handle); }
             }
-            finally { GlobalUnlock(handle); }
+            finally { CloseClipboard(); }
         }
-        finally { CloseClipboard(); }
+        return null;
     }
 
-    internal static uint PreferredFormat(nint pngHandle, nint dibHandle) => pngHandle != 0 ? PngFormat : CfDib;
+    internal static uint PreferredFormat(bool pngAvailable, bool dibAvailable) => pngAvailable ? PngFormat : dibAvailable ? CfDib : 0;
 
     public static bool SetImage(ClipboardImage image)
     {
@@ -50,6 +55,7 @@ public static class WindowsImageClipboard
     [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool OpenClipboard(nint owner);
     [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool CloseClipboard();
     [DllImport("user32.dll")] private static extern nint GetClipboardData(uint format);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsClipboardFormatAvailable(uint format);
     [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool EmptyClipboard();
     [DllImport("user32.dll", SetLastError = true)] private static extern nint SetClipboardData(uint format, nint memory);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint RegisterClipboardFormat(string format);

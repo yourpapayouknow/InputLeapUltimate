@@ -47,8 +47,9 @@ public sealed class NativeClipboardListenerTests
     [TestMethod]
     public void RegisteredPngWinsWhenDibIsAlsoAvailable()
     {
-        Assert.AreEqual(WindowsImageClipboard.PreferredFormat(1, 2), WindowsImageClipboard.PreferredFormat(1, 0));
-        Assert.AreNotEqual(WindowsImageClipboard.PreferredFormat(1, 2), WindowsImageClipboard.PreferredFormat(0, 2));
+        Assert.AreEqual(WindowsImageClipboard.PreferredFormat(true, true), WindowsImageClipboard.PreferredFormat(true, false));
+        Assert.AreEqual(WindowsImageClipboard.PreferredFormat(false, true), WindowsImageClipboard.PreferredFormat(false, true));
+        Assert.AreNotEqual(WindowsImageClipboard.PreferredFormat(true, true), WindowsImageClipboard.PreferredFormat(false, true));
     }
 
     private sealed class NativeClipboardTestData : IDisposable
