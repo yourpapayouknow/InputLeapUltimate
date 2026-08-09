@@ -142,6 +142,21 @@ struct PlatformTests {
         #expect(finishCount == 1)
     }
 
+    @Test @MainActor func testImagePasteboardRoundTrip() throws {
+        let pasteboard = NSPasteboard(
+            name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
+        )
+        pasteboard.clearContents()
+        defer { pasteboard.releaseGlobally() }
+        let png = Data([137, 80, 78, 71, 13, 10, 26, 10])
+        #expect(pasteboard.setData(png, forType: .png))
+
+        let manager = MacOSPasteboardManager(pasteboard: pasteboard)
+        #expect(manager.readSnapshot().image == .png(png))
+        #expect(manager.setImage(.png(png)))
+        #expect(pasteboard.data(forType: .png) == png)
+    }
+
     @Test func testNativeFolderZIPRoundTripAndTraversalValidation() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -78,4 +78,26 @@ struct ClipboardPayloadTests {
         )
         #expect(ClipboardPayload.decode(payload) == snapshot)
     }
+
+    @Test func testImageFormatsRoundTripWithoutConflictingWithLegacyText() throws {
+        let bitmap = ClipboardImage.bitmap(Data([40, 0, 0, 0, 1, 2, 3]))
+        let png = ClipboardImage.png(Data([137, 80, 78, 71]))
+
+        #expect(
+            ClipboardPayload.decode(
+                try ClipboardPayload.encode(ClipboardSnapshot(image: bitmap))
+            )?.image == bitmap
+        )
+        #expect(
+            ClipboardPayload.decode(
+                try ClipboardPayload.encode(ClipboardSnapshot(image: png))
+            )?.image == png
+        )
+        #expect(
+            ClipboardPayload.decode(
+                ClipboardPayload.encodeText("Legacy", useLegacyNativeFormat: true),
+                allowLegacyNativeFormat: true
+            )?.text == "Legacy"
+        )
+    }
 }

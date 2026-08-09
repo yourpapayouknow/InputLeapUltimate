@@ -1,17 +1,36 @@
 import Foundation
 
+public enum ClipboardImage: Equatable, Sendable {
+    case bitmap(Data)
+    case png(Data)
+}
+
 public struct ClipboardSnapshot: Equatable, Sendable {
     public let text: String?
     public let fileOffer: FileClipboardOffer?
+    public let image: ClipboardImage?
 
     public init(text: String? = nil, fileOffer: FileClipboardOffer? = nil) {
         self.text = text
         self.fileOffer = fileOffer
+        self.image = nil
+    }
+
+    public init(
+        image: ClipboardImage,
+        text: String? = nil,
+        fileOffer: FileClipboardOffer? = nil
+    ) {
+        self.text = text
+        self.fileOffer = fileOffer
+        self.image = image
     }
 }
 
 public enum ClipboardPayload {
     public static let textFormat: UInt32 = 0
+    public static let bitmapFormat: UInt32 = 2
+    public static let pngFormat: UInt32 = 3
     public static let legacyNativeTextFormat: UInt32 = 3
     public static let fileOfferFormat: UInt32 = 0x494C_4643 // ILFC
 
@@ -38,6 +57,14 @@ public enum ClipboardPayload {
                 try FileClipboardMessage.offer(offer).encode()
             ))
         }
+        if let image = snapshot.image {
+            switch image {
+            case .bitmap(let data):
+                formats.append((bitmapFormat, data))
+            case .png(let data):
+                formats.append((pngFormat, data))
+            }
+        }
         return encode(formats)
     }
 
@@ -60,6 +87,7 @@ public enum ClipboardPayload {
             let count = try reader.readUInt32()
             var text: String?
             var fileOffer: FileClipboardOffer?
+            var image: ClipboardImage?
             for _ in 0..<count {
                 let format = try reader.readUInt32()
                 let data = try reader.readData()
@@ -68,6 +96,10 @@ public enum ClipboardPayload {
                     text = text ?? String(data: data, encoding: .utf8)
                 case legacyNativeTextFormat where allowLegacyNativeFormat:
                     text = text ?? String(data: data, encoding: .utf8)
+                case bitmapFormat:
+                    image = image ?? .bitmap(data)
+                case pngFormat:
+                    image = image ?? .png(data)
                 case fileOfferFormat:
                     if let message = try? FileClipboardMessage.decode(data),
                        case .offer(let offer) = message {
@@ -76,6 +108,9 @@ public enum ClipboardPayload {
                 default:
                     continue
                 }
+            }
+            if let image {
+                return ClipboardSnapshot(image: image, text: text, fileOffer: fileOffer)
             }
             return ClipboardSnapshot(text: text, fileOffer: fileOffer)
         } catch {

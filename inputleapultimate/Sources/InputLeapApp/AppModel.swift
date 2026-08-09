@@ -634,6 +634,8 @@ final class AppModel: ObservableObject {
         let snapshot = pasteboardManager.readSnapshot()
         if fileTransferEnabled, !snapshot.fileURLs.isEmpty {
             advertiseCopiedFiles(snapshot.fileURLs, fallbackText: snapshot.text)
+        } else if let image = snapshot.image {
+            advertiseCopiedImage(image, fallbackText: snapshot.text)
         } else if let text = snapshot.text {
             advertiseCopiedText(text)
         }
@@ -645,6 +647,25 @@ final class AppModel: ObservableObject {
             try sendClipboardSnapshot(ClipboardSnapshot(text: text), to: route)
         } catch {
             appendLog("WARNING", "Could not share copied text: \(error.localizedDescription)")
+        }
+    }
+
+    private func advertiseCopiedImage(
+        _ image: MacOSPasteboardImage,
+        fallbackText: String?
+    ) {
+        guard let route = currentClipboardRoute() else { return }
+        let protocolImage: ClipboardImage = switch image {
+        case .bitmap(let data): .bitmap(data)
+        case .png(let data): .png(data)
+        }
+        do {
+            try sendClipboardSnapshot(
+                ClipboardSnapshot(image: protocolImage, text: fallbackText),
+                to: route
+            )
+        } catch {
+            appendLog("WARNING", "Could not share copied image: \(error.localizedDescription)")
         }
     }
 
@@ -773,6 +794,16 @@ final class AppModel: ObservableObject {
         guard runState == .running, acceptsClipboardRoute(route) else { return }
         if fileTransferEnabled, let offer = snapshot.fileOffer {
             receiveRemoteFileOffer(offer, from: route)
+            return
+        }
+        if let image = snapshot.image {
+            localFileOffers.removeAll()
+            lazyFilePasteCoordinator.retireUnrequested()
+            let platformImage: MacOSPasteboardImage = switch image {
+            case .bitmap(let data): .bitmap(data)
+            case .png(let data): .png(data)
+            }
+            pasteboardManager.setImage(platformImage)
             return
         }
         guard let text = snapshot.text else { return }

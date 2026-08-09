@@ -4,6 +4,12 @@ import AppKit
 public struct MacOSPasteboardSnapshot: Equatable, Sendable {
     public let text: String?
     public let fileURLs: [URL]
+    public let image: MacOSPasteboardImage?
+}
+
+public enum MacOSPasteboardImage: Equatable, Sendable {
+    case bitmap(Data)
+    case png(Data)
 }
 
 public struct MacOSLazyFile {
@@ -21,6 +27,7 @@ public struct MacOSLazyFile {
 
 public final class MacOSPasteboardManager {
     private static let lazyFileMarker = NSPasteboard.PasteboardType("org.inputleap.lazy-file")
+    private static let bitmapType = NSPasteboard.PasteboardType("com.microsoft.bmp")
 
     private let pasteboard: NSPasteboard
     private var lastChangeCount: Int
@@ -53,7 +60,8 @@ public final class MacOSPasteboardManager {
         }
         return MacOSPasteboardSnapshot(
             text: pasteboard.string(forType: .string),
-            fileURLs: fileURLs
+            fileURLs: fileURLs,
+            image: fileURLs.isEmpty ? readImage() : nil
         )
     }
 
@@ -62,6 +70,23 @@ public final class MacOSPasteboardManager {
         pasteboard.setString(text, forType: .string)
         lazyFileProviders.removeAll()
         lastChangeCount = pasteboard.changeCount
+    }
+
+    @discardableResult
+    public func setImage(_ image: MacOSPasteboardImage) -> Bool {
+        pasteboard.clearContents()
+        let succeeded: Bool
+        switch image {
+        case .bitmap(let data):
+            succeeded = Self.bmp(fromDIB: data).map {
+                pasteboard.setData($0, forType: Self.bitmapType)
+            } ?? false
+        case .png(let data):
+            succeeded = pasteboard.setData(data, forType: .png)
+        }
+        lazyFileProviders.removeAll()
+        lastChangeCount = pasteboard.changeCount
+        return succeeded
     }
 
     @discardableResult
@@ -81,6 +106,56 @@ public final class MacOSPasteboardManager {
         lazyFileProviders = providers
         lastChangeCount = pasteboard.changeCount
         return true
+    }
+
+    private func readImage() -> MacOSPasteboardImage? {
+        if let data = pasteboard.data(forType: .png) {
+            return .png(data)
+        }
+        if let data = pasteboard.data(forType: Self.bitmapType),
+           let dib = Self.dib(fromBMP: data) {
+            return .bitmap(dib)
+        }
+        guard let tiff = pasteboard.data(forType: .tiff),
+              let representation = NSBitmapImageRep(data: tiff),
+              let bmp = representation.representation(using: .bmp, properties: [:]),
+              let dib = Self.dib(fromBMP: bmp) else {
+            return nil
+        }
+        return .bitmap(dib)
+    }
+
+    private static func bmp(fromDIB data: Data) -> Data? {
+        guard data.count >= 40 else { return nil }
+        let offset: UInt32 = 54
+        let size = UInt32(clamping: data.count + 14)
+        var header: [UInt8] = [66, 77]
+        header += littleEndianBytes(size)
+        header += [0, 0, 0, 0]
+        header += littleEndianBytes(offset)
+        return Data(header) + data
+    }
+
+    private static func dib(fromBMP data: Data) -> Data? {
+        guard data.count > 54, data[0] == 66, data[1] == 77 else { return nil }
+        let offset = Int(
+            UInt32(data[10])
+                | UInt32(data[11]) << 8
+                | UInt32(data[12]) << 16
+                | UInt32(data[13]) << 24
+        )
+        guard offset >= 54, offset <= data.count else { return nil }
+        if offset == 54 { return Data(data.dropFirst(14)) }
+        return Data(data[14..<54]) + Data(data[offset...])
+    }
+
+    private static func littleEndianBytes(_ value: UInt32) -> [UInt8] {
+        [
+            UInt8(truncatingIfNeeded: value),
+            UInt8(truncatingIfNeeded: value >> 8),
+            UInt8(truncatingIfNeeded: value >> 16),
+            UInt8(truncatingIfNeeded: value >> 24),
+        ]
     }
 
 }
