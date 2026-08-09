@@ -86,7 +86,7 @@ internal sealed class Service
     [DllImport("advapi32", CharSet = CharSet.Unicode)] private static extern bool StartServiceCtrlDispatcher(SERVICE_TABLE_ENTRY[] table);
     [DllImport("advapi32", CharSet = CharSet.Unicode)] private static extern SERVICE_STATUS_HANDLE RegisterServiceCtrlHandler(string name, ServiceControlHandler handler);
     [DllImport("advapi32")] private static extern bool SetServiceStatus(SERVICE_STATUS_HANDLE handle, SERVICE_STATUS status);
-    [DllImport("wtsapi32")] private static extern uint WTSGetActiveConsoleSessionId();
+    [DllImport("kernel32")] private static extern uint WTSGetActiveConsoleSessionId();
     [DllImport("wtsapi32", SetLastError = true)] private static extern bool WTSQueryUserToken(uint session, out IntPtr token);
     [DllImport("kernel32", SetLastError = true)] private static extern IntPtr OpenProcess(int access, bool inherit, int pid);
     [DllImport("advapi32", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, int access, out IntPtr token);
