@@ -109,6 +109,7 @@ public sealed class ControlClient(string name, ControlTlsConfiguration? tls = nu
             case "CALV": await SendAsync(new Message("CALV", []), stream, token); await SendAsync(new Message("CNOP", []), stream, token); break;
             case "DCLP":
                 if (!ControlMessages.TryReadClipboard(message, out var clipboardData)) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
+                if (Volatile.Read(ref _negotiatedProtocolMinor) == ControlWire.FileClipboardMinor && ClipboardPayload.Decode(clipboardData, true) is { } legacySnapshot) clipboardData = ClipboardPayload.Encode(legacySnapshot);
                 if (Options.ClipboardSharingEnabled && (Options.MaximumClipboardSize is not { } maximum || clipboardData.Length <= maximum)) ClipboardReceived?.Invoke(clipboardData);
                 break;
             case "DFCB":
@@ -343,7 +344,9 @@ public sealed class ControlServer(ControlTlsConfiguration? tls = null)
                 var info = ControlWire.ReadInfo(message); peer.Width = Math.Max((ushort)1, info.Width); peer.Height = Math.Max((ushort)1, info.Height); await SendAsync(peer, ControlWire.InfoAck(), token); await SendAsync(peer, ControlWire.SetOptions([]), token); SetState(SessionState.Ready); break;
             case "DCLP":
                 if (!ControlMessages.TryReadClipboard(message, out var clipboardData)) throw new ProtocolException(ProtocolErrorCode.FormatMismatch);
-                if (ClipboardPayload.Decode(clipboardData, peer.ProtocolMinor == ControlWire.FileClipboardMinor)?.FileOffer is { } atomicOffer) lock (_clients) _fileOfferSources[atomicOffer.Id] = sourceId;
+                var snapshot = ClipboardPayload.Decode(clipboardData, peer.ProtocolMinor == ControlWire.FileClipboardMinor);
+                if (snapshot?.FileOffer is { } atomicOffer) lock (_clients) _fileOfferSources[atomicOffer.Id] = sourceId;
+                if (peer.ProtocolMinor == ControlWire.FileClipboardMinor && snapshot is not null) clipboardData = ClipboardPayload.Encode(snapshot);
                 ClipboardReceived?.Invoke(clipboardData); await BroadcastExceptAsync(sourceId, message, token); break;
             case "DFCB":
                 if (peer.ProtocolMinor is not >= ControlWire.FileClipboardMinor) break;

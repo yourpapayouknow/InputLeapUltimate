@@ -100,6 +100,18 @@ public sealed class ControlSessionTests
     }
 
     [TestMethod]
+    public async Task ClientNormalizesLegacy17ClipboardPayload()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); var received = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new ControlClient("windows-test"); client.ClipboardReceived += data => received.TrySetResult(data);
+        var accept = listener.AcceptTcpClientAsync(); await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port); using var peer = await accept; var stream = peer.GetStream();
+        await stream.WriteAsync(ControlWire.Hello(1, 7).EncodeFramed()); _ = await ReadMessageAsync(stream); await stream.WriteAsync(ControlWire.SetOptions([]).EncodeFramed());
+        await stream.WriteAsync(ControlMessages.Clipboard(0, 1, 0, ClipboardPayload.Encode(new ClipboardSnapshot("legacy"), true)).EncodeFramed());
+        Assert.AreEqual("legacy", ClipboardPayload.Decode(await received.Task.WaitAsync(TimeSpan.FromSeconds(2)))?.Text);
+        await client.DisconnectAsync(); listener.Stop();
+    }
+
+    [TestMethod]
     public async Task ServerIgnoresFileClipboardBelowProtocol17()
     {
         var server = new ControlServer(); var received = false; server.FileClipboardReceived += _ => received = true;
@@ -113,6 +125,18 @@ public sealed class ControlSessionTests
         await server.BroadcastAsync(ControlMessages.FileClipboard(FileClipboardMessage.FromCancel(cancel).Encode())); await Task.Delay(100); Assert.IsFalse(stream.DataAvailable);
         await stream.WriteAsync(new Message("DFCB", [1]).EncodeFramed()); await Task.Delay(100);
         Assert.IsFalse(received); Assert.AreEqual(1, server.ClientCount);
+        await server.StopAsync();
+    }
+
+    [TestMethod]
+    public async Task ServerNormalizesLegacy17ClipboardPayload()
+    {
+        var server = new ControlServer(); var received = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously); server.ClipboardReceived += data => received.TrySetResult(data);
+        await server.StartAsync(0); using var client = new TcpClient(); await client.ConnectAsync(IPAddress.Loopback, server.Port); var stream = client.GetStream();
+        _ = await ReadMessageAsync(stream); await stream.WriteAsync(ControlWire.HelloBack("legacy", 1, 7).EncodeFramed()); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlWire.Info(1920, 1080).EncodeFramed()); _ = await ReadMessageAsync(stream); _ = await ReadMessageAsync(stream);
+        await stream.WriteAsync(ControlMessages.Clipboard(0, 1, 0, ClipboardPayload.Encode(new ClipboardSnapshot("legacy"), true)).EncodeFramed());
+        Assert.AreEqual("legacy", ClipboardPayload.Decode(await received.Task.WaitAsync(TimeSpan.FromSeconds(2)))?.Text);
         await server.StopAsync();
     }
 

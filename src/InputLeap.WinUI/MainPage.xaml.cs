@@ -53,7 +53,7 @@ public sealed partial class MainPage : Page
         WireSessions();
     }
 
-    public void AttachClipboardListener(nint window) { _window = window; _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.FilesChanged += SendFileOfferAsync; _clipboard.Attach(); }
+    public void AttachClipboardListener(nint window) { _window = window; _clipboard = new NativeClipboardListener(window); _clipboard.TextChanged += SendClipboardAsync; _clipboard.FilesChanged += SendFileOfferAsync; _clipboard.ImageChanged += SendImageAsync; _clipboard.Attach(); }
     public void DetachClipboardListener() { _clipboard?.Dispose(); ClearFileClipboardState(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
@@ -164,11 +164,21 @@ public sealed partial class MainPage : Page
     {
         if (!_settings.ClipboardSharingEnabled) return;
         ClearFileClipboardState();
-        var sequence = unchecked(++_clipboardSequence); var data = TextClipboardCodec.Encode(text);
         try
         {
-            if (RoleSelection.SelectedIndex == 0 && _server.TryGetClipboardPeer(out var peer)) await _server.SendClipboardToClientAsync(peer.Name, 0, sequence, 0, data);
-            else if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready) await _client.SendClipboardAsync(0, sequence, 0, data);
+            if (TryGetClipboardTarget(out var peerName, out var minor)) await SendClipboardSnapshotAsync(new ClipboardSnapshot(text), peerName, minor);
+        }
+        catch { UpdateState(SessionState.Failed); }
+    }
+
+    private async void SendImageAsync(ClipboardImage image)
+    {
+        if (!_settings.ClipboardSharingEnabled) return;
+        ClearFileClipboardState();
+        try
+        {
+            if (TryGetClipboardTarget(out var peerName, out var minor) && minor >= ControlWire.AtomicClipboardMinor)
+                await SendClipboardSnapshotAsync(new ClipboardSnapshot(Image: image), peerName, minor);
         }
         catch { UpdateState(SessionState.Failed); }
     }
@@ -176,8 +186,29 @@ public sealed partial class MainPage : Page
     private void ApplyRemoteClipboard(byte[] data)
     {
         if (!_settings.ClipboardSharingEnabled) return;
-        var text = TextClipboardCodec.Decode(data);
-        if (text is not null) DispatcherQueue.TryEnqueue(() => _clipboard?.TrySetRemoteText(text));
+        var snapshot = ClipboardPayload.Decode(data); if (snapshot is null) return;
+        if (snapshot.FileOffer is { } offer) { ApplyRemoteFileClipboard(FileClipboardMessage.FromOffer(offer)); return; }
+        if (snapshot.Image is null && snapshot.Text is null) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            ClearFileClipboardState();
+            if (snapshot.Image is { } image) _clipboard?.TrySetRemoteImage(image);
+            else if (snapshot.Text is { } text) _clipboard?.TrySetRemoteText(text);
+        });
+    }
+
+    private bool TryGetClipboardTarget(out string? peerName, out ushort minor)
+    {
+        if (RoleSelection.SelectedIndex == 0 && _server.TryGetClipboardPeer(out var peer)) { peerName = peer.Name; minor = peer.ProtocolMinor; return true; }
+        if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready && _client.NegotiatedProtocolMinor is { } clientMinor) { peerName = null; minor = (ushort)clientMinor; return true; }
+        peerName = null; minor = 0; return false;
+    }
+
+    private async Task SendClipboardSnapshotAsync(ClipboardSnapshot snapshot, string? peerName, ushort minor)
+    {
+        var sequence = unchecked(++_clipboardSequence); var data = ClipboardPayload.Encode(snapshot, minor == ControlWire.FileClipboardMinor);
+        if (peerName is null) await _client.SendClipboardAsync(0, sequence, 0, data);
+        else await _server.SendClipboardToClientAsync(peerName, 0, sequence, 0, data);
     }
 
     private void ApplyRemoteInput(Message message)
@@ -362,18 +393,17 @@ public sealed partial class MainPage : Page
     private async void SendFileOfferAsync(IReadOnlyList<string> paths)
     {
         ClearFileClipboardState();
-        ControlPeer? peer = null;
-        var canSend = RoleSelection.SelectedIndex == 0
-            ? _server.TryGetFileClipboardPeer(out peer)
-            : _client.State == SessionState.Ready && _client.SupportsFileClipboard;
-        if (!_settings.FileTransferEnabled || !canSend) return;
-        if (paths.Count == 0) return;
+        if (!_settings.FileTransferEnabled || paths.Count == 0 || !TryGetClipboardTarget(out var peerName, out var minor)) return;
         try
         {
+            var fallbackText = string.Join(Environment.NewLine, paths);
+            if (minor < ControlWire.FileClipboardMinor) { await SendClipboardSnapshotAsync(new ClipboardSnapshot(fallbackText), peerName, minor); return; }
             _outgoingFiles = FileClipboardOfferSource.FromPaths(paths);
             var message = FileClipboardMessage.FromOffer(_outgoingFiles.Offer);
-            if (RoleSelection.SelectedIndex == 0) await _server.SendFileClipboardToClientAsync(peer!.Name, message);
-            else await _client.SendFileClipboardAsync(message);
+            if (minor >= ControlWire.AtomicClipboardMinor)
+                await SendClipboardSnapshotAsync(new ClipboardSnapshot(fallbackText, _outgoingFiles.Offer), peerName, minor);
+            else if (peerName is null) await _client.SendFileClipboardAsync(message);
+            else await _server.SendFileClipboardToClientAsync(peerName, message);
         }
         catch { UpdateState(SessionState.Failed); }
     }
