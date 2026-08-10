@@ -1,5 +1,25 @@
 # Findings & Decisions
 
+## 2026-08-10 Folder-to-Image Hang
+- New physical reproduction: Windows folder copy/paste to macOS succeeds; immediately copying an image on Windows makes the macOS server become unresponsive.
+- Current main branch already contains `901d3db` (`fix(mac): avoid folder paste deadlock`) and `a19bb9c` (`fix(mac): accept UTF-8 Windows folder archives`), so the new sequence must be traced against those exact lifecycle changes rather than reopening the earlier archive-format symptom.
+- Working hypothesis to test, not assume: completion/retirement of the previous lazy folder transaction is still running on a queue or lock that the subsequent image snapshot needs. Alternative outcomes remain process crash, protocol disconnect, or AppKit main-thread blocking.
+- Acceptance sequence is exact and ordered: Windows folder offer -> successful macOS paste -> Windows image snapshot -> macOS image pasteboard update, followed by another control input and clipboard update to prove the service remains responsive.
+- CodeGraph traced the shared macOS replacement boundary to `MacOSPasteboardManager.setImage`: it synchronously calls `NSPasteboard.clearContents()`, then writes image bytes, and only afterward removes the retained lazy file providers. Clearing a pasteboard that still owns lazy providers can synchronously invoke each provider's completion callback, so this is the first concrete folder-to-image lifecycle boundary to inspect.
+- `LazyFileURLProvider` protects only its one-shot `didFinish` callback with `NSLock`; its `resolve()` remains synchronous because Finder asks the pasteboard provider for a file URL. Any coordinator lock held across callback/clear operations would deadlock the main thread.
+- The previous `901d3db` fix moved ZIP extraction off the main actor and removed the main-actor delayed-transfer task bookkeeping. It addressed successful folder extraction but did not change `setImage`/`clearContents` provider retirement.
+- Current Release process PID 63224 is alive and still listens on TCP 24800 plus UDP 24801. No InputLeap crash report exists, but there is no established TCP peer in the listener snapshot, consistent with a live-process stall or disconnected session rather than a process crash.
+- Physical reproduction after a clean restart is stable on Release PID 49296. The process remains alive with both listeners, but the application becomes unresponsive.
+- Definitive 5-second `sample` evidence: all 4,340 main-thread samples are `CFPasteboard fulfill-promise -> LazyFileURLProvider.pasteboard -> LazyFilePasteCoordinator.resolve -> _pthread_cond_wait`. The main AppKit event loop is synchronously blocked in the coordinator's unbounded `while receivedURL == nil { condition.wait() }`.
+- The image payload is the trigger, not the blocked operation: replacing the old lazy-file pasteboard forces AppKit to fulfill its outstanding `public.file-url` promise before accepting the new owner/generation. Because the provider waits on the main thread, the queued remote image application can never complete.
+- Root-cause boundary is therefore the synchronous `MacOSLazyFile.resolve: () -> URL?` contract. Fix must ensure the AppKit provider callback never waits for transport/extraction; a network timeout alone would only shorten the freeze and is not a root fix.
+- CodeGraph found no existing `NSFilePromiseProvider` implementation in the product, original InputLeap, CrossPaste, or Yank references. The fix cannot reuse a repository-native file-promise wrapper; verify the local AppKit API contract before choosing that native mechanism.
+- Local AppKit 15.4 declarations confirm `NSFilePromiseProvider` writes asynchronously on a supplied operation queue, but both its API comments and Yank's macOS implementation notes constrain it to drag/drop; Yank explicitly records that it does not work for Finder clipboard paste.
+- CrossPaste uses the same `NSPasteboardItemDataProvider`, but its callback only returns an already-local filesystem path. It does not block on network transfer or extraction inside AppKit's provider callback, which is the transferable design rule for this fix.
+- Therefore the minimal native correction is not a new promise API or timeout: split remote retrieval from pasteboard URL provision so the callback performs only a nonblocking lookup of an already-materialized local URL.
+- The final smaller fix preserves delayed retrieval: `MacOSPasteboardManager` retires retained lazy providers before any `clearContents`, and `LazyFileURLProvider` rejects callbacks after retirement. This closes the exact queued-callback race without prefetching files or changing DFCB/QUIC semantics.
+- Focused regression simulates the sampled state directly: finish a provider, then deliver a late `.fileURL` callback. Before the fix it invoked the resolver and republished `file:///tmp/stale.txt`; after the fix it returns without resolution.
+
 ## 2026-08-09 Repair Scope
 - User-reported bug 1: Mac → Windows file paste works, but Windows → Mac file paste does not.
 - User-reported bug 2: image clipboard data cannot be copied/pasted across either endpoint.

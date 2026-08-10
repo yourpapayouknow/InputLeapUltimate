@@ -192,3 +192,9 @@
 - **阶段修复记录**: 协议 1.8 在一个 DCLP payload 中同时携带原版格式 `0` 文本和私有 `ILFC` 文件 offer；接收端优先安装文件 offer，DFCB 只保留 request/cancel。滚动升级时 1.7 仍发送旧 DFCB offer；1.8 双向 DCLP offer 与 DFCB 控制回环、Mac 全量 64/64 和 Release 构建均通过。剪贴板所有权与请求中事务寿命将在后续独立提交继续收口。
 - **所有权修复记录**: `AppModel` 现在是唯一剪贴板所有者：同一个 changeCount 只读取一次文本/文件快照并按文件优先分类，Client/Server Session 只上报完整 `ClipboardSnapshot`，不再直接写 AppKit pasteboard。文本监控不再依赖文件传输开关或 QUIC receiver；1.6 文件复制退化为原版格式 `0` 文件名文本的真实线回归、统一快照回环、Mac 全量 64/64 与 Release 构建均通过。请求已开始后的事务寿命仍由下一独立提交处理。
 - **最终修复记录**: 剪贴板替换只退休尚未请求的旧条目并拒绝后续新请求；已经收到 DFCB request 的收发任务继续运行。每个 AppKit data provider 通过原生 `pasteboardFinishedWithDataProvider` 完成信号精确释放条目；即使完成信号早于 QUIC 到达，也会等阻塞中的 resolver 取走 URL 后再释放。新增“请求后替换剪贴板仍完成”回归，Lazy/QUIC/文件夹套件 5/5、Mac 全量 65/65 与 Release 构建通过。
+
+### [BUG-22] 已结束的 macOS 延迟文件 provider 会被 AppKit 迟到回调再次触发
+- **文件与行号**: `Sources/InputLeapPlatform/MacOSPasteboardManager.swift` (`LazyFileURLProvider` / `setImage`)
+- **现象**: Windows 文件夹成功粘贴到 Mac 后立刻在 Windows 复制图片，Mac 服务端进程仍存活但界面与控制服务卡死。
+- **根因证据**: 物理复现后 5 秒 `sample` 的 4,340 个主线程样本全部停在 `CFPasteboard fulfill-promise -> LazyFileURLProvider.pasteboard -> LazyFilePasteCoordinator.resolve -> _pthread_cond_wait`。替换剪贴板时 AppKit 会向旧 provider 投递已排队的 `public.file-url` 请求，而旧 provider 即使已经收到完成信号仍会再次进入无界网络等待。
+- **修复记录**: 写入文本、图片或新文件 offer 前先退役旧 providers；任何迟到的 provider 回调看到退役状态后立即返回，不再进入 resolver。保留既有 DFCB/QUIC 懒传输和已请求事务寿命，不增加预取或超时兼容层。精确红测修复前会再次发布旧 URL，修复后通过；平台/lazy 定向套件 20/20、Mac 全量 69/69 与 Release 构建通过，待双机同序列复验。

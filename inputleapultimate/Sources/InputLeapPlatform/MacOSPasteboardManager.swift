@@ -66,14 +66,15 @@ public final class MacOSPasteboardManager {
     }
 
     public func setText(_ text: String) {
+        retireLazyFileProviders()
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
-        lazyFileProviders.removeAll()
         lastChangeCount = pasteboard.changeCount
     }
 
     @discardableResult
     public func setImage(_ image: MacOSPasteboardImage) -> Bool {
+        retireLazyFileProviders()
         pasteboard.clearContents()
         let succeeded: Bool
         switch image {
@@ -84,7 +85,6 @@ public final class MacOSPasteboardManager {
         case .png(let data):
             succeeded = pasteboard.setData(data, forType: .png)
         }
-        lazyFileProviders.removeAll()
         lastChangeCount = pasteboard.changeCount
         return succeeded
     }
@@ -101,11 +101,17 @@ public final class MacOSPasteboardManager {
             return item
         }
 
+        retireLazyFileProviders()
         pasteboard.clearContents()
         guard pasteboard.writeObjects(items) else { return false }
         lazyFileProviders = providers
         lastChangeCount = pasteboard.changeCount
         return true
+    }
+
+    private func retireLazyFileProviders() {
+        lazyFileProviders.forEach { $0.retire() }
+        lazyFileProviders.removeAll()
     }
 
     private func readImage() -> MacOSPasteboardImage? {
@@ -160,7 +166,7 @@ public final class MacOSPasteboardManager {
 
 }
 
-private final class LazyFileURLProvider: NSObject, NSPasteboardItemDataProvider {
+final class LazyFileURLProvider: NSObject, NSPasteboardItemDataProvider {
     private let resolve: () -> URL?
     private let didFinish: () -> Void
     private let finishLock = NSLock()
@@ -176,11 +182,19 @@ private final class LazyFileURLProvider: NSObject, NSPasteboardItemDataProvider 
         item: NSPasteboardItem,
         provideDataForType type: NSPasteboard.PasteboardType
     ) {
+        finishLock.lock()
+        let canResolve = !finished
+        finishLock.unlock()
+        guard canResolve else { return }
         guard type == .fileURL, let url = resolve() else { return }
         item.setString(url.absoluteString, forType: .fileURL)
     }
 
     func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
+        retire()
+    }
+
+    func retire() {
         finishLock.lock()
         guard !finished else {
             finishLock.unlock()

@@ -157,6 +157,34 @@ struct PlatformTests {
         #expect(pasteboard.data(forType: .png) == png)
     }
 
+    @Test @MainActor func testFinishedLazyProviderCannotResolveAgain() {
+        let pasteboard = NSPasteboard(
+            name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
+        )
+        pasteboard.clearContents()
+        defer { pasteboard.releaseGlobally() }
+
+        var resolutionCount = 0
+        var finishCount = 0
+        let provider = LazyFileURLProvider(file: MacOSLazyFile(
+            resolve: {
+                resolutionCount += 1
+                return URL(fileURLWithPath: "/tmp/stale.txt")
+            },
+            didFinish: {
+                finishCount += 1
+            }
+        ))
+        let staleItem = NSPasteboardItem()
+
+        provider.pasteboardFinishedWithDataProvider(pasteboard)
+        provider.pasteboard(pasteboard, item: staleItem, provideDataForType: .fileURL)
+
+        #expect(resolutionCount == 0)
+        #expect(finishCount == 1)
+        #expect(staleItem.string(forType: .fileURL) == nil)
+    }
+
     @Test func testNativeFolderZIPRoundTripAndTraversalValidation() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

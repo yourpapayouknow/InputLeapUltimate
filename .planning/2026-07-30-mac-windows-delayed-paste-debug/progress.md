@@ -1,5 +1,21 @@
 # Progress Log
 
+## 2026-08-10
+- Verified macOS command execution uses `/bin/zsh` 5.9; no shell fallback used.
+- Reused the existing bidirectional clipboard plan and restored its prior physical/runtime evidence.
+- Confirmed clean Git baseline at `a19bb9c` on `main` before edits.
+- Started Phase 13 for the newly reported Windows folder-to-image macOS hang.
+- Completed the CodeGraph context/explore pass and isolated `NSPasteboard.clearContents()` plus lazy-provider completion as the first shared lifecycle boundary.
+- Confirmed the running Release process has not crashed and still owns both listeners; next evidence is a thread sample plus exact coordinator/AppModel callback bodies.
+- User manually reproduced the ordered folder-to-image hang against restarted PID 49296.
+- Captured a stable 4,340-sample main-thread deadlock in the lazy file provider's unbounded condition wait; Phase 13 now has a confirmed root boundary.
+- First isolated-pasteboard regression passed before the fix because replacing the named pasteboard released the provider instead of retaining a queued callback. Replaced it with the exact sampled state: a finished provider receives a late `provideDataForType` callback.
+- Exact late-callback regression failed before the fix with resolver count 1 and stale file URL publication, then passed after proactive provider retirement and a retired-state guard.
+- Diff hygiene passed. Combined `PlatformTests|LazyFilePasteCoordinatorTests` verification passed 20/20, including real QUIC file and folder round trips plus image pasteboard coverage.
+- Full Swift suite passed 69/69. Production build completed successfully with no warnings in output.
+- Verified the existing app packager explicitly runs under `/bin/zsh`; the current project source/config audit found no prohibited local Bash/SH/Windows-shell invocation. The audit command exited 1 only because `rg` found zero matches.
+- Recorded the confirmed defect and repair as BUG-22.
+
 ## 2026-08-09
 - Confirmed macOS command execution uses `/bin/zsh` 5.9; no Bash/SH fallback.
 - Confirmed repository baseline at `2985e21`; pre-existing untracked `.planning/` and `plan_mac.md` are user-owned and must be preserved.

@@ -4,7 +4,7 @@
 Make file paste work in both directions and make image clipboard data paste across macOS and Windows, using the existing atomic clipboard/DFCB/QUIC architecture without regressing text or the working Mac → Windows path.
 
 ## Current Phase
-Phase 9
+Phase 15
 
 ## Phases
 
@@ -86,6 +86,24 @@ Phase 9
 - [x] Preserve Mac → Windows file and text clipboard behavior in automated regressions
 - [x] Record remaining physical two-machine acceptance gates
 - **Status:** complete
+
+### Phase 13: Folder-to-Image Hang Reproduction
+- [x] Capture the macOS service state, logs, and thread stacks for Windows folder copy/paste followed immediately by image copy
+- [x] Distinguish process crash, event-loop deadlock, control-channel stall, and stale lazy-transfer wait
+- [x] Identify the first shared blocking boundary before editing
+- **Status:** complete
+
+### Phase 14: Root-Cause Fix
+- [x] Add the smallest regression reproducing the confirmed sequence
+- [x] Fix the shared lifecycle/queue boundary without adding a second clipboard path
+- [x] Commit the independently rollbackable change
+- **Status:** complete
+
+### Phase 15: Verification
+- [x] Run focused and full macOS tests plus Release build
+- [ ] Run the exact Windows folder-to-image sequence against the rebuilt Mac app
+- [ ] Verify text, file, folder, and image clipboard paths still work in both directions
+- **Status:** pending
 
 ## Decisions Made
 | Decision | Rationale |
