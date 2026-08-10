@@ -128,7 +128,13 @@ final class LazyFilePasteCoordinator: @unchecked Sendable {
 
         condition.lock()
         while let current = entries[itemID], current.receivedURL == nil {
-            condition.wait()
+            if Thread.isMainThread {
+                condition.unlock()
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+                condition.lock()
+            } else {
+                condition.wait()
+            }
         }
         let url = entries[itemID]?.receivedURL
         if entries[itemID]?.providerFinished == true {

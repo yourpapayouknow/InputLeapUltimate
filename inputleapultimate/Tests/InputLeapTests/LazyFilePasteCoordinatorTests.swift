@@ -153,6 +153,38 @@ struct LazyFilePasteCoordinatorTests {
         #expect(resolverBox.result == nil)
     }
 
+    @Test @MainActor func testMainThreadResolutionKeepsRunLoopResponsive() throws {
+        let coordinator = LazyFilePasteCoordinator()
+        let itemID = UUID()
+        let offer = try FileClipboardOffer(
+            id: UUID(),
+            items: [
+                try FileClipboardItem(
+                    id: itemID,
+                    name: "responsive.txt",
+                    kind: .file,
+                    size: 1
+                ),
+            ]
+        )
+        let resolver = try #require(
+            coordinator.install(offer: offer) { _ in }.first?.resolve
+        )
+        let receivedURL = URL(fileURLWithPath: "/tmp/responsive.txt")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
+            coordinator.complete(transferID: itemID, url: receivedURL)
+        }
+
+        let mainRunLoopHandledSource = DispatchSemaphore(value: 0)
+        _ = Timer.scheduledTimer(withTimeInterval: 0.001, repeats: false) { _ in
+            mainRunLoopHandledSource.signal()
+            coordinator.complete(transferID: itemID, url: receivedURL)
+        }
+
+        #expect(resolver() == receivedURL)
+        #expect(mainRunLoopHandledSource.wait(timeout: .now()) == .success)
+    }
+
     @Test @MainActor func testPasteboardResolutionTriggersRealQUICTransfer() async throws {
         let pemURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
