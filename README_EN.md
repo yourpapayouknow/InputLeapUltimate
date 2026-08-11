@@ -1,91 +1,119 @@
-# :zap: InputLeapUltimate
+# InputLeapUltimate: Cross-Screen Keyboard, Mouse, and Clipboard File Sharing Utility for Windows and macOS
 
 ![Project badge](assets/readme-badge.png)
 
-> **InputLeapUltimate** is an ultra-high performance, low-latency cross-screen keyboard/mouse and seamless clipboard/file sharing solution for Windows and macOS.
+1. This project provides an ultra-high performance, low-latency cross-screen keyboard/mouse and seamless clipboard/file streaming solution for Windows and macOS.
+2. It features low-latency, stable replication, custom GUIs on both platforms, and DPI-aware coordinate mapping.
+3. For Chinese instructions, please read [README.md](README.md).
 
-This project is a refactored and deeply optimized downstream fork based on the open-source project **[Input-Leap](https://github.com/input-leap/input-leap)** (formerly Barrier / Synergy). We express our deepest gratitude to the **Input-Leap community developer team** for their exceptional work!
+> This project is a refactored and deeply optimized downstream fork based on the open-source project [input-leap/input-leap](https://github.com/input-leap/input-leap).
 
----
+## Quick Installation
 
-## 🚀 Key Improvements (Over Upstream)
+1. Copy the repository address.
+2. Open your local AI Agent, paste the address, and prompt: "Please install and compile this software, and configure the dual-platform connectivity environment."
+3. Launch the application and begin using it.
 
-Addressing the major bottlenecks of upstream under modern multi-screen High-DPI displays and complex drag-and-drop conditions, this project introduces the following core improvements:
+## Classic Installation
 
-* **Sub-Millisecond Latency (TCP No-Delay Optimization)**
-  Disabled Nagle's algorithm on the TCP sockets (`NoDelay = true`), routing mouse movements and keyboard events instantly. This achieves sub-millisecond network transit over local networks, eliminating mouse trailing lag.
+1. Head to the [Releases page](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) and download the latest packages:
+   - For macOS: Download the `InputLeap_macOS.dmg` disk image.
+   - For Windows: Download the `InputLeapUltimate.msi` installer.
+2. On macOS, double-click to open `.dmg` and drag `InputLeap.app` into the `Applications` folder.
+3. On Windows, double-click `.msi` to guide through installation.
 
-* **DPI-Aware Dynamic Coordinate Normalization**
-  Resolves coordinate distortion or edge-stuck issues caused by scaling mismatches between macOS Retina displays (using logical points) and Windows 4K ultra-wide monitors (using physical pixels). Dynamic coordinate math mapped via `GetDpiForSystem()` guarantees smooth transit across screen boundaries.
+## System Requirements
 
-* **Transcoded PNG & Rich Text Clipboard Sync**
-  A redesigned clipboard translation layer that synchronizes raw unicode text, emojis, and dynamically transcodes raw PNG format clipboards from macOS into native Windows `CF_DIB` bitmap formats in the background.
+- macOS 13 or higher.
+- Windows 10 or Windows 11, 64-bit systems.
+- Devices must be connected to the same local area network (LAN) with mutual connectivity.
 
-* **Resilient Multi-Threaded Drag-and-Drop File Transfers**
-  Upstream file replication frequently causes main UI thread blocking. This project introduces isolated QUIC streams and caching, supporting automatic directory archiving to `.zip` on-the-fly. Enforced with a `256MiB` limit protection to guarantee file drops do not freeze mouse capture.
+## Major Features
 
-* **WinUI 3 Transparent Acrylic Visual Polish**
-  Replaces the legacy user interface of the Windows app with Microsoft's latest Fluent Design acrylic styling, featuring responsive grids, and an active log viewer linking to Notepad in real time.
+- **Sub-Millisecond Latency (TCP No-Delay)**: Disables Nagle's algorithm on the TCP sockets (NoDelay = true), routing mouse movements and keyboard events instantly. This achieves sub-millisecond network transit over local networks, eliminating mouse trailing lag.
+- **DPI-Aware Coordinate Normalization**: Resolves coordinate distortion or edge-stuck issues caused by scaling mismatches between macOS Retina displays (using logical points) and Windows 4K ultra-wide monitors (using physical pixels). Dynamic coordinate math mapped via GetDpiForSystem() guarantees smooth transit.
+- **Transcoded PNG & Rich Text Clipboard Sync**: A redesigned clipboard translation layer that synchronizes raw unicode text, emojis, and dynamically transcodes raw PNG format clipboards from macOS into native Windows CF_DIB bitmap formats.
+- **Resilient Multi-Threaded Drag-and-Drop File Transfers**: Introduces isolated QUIC streams and caching, supporting automatic directory archiving to .zip on-the-fly. Enforced with a 256MiB limit protection to guarantee file drops do not freeze mouse capture.
+- **WinUI 3 Transparent Acrylic Visual Polish**: Replaces the legacy user interface of the Windows app with Microsoft's latest Fluent Design acrylic styling, featuring responsive grids, and an active log viewer linking to Notepad in real time.
 
----
+## Usage Guide
 
-## 🖥️ UI Showcase
+1. Recommended Topology: macOS as the Server, Windows as the Client.
+2. Setup Server (macOS):
+   - Run `InputLeap.app`, and select "Server (Share this computer's mouse and keyboard)".
+   - Click "Start" to launch the service.
+3. Setup Client (Windows):
+   - Run the installed Windows client, and select "Client (Control this computer)".
+   - Input the Server's LAN IP address or host name.
+   - Click "Start" to establish the connection.
+4. Clipboard & File Transfer:
+   - Once connected, copy and paste text or images directly using standard shortcuts (Ctrl+C/Ctrl+V).
+   - Drag and drop files/folders across screen boundaries; they will be streamed asynchronously in the background.
 
-### macOS Server / Client UI
-![macOS UI](assets/ui/mac_main.png)
+## System Permissions & Network Configuration
 
-### Windows Client / Server UI
-![Windows UI](assets/ui/设置页.png)
-
----
-
-## 🛠️ Build and Installation
-
-### Build macOS Client/Server
-
-1. Install Xcode Command Line Tools:
-   ```bash
-   xcode-select --install
-   ```
-2. Clone the repository and navigate into the `mac` folder:
-   ```bash
-   git clone https://github.com/yourpapayouknow/InputLeapUltimate.git
-   cd InputLeapUltimate/mac
-   ```
-3. Run the compile script:
-   ```bash
-   ./build-app.sh
-   ```
-   The compiled `.app` bundle will be created at `.build/release/`.
-
-### Build Windows Client/Server
-
-1. Ensure you have **.NET 10 SDK** installed.
-2. Navigate into the `win` folder and publish in Release mode:
-   ```bash
-   cd InputLeapUltimate/win
-   dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publish
-   ```
-3. Run `InputLeap.WinUI.exe` inside the `publish` directory.
-
----
-
-## 📖 Recommended Configuration Guide
-
-### 1. Recommended Topology
-> [!IMPORTANT]
-> **Recommended Topology**: **macOS as the Server (physically connected keyboard/mouse), Windows as the Client (the remote controlled desktop)**.
-> Although the codebase fully supports symmetric bidirectional setup (Windows as Server, macOS as Client), macOS's native CoreGraphics APIs and network input capture frameworks match logical coordinate units (points) natively. Hence, using macOS as the Server delivers the absolute smoothest and most fluid cross-screen control experience.
-
-### 2. macOS Permissions Setup
+### macOS Permissions
 To allow input capture and injection, macOS requires system authorization:
 1. Open **System Settings -> Privacy & Security -> Accessibility**, enable `InputLeap`.
 2. Open **System Settings -> Privacy & Security -> Input Monitoring**, enable `InputLeap`.
+
 > [!WARNING]
 > **Debugging Notice**: If you re-compile the app, macOS TCC subsystem might silently ignore the existing toggles due to `cdhash` identity changes.
 > **Fix**: Remove `InputLeap` from the lists using the **Minus (-)** button, restart the app, and re-enable permissions.
 
-### 3. Windows Network Settings
+### Windows Firewall Configuration
 Ensure the Windows Defender Firewall allows traffic through:
-* **Port `24800` (TCP)**: Control channel for keyboard, mouse and clipboard sync.
-* **Port `24801` (UDP)**: QUIC transport channel for high-speed file transfer.
+- **`24800` (TCP)**: Control channel for keyboard, mouse and clipboard sync.
+- **`24801` (UDP)**: QUIC transport channel for high-speed file transfer.
+
+## Build From Source
+
+### Build macOS Client/Server
+- Install Xcode Command Line Tools:
+```bash
+xcode-select --install
+```
+- Navigate into the `mac` folder and build:
+```bash
+cd mac
+./build-app.sh
+```
+- The compiled `InputLeap.app` bundle will be generated at `.build/release/`.
+
+### Build Windows Client/Server
+- Ensure you have .NET 10 SDK installed.
+- Navigate into the `win` folder and publish:
+```bash
+cd win
+dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publish
+```
+- The binaries will be created inside the `publish` directory.
+
+## Project Structure
+
+```text
+InputLeapUltimate/
+├── README.md               # Chinese Instructions
+├── README_EN.md            # English Instructions
+├── assets/                 # Documentation assets
+│   ├── readme-badge.png    # Auto-generated project badge
+│   └── ui/                 # UI screenshots
+│       ├── mac_main.png    # macOS app main window screenshot
+│       └── 设置页.png      # Windows app settings window screenshot
+├── mac/                    # macOS Swift native project source
+│   ├── Package.swift       # Swift package file
+│   ├── Sources/            # macOS Swift sources
+│   └── build-app.sh        # macOS app build script
+└── win/                    # Windows .NET 10 & WinUI 3 project source
+    ├── InputLeap.Windows.sln # Visual Studio Solution file
+    ├── src/                # Windows C# sources
+    └── tests/              # C# unit tests directory
+```
+
+## Acknowledgements
+
+Thanks to [input-leap/input-leap](https://github.com/input-leap/input-leap) open-source community and the Synergy/Barrier reverse engineering team.
+
+## Disclaimers
+
+This is an unofficial implementation. Apple, macOS, Windows, and related trademarks belong to their respective owners.
