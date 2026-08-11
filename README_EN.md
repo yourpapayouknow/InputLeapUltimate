@@ -8,6 +8,8 @@
 
 > This project is a refactored and deeply optimized downstream fork based on the open-source project [input-leap/input-leap](https://github.com/input-leap/input-leap).
 
+![macOS UI](assets/ui/mac_main.png)
+
 ## Quick Installation
 
 1. Copy the repository address.
@@ -98,8 +100,7 @@ InputLeapUltimate/
 ├── assets/                 # Documentation assets
 │   ├── readme-badge.png    # Auto-generated project badge
 │   └── ui/                 # UI screenshots
-│       ├── mac_main.png    # macOS app main window screenshot
-│       └── 设置页.png      # Windows app settings window screenshot
+│       └── mac_main.png    # macOS app main window screenshot
 ├── mac/                    # macOS Swift native project source
 │   ├── Package.swift       # Swift package file
 │   ├── Sources/            # macOS Swift sources

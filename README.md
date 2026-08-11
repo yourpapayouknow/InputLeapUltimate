@@ -8,6 +8,8 @@
 
 > 本项目基于[input-leap/input-leap](https://github.com/input-leap/input-leap)继续维护和改进。
 
+![macOS UI](assets/ui/mac_main.png)
+
 ## 快速安装
 
 1. 复制仓库地址。
@@ -98,8 +100,7 @@ InputLeapUltimate/
 ├── assets/                 # 文档与截图资源
 │   ├── readme-badge.png    # 自动生成的项目徽章
 │   └── ui/                 # 界面运行截图
-│       ├── mac_main.png    # macOS 客户端/服务端主界面
-│       └── 设置页.png      # Windows 端配置页截图
+│       └── mac_main.png    # macOS 客户端/服务端主界面
 ├── mac/                    # macOS Swift 项目源码
 │   ├── Package.swift       # Swift Package 配置文件
 │   ├── Sources/            # macOS Swift 源码
