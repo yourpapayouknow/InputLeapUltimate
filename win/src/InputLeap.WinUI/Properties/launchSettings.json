@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "InputLeap.WinUI (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "InputLeap.WinUI (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
