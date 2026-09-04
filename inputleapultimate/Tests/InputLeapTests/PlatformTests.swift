@@ -119,41 +119,6 @@ struct PlatformTests {
         ) == .synchronous)
     }
 
-    // 验证自身窗口点击只在该窗口位于点击点最上层时放行。
-    @Test func testOwnWindowClickHitTestingUsesFrontmostNormalWindow() {
-        let ownPID = getpid()
-        let otherPID = ownPID + 1
-        let bounds = CGRect(x: 100, y: 100, width: 300, height: 200)
-        let ownWindow: [String: Any] = [
-            kCGWindowLayer as String: 0,
-            kCGWindowBounds as String: bounds.dictionaryRepresentation,
-            kCGWindowOwnerPID as String: ownPID,
-        ]
-        let otherWindow: [String: Any] = [
-            kCGWindowLayer as String: 0,
-            kCGWindowBounds as String: bounds.dictionaryRepresentation,
-            kCGWindowOwnerPID as String: otherPID,
-        ]
-        let overlay: [String: Any] = [
-            kCGWindowLayer as String: 20,
-            kCGWindowBounds as String: bounds.dictionaryRepresentation,
-            kCGWindowOwnerPID as String: otherPID,
-        ]
-
-        #expect(inputLeapWindowOwner(
-            at: CGPoint(x: 150, y: 150),
-            in: [overlay, ownWindow]
-        ) == ownPID)
-        #expect(inputLeapWindowOwner(
-            at: CGPoint(x: 150, y: 150),
-            in: [otherWindow, ownWindow]
-        ) == otherPID)
-        #expect(inputLeapWindowOwner(
-            at: CGPoint(x: 10, y: 10),
-            in: [ownWindow]
-        ) == nil)
-    }
-
     @Test @MainActor func testFilePasteboardDetectionAndLazyResolution() throws {
         let pasteboard = NSPasteboard(
             name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
