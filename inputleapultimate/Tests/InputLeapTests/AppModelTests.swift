@@ -73,7 +73,7 @@ struct AppModelTests {
         #expect(model.alertMessage?.contains("Accessibility") == true)
     }
 
-    @Test @MainActor func testUnavailableTLSFailsClosed() {
+    @Test @MainActor func testUnavailableTLSFailsClosed() async throws {
         let suite = "InputLeapAppTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -91,6 +91,9 @@ struct AppModelTests {
         defer { if model.isActive { model.stop() } }
 
         model.start()
+        for _ in 0..<20 where model.alertMessage == nil {
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
 
         #expect(model.runState == .stopped)
         #expect(model.alertMessage?.contains("certificate") == true)
@@ -119,7 +122,11 @@ struct AppModelTests {
         model.settings.port = 24_903
         defer { if model.isActive { model.stop() } }
 
-        model.start()
+        // 验证证书导入不会阻塞按钮动作所在的主线程。
+        let elapsed = ContinuousClock().measure {
+            model.start()
+        }
+        #expect(elapsed < .milliseconds(100))
         for _ in 0..<20 where model.runState != .running {
             try await Task.sleep(nanoseconds: 50_000_000)
         }

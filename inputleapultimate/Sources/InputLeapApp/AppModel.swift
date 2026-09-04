@@ -145,6 +145,8 @@ final class AppModel: ObservableObject {
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
     private var fileTransferReceiver: QUICFileTransferReceiver?
+    private var startTask: Task<Void, Never>?
+    private var cachedTLSIdentity: ControlTLSIdentity?
     private var clipboardMonitorTask: Task<Void, Never>?
     private var explicitFileTransferTasks: [UUID: Task<Void, Never>] = [:]
     private var delayedFileTransferTasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
@@ -364,22 +366,39 @@ final class AppModel: ObservableObject {
             alertMessage = "Allow InputLeap in System Settings → Privacy & Security → Accessibility."
             return
         }
-        let tlsConfiguration: ControlTLSConfiguration?
-        do {
-            tlsConfiguration = settings.enableTLS ? try makeControlTLSConfiguration(for: role) : nil
-        } catch {
-            statusText = "InputLeap is not running."
-            alertMessage = error.localizedDescription
-            appendLog("ERROR", error.localizedDescription)
-            return
-        }
         persistMainSettings()
-        activeRole = role
-        activeControlChannelUsesTLS = tlsConfiguration != nil
+        let requestedRole = role
+        activeRole = requestedRole
+        activeControlChannelUsesTLS = settings.enableTLS
         controlChannelEncrypted = false
         runState = .starting
         statusText = "InputLeap is starting."
 
+        // 在后台载入钥匙串身份，避免阻塞按钮与窗口事件。
+        startTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let tlsConfiguration = try await prepareTLSConfiguration(for: requestedRole)
+                guard !Task.isCancelled,
+                      activeRole == requestedRole,
+                      runState == .starting else { return }
+                startSession(role: requestedRole, tlsConfiguration: tlsConfiguration)
+            } catch {
+                guard !Task.isCancelled, activeRole == requestedRole else { return }
+                activeRole = nil
+                activeControlChannelUsesTLS = false
+                controlChannelEncrypted = false
+                runState = .stopped
+                statusText = "InputLeap is not running."
+                alertMessage = error.localizedDescription
+                appendLog("ERROR", error.localizedDescription)
+            }
+            startTask = nil
+        }
+    }
+
+    // 使用准备好的 TLS 配置启动网络会话。
+    private func startSession(role: AppRole, tlsConfiguration: ControlTLSConfiguration?) {
         switch role {
         case .server:
             do {
@@ -420,6 +439,8 @@ final class AppModel: ObservableObject {
 
     func stop() {
         guard let activeRole else { return }
+        startTask?.cancel()
+        startTask = nil
         cancelAllFileTransferTasks()
         stopClipboardMonitoring()
         fileTransferReceiver?.stop()
@@ -1045,9 +1066,7 @@ final class AppModel: ObservableObject {
     private func makeFileTransferSecurity(
         for role: AppRole
     ) throws -> (identity: ControlTLSIdentity, trustedFingerprints: [Data]) {
-        let identity = try ControlTLSIdentity(
-            pemURL: sslDirectory.appendingPathComponent("InputLeap.pem")
-        )
+        let identity = try cachedTLSIdentity ?? loadTLSIdentity()
         let fileName = role == .client ? "TrustedServers.txt" : "TrustedClients.txt"
         let fingerprints = try readInputLeapSHA256Fingerprints(
             at: sslDirectory.appendingPathComponent("Fingerprints/\(fileName)")
@@ -1059,10 +1078,39 @@ final class AppModel: ObservableObject {
         URL(fileURLWithPath: (fileTransferDestination as NSString).expandingTildeInPath)
     }
 
-    private func makeControlTLSConfiguration(for role: AppRole) throws -> ControlTLSConfiguration {
+    // 异步准备并缓存进程生命周期内复用的 TLS 身份。
+    private func prepareTLSConfiguration(
+        for role: AppRole
+    ) async throws -> ControlTLSConfiguration? {
+        guard settings.enableTLS else { return nil }
+        let identity: ControlTLSIdentity
+        if let cachedTLSIdentity {
+            identity = cachedTLSIdentity
+        } else {
+            let pemURL = sslDirectory.appendingPathComponent("InputLeap.pem")
+            identity = try await Task.detached(priority: .userInitiated) {
+                try ControlTLSIdentity(pemURL: pemURL)
+            }.value
+            try Task.checkCancellation()
+            cachedTLSIdentity = identity
+        }
+        return try makeControlTLSConfiguration(for: role, identity: identity)
+    }
+
+    // 同步后备载入供已运行会话的文件传输复用。
+    private func loadTLSIdentity() throws -> ControlTLSIdentity {
         let identity = try ControlTLSIdentity(
             pemURL: sslDirectory.appendingPathComponent("InputLeap.pem")
         )
+        cachedTLSIdentity = identity
+        return identity
+    }
+
+    // 使用缓存身份组装当前角色的 TLS 信任配置。
+    private func makeControlTLSConfiguration(
+        for role: AppRole,
+        identity: ControlTLSIdentity
+    ) throws -> ControlTLSConfiguration {
         let requiresPeerAuthentication = role == .client
             || settings.requireClientCertificate
             || (role == .server && fileTransferEnabled)
