@@ -306,6 +306,13 @@ final class AppModel: ObservableObject {
 
         do {
             let security = try makeFileTransferSecurity(for: activeRole)
+            let resourceValues = try fileURL.resourceValues(forKeys: [.fileSizeKey])
+            let fileSize = UInt64(resourceValues.fileSize ?? 0)
+            guard fileSize <= 256 * 1024 * 1024 else {
+                alertMessage = "File exceeds the 256MiB limit."
+                appendLog("ERROR", "File \(fileURL.lastPathComponent) exceeds 256MiB limit. Transfer aborted.")
+                return
+            }
             let sender = try QUICFileTransferSender(
                 identity: security.identity,
                 trustedPeerCertificateSHA256: security.trustedFingerprints
@@ -678,9 +685,28 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func directorySize(at url: URL, limit: UInt64) -> UInt64 {
+        var size: UInt64 = 0
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]
+        ) else { return 0 }
+        for case let fileURL as URL in enumerator {
+            if let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+               values.isRegularFile == true {
+                size += UInt64(values.fileSize ?? 0)
+                if size > limit {
+                    break
+                }
+            }
+        }
+        return size
+    }
+
     private func advertiseCopiedFiles(_ urls: [URL], fallbackText: String?) {
         var files: [UUID: URL] = [:]
         var items: [FileClipboardItem] = []
+        let limit: UInt64 = 256 * 1024 * 1024
 
         for url in urls {
             guard let values = try? url.resourceValues(
@@ -694,10 +720,22 @@ final class AppModel: ObservableObject {
                 continue
             }
             let kind: FileClipboardItemKind
+            var size: UInt64 = 0
             if values.isRegularFile == true {
                 kind = .file
+                size = UInt64(max(0, values.fileSize ?? 0))
+                if size > limit {
+                    appendLog("WARNING", "File \(url.lastPathComponent) exceeds 256MiB limit and will be skipped.")
+                    continue
+                }
             } else if values.isDirectory == true {
                 kind = .directory
+                let dirSize = directorySize(at: url, limit: limit)
+                if dirSize > limit {
+                    appendLog("WARNING", "Directory \(url.lastPathComponent) uncompressed size exceeds 256MiB limit and will be skipped.")
+                    continue
+                }
+                size = 0
             } else {
                 continue
             }
@@ -707,7 +745,7 @@ final class AppModel: ObservableObject {
                 id: itemID,
                 name: url.lastPathComponent,
                 kind: kind,
-                size: kind == .file ? UInt64(max(0, values.fileSize ?? 0)) : 0,
+                size: size,
                 modifiedAtMilliseconds: values.contentModificationDate.map {
                     Int64($0.timeIntervalSince1970 * 1_000)
                 },
@@ -931,6 +969,10 @@ final class AppModel: ObservableObject {
                     do {
                         let transferURL: URL
                         if item.kind == .directory {
+                            let totalSize = directorySize(at: fileURL, limit: 256 * 1024 * 1024)
+                            guard totalSize <= 256 * 1024 * 1024 else {
+                                throw NSError(domain: "QUICFileTransfer", code: 3, userInfo: [NSLocalizedDescriptionKey: "Directory uncompressed size exceeds 256MiB limit"])
+                            }
                             let directory = Self.outgoingFileTransferCacheDirectory
                                 .appendingPathComponent(itemID.uuidString, isDirectory: true)
                             let archiveURL = directory.appendingPathComponent("\(item.name).zip")

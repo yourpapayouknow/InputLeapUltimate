@@ -312,6 +312,9 @@ public final class QUICFileTransferSender: @unchecked Sendable {
         guard let fileSize = resourceValues.fileSize else {
             throw CocoaError(.fileReadUnknown)
         }
+        guard fileSize <= 256 * 1024 * 1024 else {
+            throw NSError(domain: "QUICFileTransfer", code: 3, userInfo: [NSLocalizedDescriptionKey: "File size exceeds 256MiB limit"])
+        }
         let shaStr = try await sha256HexAsync(ofFileAt: fileURL)
 
         let manifest = FileManifest(
@@ -392,7 +395,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     public init(
         destinationDirectory: URL = FileManager.default.temporaryDirectory,
         delayedCacheDirectory: URL? = nil,
-        maximumFileSize: UInt64 = 10 * 1024 * 1024 * 1024,
+        maximumFileSize: UInt64 = 256 * 1024 * 1024,
         identity: ControlTLSIdentity,
         trustedPeerCertificateSHA256: [Data],
         onFileReceived: @escaping @Sendable (UUID?, URL) -> Void = { _, _ in }

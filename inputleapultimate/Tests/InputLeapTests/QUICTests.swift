@@ -59,7 +59,7 @@ struct QUICTests {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
         let handle = try FileHandle(forWritingTo: url)
-        try handle.truncate(atOffset: 512 * 1024 * 1024)
+        try handle.truncate(atOffset: 128 * 1024 * 1024)
         try handle.close()
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -80,7 +80,7 @@ struct QUICTests {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
         let handle = try FileHandle(forWritingTo: url)
-        try handle.truncate(atOffset: 512 * 1024 * 1024)
+        try handle.truncate(atOffset: 128 * 1024 * 1024)
         try handle.close()
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -293,7 +293,7 @@ struct QUICTests {
         try FileManager.default.createDirectory(at: received, withIntermediateDirectories: true)
         #expect(FileManager.default.createFile(atPath: source.path, contents: nil))
         let sourceHandle = try FileHandle(forWritingTo: source)
-        try sourceHandle.truncate(atOffset: 512 * 1024 * 1024)
+        try sourceHandle.truncate(atOffset: 128 * 1024 * 1024)
         try sourceHandle.close()
         defer { try? FileManager.default.removeItem(at: root) }
 
