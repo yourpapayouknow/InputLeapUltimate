@@ -160,6 +160,7 @@ public final class MacOSInputCapture: @unchecked Sendable {
         CGWarpMouseCursorPosition(position)
     }
 
+    // 离开本机屏幕时断开物理鼠标与停放光标的位置关联。
     public func leave() {
         let mainBounds = CGDisplayBounds(CGMainDisplayID())
         setScreenState(
@@ -167,7 +168,7 @@ public final class MacOSInputCapture: @unchecked Sendable {
             cursorCenter: CGPoint(x: mainBounds.midX, y: mainBounds.midY)
         )
         _ = CGDisplayHideCursor(CGMainDisplayID())
-        _ = CGAssociateMouseAndMouseCursorPosition(1)
+        _ = CGAssociateMouseAndMouseCursorPosition(0)
         _ = Self.setLocalEventsSuppressionInterval?(0.0001)
     }
 
