@@ -11,6 +11,26 @@ func inputLeapCursorDelta(from previous: CGPoint, to current: CGPoint) -> (x: CG
     (current.x - previous.x, current.y - previous.y)
 }
 
+// 查找指定坐标最上层普通窗口的所属进程。
+func inputLeapWindowOwner(
+    at point: CGPoint,
+    in windows: [[String: Any]]
+) -> pid_t? {
+    for window in windows {
+        guard (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+              let boundsValue = window[kCGWindowBounds as String],
+              CFGetTypeID(boundsValue as CFTypeRef) == CFDictionaryGetTypeID(),
+              let boundsDictionary = boundsValue as? NSDictionary,
+              let bounds = CGRect(dictionaryRepresentation: boundsDictionary),
+              bounds.contains(point),
+              let owner = window[kCGWindowOwnerPID as String] as? NSNumber else {
+            continue
+        }
+        return owner.int32Value
+    }
+    return nil
+}
+
 public struct MacOSDisplayBounds: Equatable, Sendable {
     public let x: Int32
     public let y: Int32
@@ -71,6 +91,7 @@ public final class MacOSInputCapture: @unchecked Sendable {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var handler: EventHandler?
+    private var ownWindowClickActive = false
     private let screenStateLock = NSLock()
     private var isOnScreen = true
     private var cursorCenter = CGPoint.zero
@@ -178,9 +199,20 @@ public final class MacOSInputCapture: @unchecked Sendable {
         return makeDisplayBounds(desktop)
     }
 
+    // 捕获系统输入，同时完整放行落在本应用窗口内的点击。
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let eventTap { CGEvent.tapEnable(tap: eventTap, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+
+        if Self.isMouseDown(type) {
+            ownWindowClickActive = Self.isOwnWindow(at: event.location)
+        }
+        if ownWindowClickActive, Self.isMouseButton(type) {
+            if Self.isMouseUp(type) {
+                ownWindowClickActive = false
+            }
             return Unmanaged.passUnretained(event)
         }
 
@@ -350,6 +382,32 @@ public final class MacOSInputCapture: @unchecked Sendable {
         default:
             return UInt8(clamping: event.getIntegerValueField(.mouseEventButtonNumber) + 1)
         }
+    }
+
+    // 判断点击坐标是否属于当前应用最上层的普通窗口。
+    private static func isOwnWindow(at point: CGPoint) -> Bool {
+        guard let windows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] else {
+            return false
+        }
+        return inputLeapWindowOwner(at: point, in: windows) == getpid()
+    }
+
+    // 判断事件是否为任意鼠标按键事件。
+    private static func isMouseButton(_ type: CGEventType) -> Bool {
+        isMouseDown(type) || isMouseUp(type)
+    }
+
+    // 判断事件是否为鼠标按下。
+    private static func isMouseDown(_ type: CGEventType) -> Bool {
+        type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown
+    }
+
+    // 判断事件是否为鼠标抬起。
+    private static func isMouseUp(_ type: CGEventType) -> Bool {
+        type == .leftMouseUp || type == .rightMouseUp || type == .otherMouseUp
     }
 
     private static func modifierFlag(for keyCode: CGKeyCode) -> CGEventFlags? {
