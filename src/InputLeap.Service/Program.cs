@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Authentication;
 using InputLeap.Core;
 using InputLeap.Protocol;
 using InputLeap.Windows;
@@ -184,11 +185,16 @@ internal sealed class Service
         else
         {
             var client = new ControlClient(settings.LocalScreenName is { Length: > 0 } name ? name : Environment.MachineName, tls, DesktopSize); DesktopBridgeConnection? bridge = null;
+            var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Restart this worker when a reconnect becomes unrecoverable.
+            client.StateChanged += state => { Log($"client state={state}"); if (state == SessionState.Failed) failed.TrySetResult(); };
             client.ClipboardReceived += data => _ = bridge?.SendAsync(new("clipboard", data));
             client.FileClipboardReceived += message => _ = bridge?.SendAsync(new("file", message.Encode()));
             _ = BridgeLoop(message => message.Type switch { "clipboard" => client.SendClipboardAsync(0, 0, 0, message.Data), "file" => client.SendFileClipboardAsync(FileClipboardMessage.Decode(message.Data)), _ => Task.CompletedTask }, value => bridge = value, cancel.Token);
             var applier = new RemoteInputApplier(new WindowsInputInjector()); client.InputReceived += message => applier.Apply(message);
-            Log("client connecting"); await client.ConnectAsync(settings.ServerHost, settings.Port, cancel.Token); Log("client connected"); await Task.Run(() => Stop.WaitOne()); cancel.Cancel(); applier.ReleaseModifiers(); await client.DisconnectAsync();
+            Log("client connecting"); await client.ConnectAsync(settings.ServerHost, settings.Port, cancel.Token); Log("client connected");
+            if (await Task.WhenAny(Task.Run(() => Stop.WaitOne()), failed.Task) == failed.Task) throw new AuthenticationException("Client session failed after reconnect.");
+            cancel.Cancel(); applier.ReleaseModifiers(); await client.DisconnectAsync();
         }
     }
 
