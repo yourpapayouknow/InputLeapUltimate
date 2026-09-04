@@ -4,10 +4,10 @@ using System.Text;
 
 namespace InputLeap.Core;
 
-// Mirrors Input Leap's IpcClient wire format on localhost:24801.
+// Uses the Input Leap IPC wire format on a private localhost service port.
 public static class OfficialIpc
 {
-    public const int Port = 24801;
+    public const int Port = 24803;
     public static async Task SendHelloAsync(NetworkStream stream, CancellationToken token = default)
         => await stream.WriteAsync("IHEL\x01"u8.ToArray(), token);
 
