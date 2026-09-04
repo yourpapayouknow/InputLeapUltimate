@@ -63,8 +63,15 @@ public final class ServerSession: @unchecked Sendable {
 
     public func start(port: UInt16 = 24800) throws {
         if let inputCapture {
-            try inputCapture.start { [weak self] event in
-                self?.routeCapturedInput(event) ?? false
+            try inputCapture.start { [weak self] event, delivery in
+                guard let self else { return false }
+                if delivery == .asynchronous {
+                    self.queue.async { [weak self] in
+                        _ = self?.processCapturedInput(event)
+                    }
+                    return false
+                }
+                return self.routeCapturedInput(event)
             }
         }
 

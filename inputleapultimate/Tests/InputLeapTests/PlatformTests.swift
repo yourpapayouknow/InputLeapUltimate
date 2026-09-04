@@ -101,6 +101,24 @@ struct PlatformTests {
         #expect(MacOSInputCapture.eventTapLocation.rawValue == CGEventTapLocation.cghidEventTap.rawValue)
     }
 
+    // 验证本机界面事件不会同步等待服务器队列。
+    @Test func testLocalCaptureDeliveryDoesNotBlockButtons() {
+        let bounds = MacOSDisplayBounds(x: 0, y: 0, width: 1920, height: 1080)
+
+        #expect(inputLeapCaptureDelivery(
+            for: .mouseMovedOnPrimary(x: 100, y: 100, bounds: bounds, modifierMask: 0),
+            isOnScreen: true
+        ) == .asynchronous)
+        #expect(inputLeapCaptureDelivery(
+            for: .mouseDown(button: 1, modifierMask: 0),
+            isOnScreen: true
+        ) == .passThrough)
+        #expect(inputLeapCaptureDelivery(
+            for: .mouseDown(button: 1, modifierMask: 0),
+            isOnScreen: false
+        ) == .synchronous)
+    }
+
     @Test @MainActor func testFilePasteboardDetectionAndLazyResolution() throws {
         let pasteboard = NSPasteboard(
             name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")

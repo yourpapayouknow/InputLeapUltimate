@@ -40,6 +40,22 @@ public enum MacOSCapturedInputEvent: Equatable, Sendable {
     case keyUp(keyID: UInt16?, modifierMask: UInt16)
 }
 
+public enum MacOSCaptureDelivery: Equatable, Sendable {
+    case passThrough
+    case asynchronous
+    case synchronous
+}
+
+// 决定事件是否需要等待远端路由结果。
+public func inputLeapCaptureDelivery(
+    for event: MacOSCapturedInputEvent,
+    isOnScreen: Bool
+) -> MacOSCaptureDelivery {
+    guard isOnScreen else { return .synchronous }
+    if case .mouseMovedOnPrimary = event { return .asynchronous }
+    return .passThrough
+}
+
 public enum MacOSInputCaptureError: LocalizedError {
     case eventTapUnavailable
 
@@ -49,12 +65,13 @@ public enum MacOSInputCaptureError: LocalizedError {
 }
 
 public final class MacOSInputCapture: @unchecked Sendable {
-    public typealias EventHandler = (MacOSCapturedInputEvent) -> Bool
+    public typealias EventHandler = (MacOSCapturedInputEvent, MacOSCaptureDelivery) -> Bool
     static let eventTapLocation: CGEventTapLocation = .cghidEventTap
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var handler: EventHandler?
+    private let screenStateLock = NSLock()
     private var isOnScreen = true
     private var cursorCenter = CGPoint.zero
     private var cursorPosition = CGPoint.zero
@@ -72,8 +89,10 @@ public final class MacOSInputCapture: @unchecked Sendable {
         guard eventTap == nil else { return }
         cursorPosition = CGEvent(source: nil)?.location ?? .zero
         let mainBounds = CGDisplayBounds(CGMainDisplayID())
-        cursorCenter = CGPoint(x: mainBounds.midX, y: mainBounds.midY)
-        isOnScreen = true
+        setScreenState(
+            isOnScreen: true,
+            cursorCenter: CGPoint(x: mainBounds.midX, y: mainBounds.midY)
+        )
 
         let tap = CGEvent.tapCreate(
             tap: Self.eventTapLocation,
@@ -100,7 +119,7 @@ public final class MacOSInputCapture: @unchecked Sendable {
     }
 
     public func stop() {
-        if !isOnScreen {
+        if !screenState().isOnScreen {
             enter()
         }
         if let source = runLoopSource {
@@ -122,18 +141,20 @@ public final class MacOSInputCapture: @unchecked Sendable {
 
     public func leave() {
         let mainBounds = CGDisplayBounds(CGMainDisplayID())
-        cursorCenter = CGPoint(x: mainBounds.midX, y: mainBounds.midY)
+        setScreenState(
+            isOnScreen: false,
+            cursorCenter: CGPoint(x: mainBounds.midX, y: mainBounds.midY)
+        )
         _ = CGDisplayHideCursor(CGMainDisplayID())
         _ = CGAssociateMouseAndMouseCursorPosition(1)
         _ = Self.setLocalEventsSuppressionInterval?(0.0001)
-        isOnScreen = false
     }
 
     public func enter() {
         _ = CGDisplayShowCursor(CGMainDisplayID())
         _ = CGAssociateMouseAndMouseCursorPosition(1)
         _ = Self.setLocalEventsSuppressionInterval?(0)
-        isOnScreen = true
+        setScreenState(isOnScreen: true)
     }
 
     public static func desktopBounds() -> MacOSDisplayBounds {
@@ -165,18 +186,19 @@ public final class MacOSInputCapture: @unchecked Sendable {
 
         let modifierMask = MacOSKeyMap.cgEventFlagsToMask(event.flags)
         let captured: MacOSCapturedInputEvent?
+        let state = screenState()
 
         switch type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             let location = event.location
             let delta = inputLeapCursorDelta(from: cursorPosition, to: location)
             guard delta.x != 0 || delta.y != 0,
-                  location.x != cursorCenter.x || location.x != cursorCenter.y else {
+                  location.x != state.cursorCenter.x || location.x != state.cursorCenter.y else {
                 return Unmanaged.passUnretained(event)
             }
             cursorPosition = location
             let bounds = Self.desktopBounds()
-            if isOnScreen {
+            if state.isOnScreen {
                 captured = .mouseMovedOnPrimary(
                     x: Int32(clamping: Int(location.x)),
                     y: Int32(clamping: Int(location.y)),
@@ -185,8 +207,8 @@ public final class MacOSInputCapture: @unchecked Sendable {
                 )
             } else {
                 warpCursor(
-                    x: Int32(clamping: Int(cursorCenter.x)),
-                    y: Int32(clamping: Int(cursorCenter.y))
+                    x: Int32(clamping: Int(state.cursorCenter.x)),
+                    y: Int32(clamping: Int(state.cursorCenter.y))
                 )
                 guard !isBogusMotion(delta, bounds: bounds) else {
                     return Unmanaged.passUnretained(event)
@@ -245,13 +267,34 @@ public final class MacOSInputCapture: @unchecked Sendable {
         guard let captured else {
             return Unmanaged.passUnretained(event)
         }
-        let handled = handler?(captured) == true
+        let delivery = inputLeapCaptureDelivery(for: captured, isOnScreen: state.isOnScreen)
+        if delivery == .passThrough {
+            return Unmanaged.passUnretained(event)
+        }
+        let handled = handler?(captured, delivery) == true
         switch type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             return Unmanaged.passUnretained(event)
         default:
             return handled ? nil : Unmanaged.passUnretained(event)
         }
+    }
+
+    // 读取事件钩子所需的线程安全屏幕状态。
+    private func screenState() -> (isOnScreen: Bool, cursorCenter: CGPoint) {
+        screenStateLock.lock()
+        defer { screenStateLock.unlock() }
+        return (isOnScreen, cursorCenter)
+    }
+
+    // 更新本机与远端屏幕切换状态。
+    private func setScreenState(isOnScreen: Bool, cursorCenter: CGPoint? = nil) {
+        screenStateLock.lock()
+        self.isOnScreen = isOnScreen
+        if let cursorCenter {
+            self.cursorCenter = cursorCenter
+        }
+        screenStateLock.unlock()
     }
 
     private func isBogusMotion(
