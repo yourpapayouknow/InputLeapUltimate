@@ -28,7 +28,7 @@ public sealed class DelayedFileDropDataObject(Func<Task<IReadOnlyList<string>>> 
     public void GetData(ref FORMATETC format, out STGMEDIUM medium)
     {
         if (format.cfFormat != CfHDrop || format.dwAspect != DVASPECT.DVASPECT_CONTENT || (format.tymed & TYMED.TYMED_HGLOBAL) == 0) throw new COMException("Unsupported clipboard format.", unchecked((int)0x80040064));
-        var paths = resolvePaths().GetAwaiter().GetResult();
+        var paths = System.Threading.Tasks.Task.Run(resolvePaths).GetAwaiter().GetResult();
         if (paths.Count == 0) throw new COMException("File transfer cancelled.", unchecked((int)0x80040064));
         medium = new STGMEDIUM { tymed = TYMED.TYMED_HGLOBAL, unionmember = CreateDropFiles(paths) };
     }

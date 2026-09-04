@@ -24,5 +24,7 @@ public partial class App : Application
     {
         _window = new MainWindow();
         _window.Activate();
+        if (Environment.GetCommandLineArgs().Any(argument => argument.Equals("--service", StringComparison.OrdinalIgnoreCase)))
+            (_window as MainWindow)?.StartFromService();
     }
 }

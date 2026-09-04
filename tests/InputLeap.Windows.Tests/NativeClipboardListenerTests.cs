@@ -102,4 +102,16 @@ public sealed class NativeClipboardListenerTests
         listener.PublishChange("fallback", ["file.txt"], new ClipboardImage(ClipboardPayload.PngFormat, [1]));
         Assert.AreEqual(0, textChanges); Assert.AreEqual(1, fileChanges); Assert.AreEqual(0, imageChanges);
     }
+
+    [TestMethod]
+    public void WindowsImageClipboardReadWritePngWorks()
+    {
+        var testPng = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82 };
+        var image = new ClipboardImage(ClipboardPayload.PngFormat, testPng);
+        Assert.IsTrue(WindowsImageClipboard.SetImage(image));
+        var retrieved = WindowsImageClipboard.GetImage();
+        Assert.IsNotNull(retrieved);
+        Assert.AreEqual(ClipboardPayload.PngFormat, retrieved.Format);
+        CollectionAssert.AreEqual(testPng, retrieved.Data);
+    }
 }

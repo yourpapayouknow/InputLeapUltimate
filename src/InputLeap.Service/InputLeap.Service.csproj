@@ -8,4 +8,9 @@
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\InputLeap.Core\InputLeap.Core.csproj" />
+    <ProjectReference Include="..\InputLeap.Windows\InputLeap.Windows.csproj" />
+    <ProjectReference Include="..\InputLeap.Protocol\InputLeap.Protocol.csproj" />
+  </ItemGroup>
 </Project>

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using InputLeap.Protocol;
+using InputLeap.Core;
 
 namespace InputLeap.Windows;
 
@@ -9,16 +10,38 @@ public sealed class FileClipboardOfferSource(FileClipboardOffer offer, IReadOnly
     public FileClipboardOffer Offer { get; } = offer;
     public IReadOnlyDictionary<Guid, string> Paths { get; } = paths;
 
+    private static ulong GetDirectorySize(string path, ulong limit)
+    {
+        ulong size = 0;
+        var di = new DirectoryInfo(path);
+        foreach (var fi in di.EnumerateFiles("*", SearchOption.AllDirectories))
+        {
+            size += (ulong)fi.Length;
+            if (size > limit) return size;
+        }
+        return size;
+    }
+
     public static FileClipboardOfferSource FromPaths(IEnumerable<string> sourcePaths, Guid? offerId = null)
     {
         var paths = sourcePaths.Select(Path.GetFullPath).ToArray();
         var items = new List<FileClipboardItem>(); var byId = new Dictionary<Guid, string>();
+        var limit = QuicFileMessage.MaximumFileSize;
         foreach (var path in paths)
         {
             FileSystemInfo info = File.Exists(path) ? new FileInfo(path) : Directory.Exists(path) ? new DirectoryInfo(path) : throw new FileNotFoundException("Clipboard source disappeared.", path);
             if (info.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("Reparse points cannot be transferred.");
             var id = Guid.NewGuid(); var directory = info is DirectoryInfo;
             var size = directory ? 0UL : (ulong)((FileInfo)info).Length;
+            if (directory)
+            {
+                var dirSize = GetDirectorySize(path, limit);
+                if (dirSize > limit) throw new InvalidDataException($"Directory uncompressed size exceeds 256MiB limit.");
+            }
+            else
+            {
+                if (size > limit) throw new InvalidDataException($"File size exceeds 256MiB limit.");
+            }
             items.Add(new FileClipboardItem(id, info.Name, directory ? FileClipboardItemKind.Directory : FileClipboardItemKind.File, size, new DateTimeOffset(info.LastWriteTimeUtc).ToUnixTimeMilliseconds(), directory ? FileClipboardArchiveFormat.Zip : null));
             byId[id] = path;
         }

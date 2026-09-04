@@ -1,6 +1,7 @@
 using InputLeap.Core;
 using InputLeap.Protocol;
 using InputLeap.Windows;
+using System.Net.Sockets;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -21,13 +22,18 @@ public sealed partial class MainPage : Page
     private ServerInputCaptureSession? _serverInput;
     private ControlTlsConfiguration? _tls;
     private QuicFileTransferReceiver? _fileReceiver;
+    private TcpClient? _officialIpc;
     private FileClipboardOfferSource? _outgoingFiles;
     private static string TransferCache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "Transfers");
     private string TransferDestination => string.IsNullOrWhiteSpace(_settings.FileTransferDirectory) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "InputLeap") : _settings.FileTransferDirectory;
     private uint _clipboardSequence;
     private bool _loadingSettings;
+    private bool _changingServiceToggle;
     private nint _window;
     private string?[][] _screenGrid = [];
+    private DesktopBridgeConnection? _bridge;
+    private CancellationTokenSource? _bridgeCancel;
+    private Task? _bridgeTask;
 
     public MainPage()
     {
@@ -37,9 +43,8 @@ public sealed partial class MainPage : Page
         ScreenGrid.ScreenRemoved += RemoveScreen;
         ScreenGrid.ScreenEditRequested += (row, column) => _ = EditScreenAsync(row, column);
         try { _settings = _settingsStore.Load(); } catch { }
-        try { WindowsStartupShortcut.Sync(_settings.AutoStart); } catch { }
         _loadingSettings = true;
-        UacControlToggle.IsChecked = WindowsSecureDesktopService.IsRunning;
+        UacControlToggle.IsChecked = WindowsSecureDesktopService.IsElevated;
         RoleSelection.SelectedIndex = _settings.Role == InputLeapRole.Server ? 0 : 1; ServerEnabled.IsChecked = RoleSelection.SelectedIndex == 0; ClientEnabled.IsChecked = RoleSelection.SelectedIndex == 1; UpdateRoleControlAvailability(); ServerHost.Text = _settings.ServerHost; PortBox.Value = _settings.Port; NetworkAddress.Text = _settings.NetworkAddress;
         ConfigClipboardToggle.IsChecked = _settings.ClipboardSharingEnabled; FileTransferToggle.IsChecked = _settings.FileTransferEnabled; ConfigServerFileTransferToggle.IsChecked = _settings.FileTransferEnabled; TlsToggle.IsChecked = _settings.UseTls; FileTransferToggle.IsEnabled = _settings.UseTls;
         FileTransferDirectory.Text = _settings.FileTransferDirectory; MinimizeToTrayToggle.IsChecked = _settings.MinimizeToTray; HideOnStartupToggle.IsChecked = _settings.HideOnStartup; AutoStartToggle.IsChecked = _settings.AutoStart; ShowTrayIconToggle.IsChecked = _settings.ShowTrayIcon; RequireClientCertificateToggle.IsChecked = _settings.RequireClientCertificate; LogToFileToggle.IsChecked = _settings.LogToFile; LogFile.Text = _settings.LogFile; LogLevelSelection.SelectedIndex = new[] { "Error", "Warning", "Note", "Info", "Debug", "Debug1", "Debug2" }.ToList().IndexOf(_settings.LogLevel); if (LogLevelSelection.SelectedIndex < 0) LogLevelSelection.SelectedIndex = 3;
@@ -65,13 +70,24 @@ public sealed partial class MainPage : Page
     public void DetachClipboardListener() { _clipboard?.Dispose(); ClearFileClipboardState(); _fileReceiver?.DisposeAsync().AsTask().GetAwaiter().GetResult(); _fileReceiver = null; _serverInput?.Dispose(); _serverInput = null; }
 
     private void SettingsChanged(object sender, RoutedEventArgs args) => SaveSettings();
+    private async void AutoStartToggle_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_loadingSettings || _changingServiceToggle) return;
+        _changingServiceToggle = true;
+        var previous = _settings.AutoStart;
+        SaveSettings();
+        try { await Task.Run(() => WindowsSecureDesktopService.Configure(_settings.AutoStart, UacControlToggle.IsChecked == true)); }
+        catch { AutoStartToggle.IsChecked = previous; SaveSettings(); UpdateState(SessionState.Failed); }
+        finally { _changingServiceToggle = false; }
+    }
     private async void UacControlToggle_Changed(object sender, RoutedEventArgs args)
     {
-        if (_loadingSettings) return;
+        if (_loadingSettings || _changingServiceToggle) return;
+        _changingServiceToggle = true;
         var requested = UacControlToggle.IsChecked == true;
-        try { await Task.Run(() => WindowsSecureDesktopService.SetEnabled(requested)); }
-        catch (Exception error) { UacControlToggle.IsChecked = WindowsSecureDesktopService.IsRunning; UpdateState(SessionState.Failed); _ = error; }
-        finally { UacControlToggle.IsChecked = WindowsSecureDesktopService.IsRunning; }
+        try { await Task.Run(() => WindowsSecureDesktopService.Configure(_settings.AutoStart, requested)); }
+        catch { UacControlToggle.IsChecked = WindowsSecureDesktopService.IsElevated; UpdateState(SessionState.Failed); }
+        finally { _changingServiceToggle = false; }
     }
     private void UpdateRoleControlAvailability()
     {
@@ -155,7 +171,7 @@ public sealed partial class MainPage : Page
             DeadCornerBottomLeft: DeadCornerBottomLeftToggle.IsChecked == true, DeadCornerBottomRight: DeadCornerBottomRightToggle.IsChecked == true,
             DeadCornerSize: (int)DeadCornerSize.Value, ServerScreenGrid: CloneScreenGrid());
         UpdateFingerprint();
-        try { _settingsStore.Save(_settings); WindowsStartupShortcut.Sync(_settings.AutoStart); } catch { UpdateState(SessionState.Failed); }
+        try { _settingsStore.Save(_settings); } catch { UpdateState(SessionState.Failed); }
     }
 
     private void UpdateFingerprint()
@@ -199,22 +215,104 @@ public sealed partial class MainPage : Page
         catch { UpdateState(SessionState.Failed); }
     }
 
-    private void ApplyRemoteClipboard(byte[] data)
+    private async void ApplyRemoteClipboard(byte[] data)
     {
-        if (!_settings.ClipboardSharingEnabled) return;
-        var snapshot = ClipboardPayload.Decode(data); if (snapshot is null) return;
-        if (snapshot.FileOffer is { } offer) { ApplyRemoteFileClipboard(FileClipboardMessage.FromOffer(offer)); return; }
-        if (snapshot.Image is null && snapshot.Text is null) return;
+        void Log(string msg)
+        {
+            try
+            {
+                var logPath = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "InputLeap", "debug.log");
+                System.IO.File.AppendAllText(logPath, $"[{System.DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}\r\n");
+            }
+            catch {}
+        }
+
+        if (!_settings.ClipboardSharingEnabled) { Log("ApplyRemoteClipboard: clipboard sharing disabled in settings"); return; }
+        Log($"ApplyRemoteClipboard: received packet size={data.Length}");
+        var snapshot = ClipboardPayload.Decode(data); 
+        if (snapshot is null) { Log("ApplyRemoteClipboard: failed to decode ClipboardPayload"); return; }
+        Log($"ApplyRemoteClipboard: decoded snapshot: Text null?={snapshot.Text is null}, Image null?={snapshot.Image is null}, FileOffer null?={snapshot.FileOffer is null}");
+        if (snapshot.FileOffer is { } offer) { Log("ApplyRemoteClipboard: applying remote file clipboard"); ApplyRemoteFileClipboard(FileClipboardMessage.FromOffer(offer)); return; }
+        if (snapshot.Image is null && snapshot.Text is null) { Log("ApplyRemoteClipboard: both Image and Text are null"); return; }
+
+        byte[]? dibData = null;
+        if (snapshot.Image is { } image && image.Format == ClipboardPayload.PngFormat)
+        {
+            Log("ApplyRemoteClipboard: starting PNG to DIB conversion...");
+            dibData = await PngToDibAsync(image.Data);
+            Log($"ApplyRemoteClipboard: PNG to DIB conversion completed, dibData size={dibData?.Length ?? 0}");
+        }
+
         DispatcherQueue.TryEnqueue(() =>
         {
+            Log($"ApplyRemoteClipboard: enqueued on UI thread. Image null?={snapshot.Image is null}, Text null?={snapshot.Text is null}");
             ClearFileClipboardState();
-            if (snapshot.Image is { } image) _clipboard?.TrySetRemoteImage(image);
-            else if (snapshot.Text is { } text) _clipboard?.TrySetRemoteText(text);
+            if (snapshot.Image is { } img) 
+            {
+                Log($"ApplyRemoteClipboard: calling TrySetRemoteImage, format={img.Format}, size={img.Data.Length}");
+                var res = _clipboard?.TrySetRemoteImage(img, dibData) == true;
+                Log($"ApplyRemoteClipboard: TrySetRemoteImage returned {res}");
+            }
+            else if (snapshot.Text is { } text) 
+            {
+                Log($"ApplyRemoteClipboard: calling TrySetRemoteText, length={text.Length}");
+                var res = _clipboard?.TrySetRemoteText(text) == true;
+                Log($"ApplyRemoteClipboard: TrySetRemoteText returned {res}");
+            }
         });
+    }
+
+    private static async System.Threading.Tasks.Task<byte[]?> PngToDibAsync(byte[] pngData)
+    {
+        try
+        {
+            using var stream = new global::Windows.Storage.Streams.InMemoryRandomAccessStream();
+            using (var writer = new global::Windows.Storage.Streams.DataWriter(stream))
+            {
+                writer.WriteBytes(pngData);
+                await writer.StoreAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var decoder = await global::Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            using var softwareBitmap = await decoder.GetSoftwareBitmapAsync();
+            
+            using var bmpStream = new global::Windows.Storage.Streams.InMemoryRandomAccessStream();
+            var encoder = await global::Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(global::Windows.Graphics.Imaging.BitmapEncoder.BmpEncoderId, bmpStream);
+            encoder.SetSoftwareBitmap(softwareBitmap);
+            await encoder.FlushAsync();
+            
+            var size = (int)bmpStream.Size;
+            var bmpBytes = new byte[size];
+            using (var reader = new global::Windows.Storage.Streams.DataReader(bmpStream.GetInputStreamAt(0)))
+            {
+                await reader.LoadAsync((uint)size);
+                reader.ReadBytes(bmpBytes);
+                reader.DetachStream();
+            }
+            if (bmpBytes.Length > 14 && bmpBytes[0] == 0x42 && bmpBytes[1] == 0x4D) // 'B' and 'M'
+            {
+                var dibBytes = new byte[bmpBytes.Length - 14];
+                Array.Copy(bmpBytes, 14, dibBytes, 0, dibBytes.Length);
+                return dibBytes;
+            }
+            return null;
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                var logPath = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "InputLeap", "debug.log");
+                System.IO.File.AppendAllText(logPath, $"[PngToDibAsync Exception] {ex.Message}\r\n{ex.StackTrace}\r\n");
+            }
+            catch {}
+            return null;
+        }
     }
 
     private bool TryGetClipboardTarget(out string? peerName, out ushort minor)
     {
+        if (_officialIpc is not null && _bridge is not null) { peerName = null; minor = ControlWire.AtomicClipboardMinor; return true; }
         if (RoleSelection.SelectedIndex == 0 && _server.TryGetClipboardPeer(out var peer)) { peerName = peer.Name; minor = peer.ProtocolMinor; return true; }
         if (RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready && _client.NegotiatedProtocolMinor is { } clientMinor) { peerName = null; minor = (ushort)clientMinor; return true; }
         peerName = null; minor = 0; return false;
@@ -223,6 +321,7 @@ public sealed partial class MainPage : Page
     private async Task SendClipboardSnapshotAsync(ClipboardSnapshot snapshot, string? peerName, ushort minor)
     {
         var sequence = unchecked(++_clipboardSequence); var data = ClipboardPayload.Encode(snapshot, minor == ControlWire.FileClipboardMinor);
+        if (_officialIpc is not null) { if (_bridge is not null) await _bridge.SendAsync(new("clipboard", data)); return; }
         if (peerName is null) await _client.SendClipboardAsync(0, sequence, 0, data);
         else await _server.SendClipboardToClientAsync(peerName, 0, sequence, 0, data);
     }
@@ -258,6 +357,7 @@ public sealed partial class MainPage : Page
     {
         try
         {
+            if (_officialIpc is not null) { if (_bridge is not null) await _bridge.SendAsync(new("file", FileClipboardMessage.FromRequest(request).Encode())); return; }
             if (serverRole) await _server.SendFileClipboardRequestToSourceAsync(request);
             else await _client.SendFileClipboardAsync(FileClipboardMessage.FromRequest(request));
         }
@@ -269,6 +369,16 @@ public sealed partial class MainPage : Page
         SaveSettings();
         try
         {
+            if (WindowsSecureDesktopService.IsRunning)
+            {
+                await CloseServiceConnectionsAsync(false);
+                ConfigureTlsSessions(RoleSelection.SelectedIndex == 0); await StartFileReceiverAsync();
+                _officialIpc = new TcpClient(); await _officialIpc.ConnectAsync("127.0.0.1", OfficialIpc.Port);
+                await OfficialIpc.SendHelloAsync(_officialIpc.GetStream());
+                await OfficialIpc.SendCommandAsync(_officialIpc.GetStream(), $"--role {(_settings.Role == InputLeapRole.Server ? "server" : "client")} --port {_settings.Port}", WindowsSecureDesktopService.IsElevated);
+                _bridgeCancel = new CancellationTokenSource(); _bridgeTask = RunDesktopBridgeAsync(_bridgeCancel.Token);
+                UpdateState(SessionState.Ready); return;
+            }
             if (RoleSelection.SelectedIndex == 0)
             {
                 ConfigureTlsSessions(true);
@@ -283,7 +393,33 @@ public sealed partial class MainPage : Page
         catch { UpdateState(SessionState.Failed); }
     }
 
-    private async void StopButton_Click(object sender, RoutedEventArgs e) { _serverInput?.Dispose(); _serverInput = null; if (_fileReceiver is not null) await _fileReceiver.DisposeAsync(); _fileReceiver = null; await _client.DisconnectAsync(); await _server.StopAsync(); }
+    private async void StopButton_Click(object sender, RoutedEventArgs e) { await CloseServiceConnectionsAsync(true); _serverInput?.Dispose(); _serverInput = null; if (_fileReceiver is not null) await _fileReceiver.DisposeAsync(); _fileReceiver = null; await _client.DisconnectAsync(); await _server.StopAsync(); UpdateState(SessionState.Disconnected); }
+
+    private async Task RunDesktopBridgeAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            DesktopBridgeConnection? connection = null;
+            try
+            {
+                connection = await DesktopBridge.ConnectAsync(token); _bridge = connection;
+                await connection.ReadAsync(message => { if (message.Type == "clipboard") ApplyRemoteClipboard(message.Data); else if (message.Type == "file") ApplyRemoteFileClipboard(FileClipboardMessage.Decode(message.Data)); return Task.CompletedTask; }, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
+            catch { try { await Task.Delay(250, token); } catch (OperationCanceledException) { break; } }
+            finally { if (ReferenceEquals(_bridge, connection)) _bridge = null; if (connection is not null) await connection.DisposeAsync(); }
+        }
+    }
+
+    private async Task CloseServiceConnectionsAsync(bool stopWorker)
+    {
+        if (stopWorker && _officialIpc is not null)
+            try { await OfficialIpc.SendCommandAsync(_officialIpc.GetStream(), string.Empty, WindowsSecureDesktopService.IsElevated); } catch { }
+        _officialIpc?.Dispose(); _officialIpc = null; _bridgeCancel?.Cancel();
+        if (_bridge is not null) try { await _bridge.DisposeAsync(); } catch { }
+        if (_bridgeTask is not null) try { await _bridgeTask; } catch (OperationCanceledException) { }
+        _bridge = null; _bridgeTask = null; _bridgeCancel?.Dispose(); _bridgeCancel = null;
+    }
 
     private void StartMenu_Click(object sender, RoutedEventArgs e) => StartButton_Click(sender, e);
     private void StopMenu_Click(object sender, RoutedEventArgs e) => StopButton_Click(sender, e);
@@ -296,14 +432,7 @@ public sealed partial class MainPage : Page
         await _server.StopAsync();
         StartButton_Click(sender, e);
     }
-    private async void SaveMenu_Click(object sender, RoutedEventArgs e)
-    {
-        SaveSettings();
-        var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = "input-leap" }; picker.FileTypeChoices.Add("InputLeap configuration", [".conf"]); WinRT.Interop.InitializeWithWindow.Initialize(picker, _window);
-        var file = await picker.PickSaveFileAsync(); if (file is null) return;
-        try { await global::Windows.Storage.FileIO.WriteTextAsync(file, _settings.ToServerConfiguration(Environment.MachineName)); }
-        catch { UpdateState(SessionState.Failed); }
-    }
+
     private async void SendFileMenu_Click(object sender, RoutedEventArgs e)
     {
         var host = RoleSelection.SelectedIndex == 0 && _server.TryGetClipboardPeer(out var peer) ? peer.Host : RoleSelection.SelectedIndex == 1 && _client.State == SessionState.Ready ? _settings.ServerHost : null;
@@ -359,7 +488,15 @@ public sealed partial class MainPage : Page
         for (var row = 0; row < 3; row++) for (var column = 0; column < 5; column++) if (string.Equals(_screenGrid[row][column], name, StringComparison.OrdinalIgnoreCase)) _screenGrid[row][column] = null;
         BuildScreenGrid();
     }
-    private async void AboutMenu_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = XamlRoot, Title = "InputLeap", Content = T("Native Windows InputLeap peer"), CloseButtonText = T("Close") }.ShowAsync();
+    private async void AboutMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "InputLeap", Content = T("Native Windows InputLeap peer"), CloseButtonText = T("Close") };
+        if (Application.Current.Resources.TryGetValue("SystemControlAcrylicElementBrush", out var brush) && brush is Microsoft.UI.Xaml.Media.Brush mediaBrush)
+        {
+            dialog.Background = mediaBrush;
+        }
+        await dialog.ShowAsync();
+    }
     private void ExitMenu_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
 
     private void WireSessions()
@@ -409,12 +546,33 @@ public sealed partial class MainPage : Page
     private async void SendFileOfferAsync(IReadOnlyList<string> paths)
     {
         ClearFileClipboardState();
+        if (_officialIpc is not null)
+        {
+            if (!_settings.FileTransferEnabled || paths.Count == 0) return;
+            try
+            {
+                _outgoingFiles = FileClipboardOfferSource.FromPaths(paths);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+            {
+                return;
+            }
+            if (_bridge is not null) await _bridge.SendAsync(new("file", FileClipboardMessage.FromOffer(_outgoingFiles.Offer).Encode())); return;
+        }
         if (!_settings.FileTransferEnabled || paths.Count == 0 || !TryGetClipboardTarget(out var peerName, out var minor)) return;
         try
         {
             var fallbackText = string.Join(Environment.NewLine, paths);
             if (minor < ControlWire.FileClipboardMinor) { await SendClipboardSnapshotAsync(new ClipboardSnapshot(fallbackText), peerName, minor); return; }
-            _outgoingFiles = FileClipboardOfferSource.FromPaths(paths);
+            try
+            {
+                _outgoingFiles = FileClipboardOfferSource.FromPaths(paths);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+            {
+                await SendClipboardSnapshotAsync(new ClipboardSnapshot(fallbackText), peerName, minor);
+                return;
+            }
             var message = FileClipboardMessage.FromOffer(_outgoingFiles.Offer);
             if (minor >= ControlWire.AtomicClipboardMinor)
                 await SendClipboardSnapshotAsync(new ClipboardSnapshot(fallbackText, _outgoingFiles.Offer), peerName, minor);
@@ -438,7 +596,11 @@ public sealed partial class MainPage : Page
             foreach (var itemId in failed)
             {
                 var cancel = FileClipboardMessage.FromCancel(new FileClipboardRequest(request.OfferId, [itemId]));
-                if (peerName is null) await _client.SendFileClipboardAsync(cancel); else await _server.SendFileClipboardToClientAsync(peerName, cancel);
+                if (_officialIpc is not null)
+                {
+                    if (_bridge is not null) await _bridge.SendAsync(new("file", cancel.Encode()));
+                }
+                else if (peerName is null) await _client.SendFileClipboardAsync(cancel); else await _server.SendFileClipboardToClientAsync(peerName, cancel);
             }
         }
         catch (InvalidDataException) { }
@@ -464,21 +626,87 @@ public sealed partial class MainPage : Page
         _outgoingFiles = null; _filePaste.CancelAll(); _fileDropClipboard?.Dispose(); _fileDropClipboard = null;
     }
 
+    public event Action<string>? LanguageChanged;
+    public string SelectedLanguage => _settings.Language;
+
     private string T(string key) => UiStrings.Get(_settings.Language, key);
 
     private void ApplyLanguage()
     {
+        LanguageChanged?.Invoke(_settings.Language);
+
         ServerEnabled.Content = T("Server (share this computer's mouse and keyboard)"); ClientEnabled.Content = T("Client (use another computer's mouse and keyboard)"); ScreenNameLabel.Text = T("Screen name:"); ServerHostLabel.Text = T("Server IP:"); ConfigureServerButton.Content = T("Configure Server...");
         ConfigClipboardToggle.Content = T("Enable clipboard sharing"); FileTransferToggle.Content = T("Enable file transfers"); TlsToggle.Content = T("Enable SSL");
         StartButton.Content = T("Start"); StopButton.Content = T("Stop"); ReloadButton.Content = T("Reload"); UpdateState(RoleSelection.SelectedIndex == 0 ? _server.State : _client.State);
+
+        // Settings View
+        SettingsGeneralLabel.Text = T("General");
+        LanguageLabel.Text = T("Language:");
+        SettingsScreenNameLabel.Text = T("Screen name:");
+        MinimizeToTrayToggle.Content = T("Minimize to System Tray");
+        HideOnStartupToggle.Content = T("Hide on startup");
+        AutoStartToggle.Content = T("Start InputLeap when Windows starts (without sign-in)");
+        UacControlToggle.Content = T("Keep connection through UAC secure desktop");
+        ShowTrayIconToggle.Content = T("Show Tray Icon upon App Start");
+        SettingsNetworkingLabel.Text = T("Networking");
+        SettingsPortLabel.Text = T("Port:");
+        SettingsAddressLabel.Text = T("Address:");
+        RequireClientCertificateToggle.Content = T("Require client certificate");
+        SettingsFileTransferLabel.Text = T("File Transfer");
+        SettingsReceivedFilesLabel.Text = T("Received files:");
+        BrowseTransferDirectoryButton.Content = T("Browse...");
+        SettingsLoggingLabel.Text = T("Logging");
+        SettingsLogLevelLabel.Text = T("Logging level:");
+        LogToFileToggle.Content = T("Log to file:");
+        BrowseLogFileButton.Content = T("Browse...");
+        SettingsOkButton.Content = T("OK");
+        SettingsCancelButton.Content = T("Cancel");
+
+        // Expander
+        SslFingerprintLabel.Text = T("SSL Fingerprint:");
+        Sha256Label.Text = T("SHA256:");
+        Sha256WarningLabel.Text = T("SHA1 is deprecated; use SHA256 when comparing peers.");
+        if (SslFingerprintSummary.Text == "Unavailable" || SslFingerprintSummary.Text == "不可用")
+        {
+            SslFingerprintSummary.Text = T("Unavailable");
+        }
     }
 
     public void ShowSettings() { SaveSettings(); MainView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; SettingsView.Visibility = Visibility.Visible; }
     public void ShowServerConfiguration() { SaveSettings(); _screenGrid = _settings.GetServerScreenGrid(LocalScreenName.Text); BuildScreenGrid(); MainView.Visibility = Visibility.Collapsed; SettingsView.Visibility = Visibility.Collapsed; ServerConfigurationView.Visibility = Visibility.Collapsed; ServerConfigurationEditor.Visibility = Visibility.Visible; ServerConfigurationVisibilityChanged?.Invoke(true); }
     public void Start() => StartButton_Click(this, new RoutedEventArgs());
     public void Stop() => StopButton_Click(this, new RoutedEventArgs());
-    public void SaveConfiguration() => SaveMenu_Click(this, new RoutedEventArgs());
-    public void ShowLog() { }
+
+    public void ShowLog()
+    {
+        try
+        {
+            var logPath = _settings.LogToFile && !string.IsNullOrWhiteSpace(_settings.LogFile)
+                ? _settings.LogFile
+                : System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "InputLeap", "debug.log");
+
+            var dir = System.IO.Path.GetDirectoryName(logPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                System.IO.Directory.CreateDirectory(dir);
+            }
+
+            if (!System.IO.File.Exists(logPath))
+            {
+                System.IO.File.WriteAllText(logPath, $"=== InputLeap Log Session Start: {System.DateTime.Now:yyyy-MM-dd HH:mm:ss} ===\r\n");
+            }
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = logPath,
+                UseShellExecute = true
+            });
+        }
+        catch (System.Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to show log: {ex.Message}");
+        }
+    }
 
     private void UpdateState(SessionState state)
     {

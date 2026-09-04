@@ -32,7 +32,20 @@ public sealed partial class MainWindow : Window
             page.SessionStateChanged += state => _tray.SetToolTip($"InputLeap: {state}");
             page.ServerConfigurationVisibilityChanged += visible => AppWindow.Resize(visible ? new SizeInt32(1022, 720) : new SizeInt32(680, 610));
             Closed += (_, _) => { page.DetachClipboardListener(); _tray.Dispose(); };
+
+            page.LanguageChanged += ApplyLanguage;
+            ApplyLanguage(page.SelectedLanguage);
         }
+    }
+
+    private void ApplyLanguage(string language)
+    {
+        ShowLogMenuItem.Text = UiStrings.Get(language, "Show Log");
+        ChangeSettingsMenuItem.Text = UiStrings.Get(language, "Change Settings...");
+        HideMenuItem.Text = UiStrings.Get(language, "Hide");
+        QuitMenuItem.Text = UiStrings.Get(language, "Quit");
+        HelpMenuButton.Content = UiStrings.Get(language, "Help");
+        AboutMenuItem.Text = UiStrings.Get(language, "About InputLeap");
     }
 
     private void TryAttachClipboard()
@@ -42,10 +55,14 @@ public sealed partial class MainWindow : Window
     }
 
     private MainPage? Page => RootFrame.Content as MainPage;
+    public void StartFromService() => Page?.Start();
     private void ShowLog_Click(object sender, RoutedEventArgs e) => Page?.ShowLog();
     private void ChangeSettings_Click(object sender, RoutedEventArgs e) => Page?.ShowSettings();
     private void Hide_Click(object sender, RoutedEventArgs e) => AppWindow.Hide();
-    private void SaveConfiguration_Click(object sender, RoutedEventArgs e) => Page?.SaveConfiguration();
     private void Quit_Click(object sender, RoutedEventArgs e) => Application.Current.Exit();
-    private async void About_Click(object sender, RoutedEventArgs e) => await new ContentDialog { XamlRoot = Content.XamlRoot, Title = "InputLeap", Content = "Native Windows InputLeap peer", CloseButtonText = "Close" }.ShowAsync();
+    private async void About_Click(object sender, RoutedEventArgs e)
+    {
+        var language = Page?.SelectedLanguage ?? "en";
+        await new ContentDialog { XamlRoot = Content.XamlRoot, Title = "InputLeap", Content = UiStrings.Get(language, "Native Windows InputLeap peer"), CloseButtonText = UiStrings.Get(language, "Close") }.ShowAsync();
+    }
 }

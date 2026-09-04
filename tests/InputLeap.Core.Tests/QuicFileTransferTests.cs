@@ -69,7 +69,7 @@ public sealed class QuicFileTransferTests
         try
         {
             var source = Path.Combine(root, "large.bin");
-            await using (var file = File.Create(source)) file.SetLength(512L * 1024 * 1024);
+            await using (var file = File.Create(source)) file.SetLength(128L * 1024 * 1024);
             using var cancellation = new CancellationTokenSource();
             var hashing = QuicFileWire.Sha256HexAsync(source, cancellation.Token);
             Assert.IsFalse(hashing.IsCompleted, "Hashing monopolized the caller.");

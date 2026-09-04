@@ -40,9 +40,9 @@ public sealed class NativeClipboardListener : IDisposable
         return false;
     }
 
-    public bool TrySetRemoteImage(ClipboardImage image)
+    public bool TrySetRemoteImage(ClipboardImage image, byte[]? dibData = null)
     {
-        if (WindowsImageClipboard.SetImage(image)) { SuppressNextFileChange(GetClipboardSequenceNumber()); return true; }
+        if (WindowsImageClipboard.SetImageAndDib(image, dibData)) { SuppressNextFileChange(GetClipboardSequenceNumber()); return true; }
         Interlocked.Exchange(ref _suppressFileChange, 0);
         Interlocked.Exchange(ref _suppressedFileSequence, -1);
         return false;

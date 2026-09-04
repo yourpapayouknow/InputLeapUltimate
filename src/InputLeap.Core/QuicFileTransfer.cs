@@ -124,6 +124,7 @@ public static class QuicFileTransferSender
     public static async Task SendFileAsync(string sourcePath, string host, int port, ControlTlsConfiguration tls, Guid? transferId = null, CancellationToken token = default)
     {
         var file = new FileInfo(sourcePath); if (!file.Exists) throw new FileNotFoundException("File transfer source not found.", sourcePath);
+        if ((ulong)file.Length > QuicFileMessage.MaximumFileSize) throw new ArgumentException($"File too large (exceeds {QuicFileMessage.MaximumFileSize} bytes).");
         var manifest = new QuicFileManifest(file.Name, file.Name, (ulong)file.Length, await QuicFileWire.Sha256HexAsync(sourcePath, token).ConfigureAwait(false), transferId).Validate();
         await using var connection = await QuicConnection.ConnectAsync(new QuicClientConnectionOptions
         {
