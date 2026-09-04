@@ -25,7 +25,8 @@ public sealed class DelayedFileDropClipboard(Func<Task<IReadOnlyList<string>>> r
     public void Dispose()
     {
         var thread = _thread; if (thread is null) return;
-        PostThreadMessage(_threadId, WmQuit, 0, 0); thread.Join(); _thread = null;
+        // Let an in-flight Explorer paste finish without blocking the WinUI thread.
+        PostThreadMessage(_threadId, WmQuit, 0, 0); _thread = null;
     }
 
     private void Run()
