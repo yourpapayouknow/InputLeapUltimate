@@ -105,6 +105,22 @@ Phase 15
 - [ ] Verify text, file, folder, and image clipboard paths still work in both directions
 - **Status:** pending
 
+### Phase 16: W6 Large-Folder Control-Plane Responsiveness
+- [x] Correlate the physical stall with lazy transfer timing
+- [x] Prove the macOS event tap and pasteboard provider share the main RunLoop
+- [x] Add a red regression and apply the smallest shared wait-loop fix
+- [x] Pass focused tests, full 70/70 verification, Release build, and strict signing
+- [x] Physically repeat W6 and verify the Windows pointer keeps moving throughout paste
+- **Status:** complete
+
+### Phase 17: W7 Multi-GiB Folder Failure
+- [x] Capture Mac/Finder stacks and both Windows runtime transports without repeating the test
+- [x] Validate the exact 4.901 GiB source tree and reproduce archive preparation in isolation
+- [x] Fix failed Service-mode transfer cancellation through the existing bridge
+- [x] Pass all Windows suites/build and replace the one fixed publish directory with rollback backup
+- [ ] Start both rebuilt runtime endpoints and physically repeat W7 while monitoring archive growth, QUIC, and completion/cancel
+- **Status:** pending
+
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
@@ -137,3 +153,5 @@ Phase 15
 | First Swift image-codec build linked stale callers against the old two-argument `ClipboardSnapshot` initializer | Preserve the existing initializer signature and add a separate image initializer; avoid relying on a clean build to hide source compatibility. |
 | After preserving the initializer, focused codec tests built but image round-trips and the existing atomic-offer count failed | Temporary byte diagnostics proved stale SwiftPM objects used the old struct layout (`image` appeared as empty bitmap); remove diagnostics, run scoped `swift package clean`, and rebuild from source. |
 | First full Swift run missed the pre-existing main-actor SHA timing threshold (285 ms vs 200 ms) | Image-focused tests passed; rerun the unchanged full suite once before treating the known timing-sensitive check as product-related. Release build did not run because the chained test failed. |
+| Existing packager copied `inputleapultimate_InputLeapApp.bundle` into the `.app` root and strict codesign reported `unsealed contents present in the bundle root` | Keep the exact generated bundle recoverable, restore its required resources under the conventional sealed bundle layout, then re-sign and verify; do not alter source or system permissions. |
+| First post-sign launch checker used `set -e`; the initial empty `pgrep` during polling terminated only the checker with no output | Read-only follow-up proved the app had launched as PID 53081; do not repeat `set -e` around expected empty polling commands. |

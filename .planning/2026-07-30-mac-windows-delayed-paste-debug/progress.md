@@ -15,6 +15,10 @@
 - Full Swift suite passed 69/69. Production build completed successfully with no warnings in output.
 - Verified the existing app packager explicitly runs under `/bin/zsh`; the current project source/config audit found no prohibited local Bash/SH/Windows-shell invocation. The audit command exited 1 only because `rg` found zero matches.
 - Recorded the confirmed defect and repair as BUG-22.
+- Existing Release packager rebuilt the app but strict codesign rejected the generated SwiftPM resource bundle at the `.app` root. The exact item is `inputleapultimate_InputLeapApp.bundle`; diagnose the generated bundle lookup before moving it to a sealed location.
+- Generated SwiftPM accessor has an existing build-directory fallback. Moved only the redundant `.app`-root bundle to recoverable `/tmp/inputleap-app-root-bundle.A0J5J7/`, then ad-hoc signed the app; strict deep verification passed and the bundle satisfies its designated requirement.
+- Post-sign app launched as PID 53081. Unified logs show a fresh TCC Accessibility request, so the new signature may need the user's manual remove/re-add authorization flow before Start/listeners can recover.
+- User completed manual Accessibility authorization and Start. PID 53081 now owns TCP 24800 and UDP 24801; organized Phase 15 into the one-pass P0/W1-W8/M1-M4/R1/S1 physical matrix.
 
 ## 2026-08-09
 - Confirmed macOS command execution uses `/bin/zsh` 5.9; no Bash/SH fallback.
@@ -286,6 +290,14 @@
 - Physical registered-PNG acceptance failed twice from Windows → Mac. The second run proved the exact PNG remained readable on Windows with matching SHA-256 while macOS received no PNG, so the remaining defect is before or at the Windows native image send boundary rather than protocol payload corruption.
 - The earlier Windows Stop-button UI Automation call hung and froze only the deployed test app; stopped that exact PID, changed only the backed-up `Role` setting to client, relaunched the exact build, and re-established the connection. No user project files were touched.
 - A local acceptance wrapper used reserved Zsh parameter `status` after the failed PNG read; this affected only the wrapper's exit bookkeeping and made no product or clipboard change.
+- Began the one-pass physical acceptance matrix on PID 53081. P0 passed; W1 failed without a hang or disconnect because macOS retained its previous clipboard generation after the Windows copy.
+- Preserved the failed clipboard state and read the passive listener. The Mac process remained responsive, and the pasteboard log contained only a read of generation `336`, not a remote text write. CodeGraph confirmed `ServerSession.handleMessage` ignores decoded `clipboardGrabbed` messages while project protocol notes document active-client DCLP deferral until screen leave. Requested one pointer-cross retry as the smallest no-mutation discriminator before any product edit.
+- W1a failed after crossing back to Mac. Read-only runtime inspection showed TCP 24800 owned by Windows Service worker PID 6576 and an established UI/worker 24802 bridge. CodeGraph then identified the broken shared gate: Service mode reports UI Ready but `TryGetClipboardTarget` checks only the disconnected direct UI client, so text/image publication is silently skipped while the separately bridged file path survives.
+- Preserved the dirty secure-desktop integration in isolated branch checkpoint `c60c221`, then committed the one-line shared-route fix as Windows `fef4c00`. Synced the same line to the live Windows source without staging unrelated changes.
+- Windows verification passed Protocol 10/10, Core 65/65, Windows 40/40, and full Release build with 0 warnings/0 errors. Published a non-overwriting candidate to `F:\College\Activ_CodeProjects\CSharpProjects\InputLeapUltimate\publish\codex-fef4c00`; no process was stopped or started.
+- At the user's request, consolidated Windows publishing to the fixed `publish\win-x64-release` path. Stopped only `InputLeapUltimate`, moved the previous fixed build and eight historical publish variants to `F:\Backup\2026-08-10_InputLeapUltimate固定发布目录_fef4c00\previous-publish`, and atomically renamed the verified `codex-fef4c00` candidate into the fixed path. The publish root now contains exactly one directory.
+- The first service stop reported an error although the service subsequently reached `Stopped`; verified no directory had moved before continuing. Used the user-requested `gsudo` v2.6.1 with PowerShell 7.6.1 for privileged operations; no legacy shell fallback occurred.
+- Direct elevated and Medium-token launches from the redirected SSH console crashed WinUI in `Microsoft.UI.Input.dll` (`0xc0000602`). Reused the established interactive Session 1 launch boundary: registered a one-time Limited/Interactive task, launched fixed-path WinUI PID 26480, and removed the task. Final state is one service PID 6268, one worker PID 25672, one UI PID 26480, established 24800 control transport, and 24802 waiting for the UI Start action.
 - Product-assembly and independent message-window probes both read the exact registered PNG and raised `NativeClipboardListener.ImageChanged`, excluding Win32 format registration, HGLOBAL reads, and window-message delivery.
 - Continuous Mac process traffic sampling observed a 39,206-byte InputLeap ingress for the 39,110-byte PNG, proving Windows sent the image payload over the established TLS control session.
 - CodeGraph isolated the receiving root cause in `ServerSession.handleMessage`: its DCLP guard admitted text/file snapshots but returned early for image-only snapshots before the AppModel pasteboard callback.
@@ -298,3 +310,17 @@
 - Stopped both synchronization processes before restoring clipboards. Windows restored text matched its original SHA-256 `0BB38DFC098D10C84280DD15B8D5ADD03435EC3C4AF3A2A5403AFA4BDBA10285`; Mac restored RTF/UTF-8/UTF-16 representations matched the complete original plist SHA-256 `f192927fe49f4b9bf7dcaba679287e96dc1d1b4d8c890919869aa08ddf4bb3`.
 - Relaunched both exact builds and re-established Windows `10.1.1.2` → Mac `10.1.1.1:24800`; rechecked both clipboard hashes after connection and confirmed neither was overwritten.
 - Removed only this run's Windows probes/results and controlled transfer caches. Moved Mac test artifacts to `~/.Trash/InputLeap-test-cleanup-2026-08-09-1638` for recoverability; retained `F:\Backup\2026-08-09_clipboard-runtime`.
+- W6 reproduced a recoverable control-plane freeze while a 94.6 MB Windows folder was materialized on macOS; passive logs bounded the pause to the active lazy QUIC request.
+- CodeGraph confirmed the event tap and AppKit provider share the main RunLoop, while `LazyFilePasteCoordinator.resolve` blocked that thread with `NSCondition.wait()`.
+- Added a focused main-run-loop responsiveness regression; it failed before the fix and passed after servicing the RunLoop in 10 ms slices only for main-thread resolution.
+- Full Swift verification passed 70/70 after one unchanged rerun of the known parallel timing-sensitive SHA responsiveness check; focused lazy coordinator tests passed 6/6.
+- Committed the isolated W6 fix as `0339331`, built Release, ad-hoc signed it, and passed strict codesign verification.
+- Replaced only the running Release process at the same path; the rebuilt Mac app is PID 89276 and passive listener session 22398 is active. Native Start/Accessibility remains a user action.
+- W6 passed physical acceptance.
+- Captured W7 live stacks before recovery: Mac waited indefinitely for a lazy URL while continuing to service its event tap; Finder was idle; Windows control and bridge stayed connected but W7 never entered QUIC.
+- Restarted only the exact Mac Release process to release the stale provider; the replacement is PID 92057 with passive listener session 80679.
+- Verified the exact 4.901 GiB development tree has no reparse or unreadable entries. A clean isolated archive completed in 238.963 seconds at 2.044 GiB.
+- Fixed the confirmed Service-mode failure path so DFCB cancel uses the desktop bridge; committed Windows `e7f8754`.
+- Windows verification passed Protocol 10/10, Core 65/65, Windows 40/40, and Release build with zero warnings/errors.
+- Published outside the tested source tree, then used `gsudo` to back up and atomically replace the sole `publish\win-x64-release` directory. Fixed hashes are WinUI `EEA8A818711786B3BA522280D33FE339F7D7B75D8DBFAE5AED1BA9584E84CBB0` and Service `600448A7415C3244238E5B5CBAD0A4FB4EB80121FF0E6F23B4687F5C03A5DD64`.
+- Relaunched Service PID 28080, worker PID 29224, and interactive Limited WinUI PID 25776 from the one fixed path; the ephemeral launch task was removed.

@@ -20,6 +20,18 @@
 - The final smaller fix preserves delayed retrieval: `MacOSPasteboardManager` retires retained lazy providers before any `clearContents`, and `LazyFileURLProvider` rejects callbacks after retirement. This closes the exact queued-callback race without prefetching files or changing DFCB/QUIC semantics.
 - Focused regression simulates the sampled state directly: finish a provider, then deliver a late `.fileURL` callback. Before the fix it invoked the resolver and republished `file:///tmp/stale.txt`; after the fix it returns without resolution.
 
+## 2026-08-10 One-Pass Physical Matrix
+- P0: Windows reaches Ready and Mac-to-Windows pointer/key input remains responsive.
+- W1-W4: Windows to Mac independent text, PNG, single-file, and nested UTF-8 folder baselines.
+- W5: replace an unpasted Windows file offer with PNG; PNG must arrive and Mac must remain responsive.
+- W6: paste a Windows folder successfully, then immediately copy PNG; this is the exact BUG-22 regression.
+- W7: while a large requested folder transfer is in progress, copy PNG; the requested paste must finish, then the current clipboard must become PNG without freezing.
+- W8: copy folder A then folder B without pasting A; pasting must produce B only.
+- M1-M4: Mac to Windows independent text, PNG, single-file, and nested folder baselines.
+- R1: manual Stop/Start reconnect, then repeat text and PNG once to verify lifecycle recovery.
+- S1: ten ordered folder -> PNG -> text cycles while exercising cross-screen input; no hang, disconnect, stale file, or control latency is accepted.
+- On any failure, stop immediately, preserve both app processes and clipboard state, and report the matrix ID plus visible symptom so a live stack can be captured before restart.
+
 ## 2026-08-09 Repair Scope
 - User-reported bug 1: Mac → Windows file paste works, but Windows → Mac file paste does not.
 - User-reported bug 2: image clipboard data cannot be copied/pasted across either endpoint.
@@ -229,6 +241,13 @@
 - AppKit's provider completion callback must be forwarded per pasteboard item so a requested resolver can release its retained entry after native consumption/ownership completion without using a timer.
 - Final cancellation audit leaves unconditional task/coordinator cancellation only on explicit monitor stop, disconnect/failure, peer disconnect, or explicit DFCB cancel. Ordinary local/remote clipboard replacement now uses `retireUnrequested`.
 - The provider callback can arrive before QUIC completion when ownership changes. `providerFinished` records that event without removing a requested entry; `resolve` removes it only after consuming the received URL. The focused regression covers this exact ordering.
+- Physical matrix W1 failed with both peers still responsive and Windows still Ready: after Windows copied text, macOS paste returned the prior clipboard generation. Unified pasteboard logging showed macOS only reading existing generation `336`; there was no intervening remote `setText` write.
+- The protocol records explain the next discriminator: a Windows client sends `CCLP` on local clipboard ownership, but while it is the active screen it defers `DCLP` content until leave. The current macOS server decodes `CCLP` but has no `clipboardGrabbed` branch. Before changing ownership logic, cross the pointer from Windows back to Mac once and retry paste; success would isolate active-screen deferred publication, while failure would prove the subsequent `DCLP` route is broken.
+- W1a still failed after a real Windows-to-Mac pointer crossing, disproving active-screen deferral as the immediate cause. The Mac control connection remained established and no remote pasteboard write occurred.
+- Live Windows inspection isolated the actual split: Service worker PID 6576 owns the 24800 connection and the UI-to-worker bridge on 24802 is established, but `TryGetClipboardTarget` only accepts the UI's disconnected direct `_client`. Text and image therefore return before `SendClipboardSnapshotAsync`; files work because `SendFileOfferAsync` already has an `_officialIpc` bridge branch.
+- CodeGraph impact shows the shared target predicate feeds exactly text, image, and the non-Service file path. A one-line `_officialIpc` + `_bridge` branch restores text and image through the existing canonical 1.8 bridge without changing file transactions or transport.
+- Windows release management is now intentionally single-path: the only active publish directory is `publish\win-x64-release`; all former publish variants are retained under the session backup rather than left beside the live build.
+- WinUI must be launched on the interactive user desktop. Launching it directly from the redirected elevated SSH/gsudo console reproducibly fast-fails in `Microsoft.UI.Input.dll` with `0xc0000602`; an ephemeral Scheduled Task with `LogonType=Interactive` and `RunLevel=Limited` launches it correctly in Session 1, after which the task can be removed without terminating the UI.
 
 ## Technical Decisions
 | Decision | Rationale |
@@ -256,3 +275,21 @@
 - Installed original oracle: InputLeap `3.0.2-release`.
 - Existing native Mac workspace: `/Users/mac/codexproj/InputleapUltimate/inputleapultimate`.
 - Windows native workspace from prior setup: `F:\College\Activ_CodeProjects\CSharpProjects\InputLeapUltimate`.
+
+## 2026-08-10 W6 Large-Folder Responsiveness
+- A 94.6 MB Windows folder offer remains metadata-only until macOS paste requests its item; the observed QUIC transfer completed in about two seconds.
+- Windows directory archive preparation already runs in `Task.Run`, so the input freeze was not caused by recursive enumeration or ZIP work on the Windows UI thread.
+- macOS installs `MacOSInputCapture`'s `CGEventTap` source on `CFRunLoopGetMain()` in `.defaultMode`, while AppKit invokes the lazy pasteboard provider on that same main thread.
+- `LazyFilePasteCoordinator.resolve` used an unconditional `NSCondition.wait()`, starving the main run loop for the full lazy transfer and therefore pausing mouse forwarding to Windows.
+- The smallest shared fix keeps the existing condition wait off-main, but services the native main RunLoop in 10 ms slices while a main-thread provider waits. This preserves the single lazy-transfer path and does not prefetch folder contents.
+- A focused regression failed before the fix because a main-run-loop source could not fire during resolution, then passed in 2 ms after the fix. Full Swift verification passed 70/70.
+- The fix is committed as `0339331` (`fix(mac): keep input responsive during lazy paste`).
+
+## 2026-08-10 W7 Multi-GiB Folder Failure
+- W6 passed physically after the main-RunLoop fix.
+- W7 used `F:\College\Activ_CodeProjects\CSharpProjects`: 20,130 entries, 17,384 files, 5,262,250,633 bytes (4.901 GiB), with no reparse points or unreadable files and sufficient free space.
+- Live Mac sampling showed the provider still waiting in `LazyFilePasteCoordinator.resolve`; its nested RunLoop continued servicing the event tap. Finder itself sampled idle rather than deadlocked.
+- Windows Service, worker, UI, 24800 control connection, and 24802 bridge were healthy, but no W7 QUIC connection reached macOS.
+- The Windows sender catches preparation/QUIC failures into a failed-item list. In Service mode, `SendRequestedFilesAsync` then sent DFCB cancel through the disconnected direct `_client` instead of the established desktop bridge, leaving the Mac provider waiting forever.
+- An isolated run of the exact directory archive succeeded in 238.963 seconds and produced a 2,195,145,405-byte (2.044 GiB) ZIP, below the protocol's 10 GiB limit. Multi-GiB preparation is legitimately minute-scale, but any transient failure must still terminate the remote promise.
+- Commit `e7f8754` routes failed-transfer cancels through the existing Service bridge. No new protocol or transfer path was added.
