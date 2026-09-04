@@ -53,6 +53,8 @@ public sealed partial class MainPage : Page
         _screenGrid = _settings.GetServerScreenGrid(LocalScreenName.Text);
         SwitchAfterWaitingToggle.IsChecked = _settings.SwitchAfterWaiting; SwitchAfterWaitingMilliseconds.Value = _settings.SwitchAfterWaitingMilliseconds; SwitchOnDoubleTapToggle.IsChecked = _settings.SwitchOnDoubleTap; SwitchOnDoubleTapMilliseconds.Value = _settings.SwitchOnDoubleTapMilliseconds; CheckClientsEveryToggle.IsChecked = _settings.CheckClientsEvery; CheckClientsEveryMilliseconds.Value = _settings.CheckClientsEveryMilliseconds; UseRelativeMouseMovesToggle.IsChecked = _settings.UseRelativeMouseMoves; SynchronizeScreenSaversToggle.IsChecked = _settings.SynchronizeScreenSavers; DontTakeForegroundWindowToggle.IsChecked = _settings.DontTakeForegroundWindow; IgnoreAutoConfigClientsToggle.IsChecked = _settings.IgnoreAutoConfigClients; DeadCornerTopLeftToggle.IsChecked = _settings.DeadCornerTopLeft; DeadCornerTopRightToggle.IsChecked = _settings.DeadCornerTopRight; DeadCornerBottomLeftToggle.IsChecked = _settings.DeadCornerBottomLeft; DeadCornerBottomRightToggle.IsChecked = _settings.DeadCornerBottomRight; DeadCornerSize.Value = _settings.DeadCornerSize;
         LanguageSelection.SelectedIndex = _settings.Language == "zh-Hans" ? 1 : 0; ApplyLanguage(); _loadingSettings = false;
+        // Keep the per-user login shortcut aligned with the saved auto-start setting.
+        try { WindowsStartupShortcut.Sync(_settings.AutoStart); } catch { UpdateState(SessionState.Failed); }
         BuildScreenGrid();
         IpAddressText.Text = $"IP addresses: {string.Join(", ", System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(network => network.GetIPProperties().UnicastAddresses).Select(address => address.Address).Where(address => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))}";
         UpdateFingerprint();
@@ -76,8 +78,17 @@ public sealed partial class MainPage : Page
         _changingServiceToggle = true;
         var previous = _settings.AutoStart;
         SaveSettings();
-        try { await Task.Run(() => WindowsSecureDesktopService.Configure(_settings.AutoStart, UacControlToggle.IsChecked == true)); }
-        catch { AutoStartToggle.IsChecked = previous; SaveSettings(); UpdateState(SessionState.Failed); }
+        try
+        {
+            WindowsStartupShortcut.Sync(_settings.AutoStart);
+            await Task.Run(() => WindowsSecureDesktopService.Configure(_settings.AutoStart, UacControlToggle.IsChecked == true));
+        }
+        catch
+        {
+            AutoStartToggle.IsChecked = previous; SaveSettings();
+            try { WindowsStartupShortcut.Sync(previous); } catch { }
+            UpdateState(SessionState.Failed);
+        }
         finally { _changingServiceToggle = false; }
     }
     private async void UacControlToggle_Changed(object sender, RoutedEventArgs args)
