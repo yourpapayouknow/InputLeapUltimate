@@ -9,7 +9,7 @@ using System.Diagnostics;
 namespace InputLeap.Core;
 
 [SupportedOSPlatform("windows")]
-public sealed class QuicFileTransferReceiver(string destinationDirectory, ControlTlsConfiguration tls, Action<Guid?, string>? received = null, ulong maximumFileSize = QuicFileMessage.MaximumFileSize, string? delayedCacheDirectory = null) : IAsyncDisposable
+public sealed class QuicFileTransferReceiver(string destinationDirectory, ControlTlsConfiguration tls, Action<Guid?, string>? received = null, ulong maximumFileSize = QuicFileMessage.MaximumFileSize, string? delayedCacheDirectory = null, Action<Exception>? failed = null) : IAsyncDisposable
 {
     private static readonly SslApplicationProtocol Alpn = new(QuicFileMessage.ApplicationProtocol);
     private QuicListener? _listener;
@@ -42,10 +42,18 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
     {
         while (!token.IsCancellationRequested)
         {
-            try { var connection = await _listener!.AcceptConnectionAsync(token); _ = ReceiveAsync(connection, token); }
+            try { var connection = await _listener!.AcceptConnectionAsync(token); _ = ReceiveSafelyAsync(connection, token); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }
-            catch (Exception error) when (!token.IsCancellationRequested && error is QuicException or AuthenticationException) { }
+            catch (Exception error) when (!token.IsCancellationRequested && error is QuicException or AuthenticationException) { failed?.Invoke(error); }
         }
+    }
+
+    /// <summary>Records failures while receiving one accepted QUIC connection.</summary>
+    private async Task ReceiveSafelyAsync(QuicConnection connection, CancellationToken token)
+    {
+        try { await ReceiveAsync(connection, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) { failed?.Invoke(error); }
     }
 
     private async Task ReceiveAsync(QuicConnection connection, CancellationToken token)

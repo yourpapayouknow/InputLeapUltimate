@@ -621,8 +621,19 @@ public sealed partial class MainPage : Page
     private async Task StartFileReceiverAsync()
     {
         if (!_settings.FileTransferEnabled || _tls is null || _fileReceiver is not null) return;
-        _fileReceiver = new QuicFileTransferReceiver(TransferDestination, _tls, CompleteIncomingFile, delayedCacheDirectory: Path.Combine(TransferCache, "incoming"));
+        _fileReceiver = new QuicFileTransferReceiver(TransferDestination, _tls, CompleteIncomingFile, delayedCacheDirectory: Path.Combine(TransferCache, "incoming"), failed: FtLog);
         await _fileReceiver.StartAsync(QuicFileMessage.DefaultPort);
+    }
+
+    // Records file transfer failures in the existing diagnostic log.
+    private static void FtLog(Exception error)
+    {
+        try
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InputLeap", "debug.log");
+            File.AppendAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] File transfer receiver failed: {error}\r\n");
+        }
+        catch { }
     }
 
     private void CompleteIncomingFile(Guid? transferId, string path)
