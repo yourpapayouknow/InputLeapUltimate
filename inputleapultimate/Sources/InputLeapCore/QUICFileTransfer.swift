@@ -33,6 +33,9 @@ func quicFileTransferPacingDelayNanoseconds(
 
 func makeFileTransferQUICOptions() -> NWProtocolQUIC.Options {
     let options = NWProtocolQUIC.Options(alpn: ["inputleap-file"])
+    // Open an explicit bidirectional byte stream for non-Apple QUIC peers.
+    options.direction = .bidirectional
+    options.isDatagram = false
     options.idleTimeout = quicIdleTimeoutMilliseconds
     return options
 }
