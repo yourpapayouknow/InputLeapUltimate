@@ -284,6 +284,35 @@ struct QUICTests {
         #expect(try Data(contentsOf: destination) == Data(contentsOf: source))
     }
 
+    // Verifies Network.framework interoperability against an explicitly configured peer.
+    @Test func testConfiguredQUICPeerInterop() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let host = environment["INPUTLEAP_QUIC_HOST"],
+              let trustedPath = environment["INPUTLEAP_QUIC_TRUSTED"] else {
+            return
+        }
+
+        let pemURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let source = root.appendingPathComponent("interop-probe.txt")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("InputLeap QUIC interoperability".utf8).write(to: source)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let identity = try ControlTLSIdentity(pemURL: pemURL)
+        let trusted = try readInputLeapSHA256Fingerprints(at: URL(fileURLWithPath: trustedPath))
+        let sender = try QUICFileTransferSender(
+            identity: identity,
+            trustedPeerCertificateSHA256: trusted
+        )
+        try await sender.sendFile(
+            at: source,
+            host: host,
+            transferID: UUID()
+        )
+    }
+
     @Test func testStoppingReceiverCancelsTransferAndRemovesTemporaryFile() async throws {
         let pemURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/InputLeap/SSL/InputLeap.pem")
