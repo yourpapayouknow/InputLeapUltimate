@@ -27,6 +27,8 @@ public sealed class QuicFileTransferReceiver(string destinationDirectory, Contro
             {
                 IdleTimeout = QuicFileMessage.IdleTimeout,
                 DefaultCloseErrorCode = 0, DefaultStreamErrorCode = 0,
+                // Advertise stream credit explicitly for Network.framework peers.
+                MaxInboundBidirectionalStreams = 1, MaxInboundUnidirectionalStreams = 1,
                 ServerAuthenticationOptions = ServerAuthentication(tls),
             }),
         }, _cancel.Token);
