@@ -2,6 +2,8 @@
 .DS_Store
 .build/
 /.build/
+**/bin/
+**/obj/
 /InputLeapUltimate.wixpdb
 /UIrefrence/
 /backup/
