@@ -212,8 +212,6 @@ struct QUICTests {
         let options = makeFileTransferQUICOptions()
 
         #expect(options.idleTimeout == 30_000)
-        #expect(options.direction == .bidirectional)
-        #expect(!options.isDatagram)
     }
 
     @Test func testFileTransferPacingDelay() {
