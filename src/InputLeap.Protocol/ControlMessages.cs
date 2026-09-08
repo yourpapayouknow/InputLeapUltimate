@@ -35,7 +35,7 @@ public static class ControlMessages
         if (message.Code != "DCLP") return false;
         try
         {
-            var reader = new ProtocolReader(message.Body); _ = reader.ReadUInt8(); _ = reader.ReadUInt32(); _ = reader.ReadUInt8(); data = reader.ReadData();
+            var reader = new ProtocolReader(message.Body); _ = reader.ReadUInt8(); _ = reader.ReadUInt32(); _ = reader.ReadUInt8(); data = reader.ReadData(ProtocolConstants.MaxMessageLength);
             return reader.BytesRemaining == 0;
         }
         catch (ProtocolException) { return false; }

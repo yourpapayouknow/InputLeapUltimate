@@ -90,7 +90,7 @@ public enum ClipboardPayload {
             var image: ClipboardImage?
             for _ in 0..<count {
                 let format = try reader.readUInt32()
-                let data = try reader.readData()
+                let data = try reader.readData(maxLength: ProtocolConstants.maxMessageLength)
                 switch format {
                 case textFormat:
                     text = text ?? String(data: data, encoding: .utf8)

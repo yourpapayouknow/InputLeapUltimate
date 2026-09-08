@@ -100,4 +100,21 @@ struct ClipboardPayloadTests {
             )?.text == "Legacy"
         )
     }
+
+    // 验证剪贴板图像可超过普通列表的一兆字节限制。
+    @Test func testImageCanUseControlFrameCapacity() throws {
+        let image = ClipboardImage.png(Data(
+            repeating: 0xA5,
+            count: Int(ProtocolConstants.maxListLength) + 1
+        ))
+        let clipboardData = try ClipboardPayload.encode(ClipboardSnapshot(image: image))
+        let message = Message.clipboard(id: 0, seqNum: 1, mark: 0, data: clipboardData)
+        let decoded = try Message.decode(payload: message.encodePayload())
+
+        guard case .clipboard(_, _, _, let received) = decoded else {
+            Issue.record("Large clipboard message was not decoded")
+            return
+        }
+        #expect(ClipboardPayload.decode(received)?.image == image)
+    }
 }

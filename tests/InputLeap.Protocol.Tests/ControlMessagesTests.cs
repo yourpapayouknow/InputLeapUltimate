@@ -14,6 +14,18 @@ public sealed class ControlMessagesTests
         CollectionAssert.AreEqual(new byte[] { 0x41, 0x42 }, data);
     }
 
+    // 验证剪贴板图像可超过普通列表的一兆字节限制。
+    [TestMethod]
+    public void ClipboardImageCanUseControlFrameCapacity()
+    {
+        var image = new byte[ProtocolConstants.MaxListLength + 1];
+        var payload = ClipboardPayload.Encode(new ClipboardSnapshot(Image: new(ClipboardPayload.PngFormat, image)));
+        var message = ControlMessages.Clipboard(0, 1, 0, payload);
+
+        Assert.IsTrue(ControlMessages.TryReadClipboard(message, out var received));
+        Assert.AreEqual(image.Length, ClipboardPayload.Decode(received)?.Image?.Data.Length);
+    }
+
     [TestMethod]
     public void TruncatedClipboardIsRejected()
     {

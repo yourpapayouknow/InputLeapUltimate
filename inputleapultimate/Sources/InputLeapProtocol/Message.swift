@@ -119,7 +119,8 @@ public enum Message: Equatable, Sendable {
             let id = try payloadReader.readUInt8()
             let seq = try payloadReader.readUInt32()
             let mark = try payloadReader.readUInt8()
-            let data = try payloadReader.readData()
+            // 允许剪贴板数据使用完整控制帧容量。
+            let data = try payloadReader.readData(maxLength: ProtocolConstants.maxMessageLength)
             return .clipboard(id: id, seqNum: seq, mark: mark, data: data)
         case "DINF":
             let x = try payloadReader.readUInt16()

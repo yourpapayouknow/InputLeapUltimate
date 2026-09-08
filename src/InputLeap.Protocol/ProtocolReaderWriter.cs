@@ -30,10 +30,11 @@ public sealed class ProtocolReader(byte[] data)
         catch (DecoderFallbackException) { throw new ProtocolException(ProtocolErrorCode.FormatMismatch); }
     }
 
-    public byte[] ReadData()
+    // 读取带调用方限定长度的数据。
+    public byte[] ReadData(uint maxLength = ProtocolConstants.MaxListLength)
     {
         var length = ReadUInt32();
-        if (length > ProtocolConstants.MaxListLength) throw new ProtocolException(ProtocolErrorCode.ListTooLong, length);
+        if (length > maxLength) throw new ProtocolException(ProtocolErrorCode.ListTooLong, length);
         return ReadBytes(checked((int)length));
     }
 

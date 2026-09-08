@@ -65,9 +65,10 @@ public final class ProtocolReader {
         return str
     }
 
-    public func readData() throws -> Data {
+    // 读取带调用方限定长度的数据。
+    public func readData(maxLength: UInt32 = ProtocolConstants.maxListLength) throws -> Data {
         let length = try readUInt32()
-        guard length <= ProtocolConstants.maxListLength else {
+        guard length <= maxLength else {
             throw ProtocolError.listTooLong(length)
         }
         guard offset + Int(length) <= data.count else { throw ProtocolError.endOfStream }

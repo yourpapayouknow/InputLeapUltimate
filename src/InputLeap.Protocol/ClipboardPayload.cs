@@ -23,7 +23,7 @@ public static class ClipboardPayload
             string? text=null; FileClipboardOffer? offer=null; ClipboardImage? image=null;
             for(var i=0u;i<count;i++)
             {
-                var format=reader.ReadUInt32(); var data=reader.ReadData();
+                var format=reader.ReadUInt32(); var data=reader.ReadData(ProtocolConstants.MaxMessageLength);
                 if(format==TextFormat) text??=Utf8(data);
                 else if(format==LegacyNativeTextFormat&&allowLegacyNativeFormat) text??=Utf8(data);
                 else if(format is BitmapFormat or PngFormat) image??=new(format,data);
