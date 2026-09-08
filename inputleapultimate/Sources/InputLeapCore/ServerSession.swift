@@ -25,6 +25,7 @@ public final class ServerSession: @unchecked Sendable {
         var width: Int32 = 1_920
         var height: Int32 = 1_080
         var protocolMinor: UInt16?
+        var lastActivity = Date()
 
         init(_ connection: NWConnection) {
             self.connection = connection
@@ -32,6 +33,7 @@ public final class ServerSession: @unchecked Sendable {
     }
 
     private var listener: NWListener?
+    private var heartbeatTimer: DispatchSourceTimer?
     private var connections: [UUID: ClientConnection] = [:]
     private let queue = DispatchQueue(label: "inputleap.server.queue")
     private let tlsConfiguration: ControlTLSConfiguration?
@@ -42,6 +44,7 @@ public final class ServerSession: @unchecked Sendable {
     private var activeY: Int32 = 0
     private var enterSequence: UInt32 = 0
     private var lastLocalBounds: MacOSDisplayBounds?
+    private let heartbeatRate: TimeInterval
 
     public private(set) var state: SessionState = .disconnected
     public var usesTLS: Bool { tlsConfiguration != nil }
@@ -53,15 +56,19 @@ public final class ServerSession: @unchecked Sendable {
     public init(
         tlsConfiguration: ControlTLSConfiguration? = nil,
         screenLayout: ServerScreenLayout? = nil,
-        inputCapture: MacOSInputCapture? = nil
+        inputCapture: MacOSInputCapture? = nil,
+        heartbeatRate: TimeInterval = 1
     ) {
+        // Configure the server and its stale-client detection interval.
         self.tlsConfiguration = tlsConfiguration
         self.screenLayout = screenLayout
         self.inputCapture = inputCapture
+        self.heartbeatRate = heartbeatRate
         self.activeScreenName = screenLayout?.localScreenName
     }
 
     public func start(port: UInt16 = 24800) throws {
+        // Start input capture, the control listener, and client heartbeat monitoring.
         if let inputCapture {
             try inputCapture.start { [weak self] event, delivery in
                 guard let self else { return false }
@@ -104,11 +111,15 @@ public final class ServerSession: @unchecked Sendable {
         }
 
         listener.start(queue: queue)
+        startHeartbeatMonitoring()
     }
 
     public func stop() {
+        // Stop heartbeat monitoring and release all control connections.
         let activeConnections = connections.values
         connections.removeAll()
+        heartbeatTimer?.cancel()
+        heartbeatTimer = nil
         listener?.cancel()
         listener = nil
         activeConnections.forEach { $0.connection.cancel() }
@@ -245,12 +256,35 @@ public final class ServerSession: @unchecked Sendable {
         client.connection.send(content: data, completion: .contentProcessed({ _ in }))
     }
 
+    private func startHeartbeatMonitoring() {
+        // Send protocol heartbeats and remove clients that no longer answer.
+        heartbeatTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + heartbeatRate, repeating: heartbeatRate)
+        timer.setEventHandler { [weak self] in self?.heartbeatClients() }
+        timer.resume()
+        heartbeatTimer = timer
+    }
+
+    private func heartbeatClients() {
+        // Keep live peers active while expiring half-open TCP connections.
+        let now = Date()
+        for (id, client) in connections {
+            if now.timeIntervalSince(client.lastActivity) >= heartbeatRate * 3 {
+                removeConnection(id)
+            } else if client.protocolMinor != nil {
+                send(message: .keepAlive, to: client)
+            }
+        }
+    }
+
     private func receiveLoop(_ client: ClientConnection, id: UUID) {
         client.connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
             guard let self = self else { return }
             guard self.connections[id] === client else { return }
 
             if let data = data, !data.isEmpty {
+                client.lastActivity = Date()
                 client.filter.append(data)
                 guard self.processPackets(client, id: id) else { return }
             }
@@ -290,7 +324,10 @@ public final class ServerSession: @unchecked Sendable {
             client.width = max(1, Int32(width))
             client.height = max(1, Int32(height))
             send(message: .infoAck, to: client)
-            send(message: .setOptions(options: []), to: client)
+            send(message: .setOptions(options: [
+                ClientOptions.heartbeat,
+                UInt32(max(1, min(Int(heartbeatRate * 1_000), Int(UInt32.max)))),
+            ]), to: client)
             updateState(.ready)
         case .clipboard(_, _, _, let data):
             guard let protocolMinor = client.protocolMinor,

@@ -92,7 +92,7 @@ struct CoreTests {
         #expect(try receiveMessage(from: connection, filter: filter) == .queryInfo)
         try send(.info(x: 0, y: 0, w: 100, h: 80, warp: 0, mx: 50, my: 40), over: connection)
         #expect(try receiveMessage(from: connection, filter: filter) == .infoAck)
-        #expect(try receiveMessage(from: connection, filter: filter) == .setOptions(options: []))
+        #expect(try receiveMessage(from: connection, filter: filter) == .setOptions(options: [ClientOptions.heartbeat, 1_000]))
         let clipboardPeer = try #require(server.clipboardPeer())
         #expect(clipboardPeer.protocolMinor == 6)
         #expect(!clipboardPeer.supportsFileClipboard)
@@ -368,6 +368,37 @@ struct CoreTests {
         first.disconnect()
         second.disconnect()
         server.stop()
+    }
+
+    @Test func testServerRemovesSilentHeartbeatClient() throws {
+        // Verify that an established client that stops answering is removed.
+        let server = ServerSession(heartbeatRate: 0.05)
+        let connection = NWConnection(host: "127.0.0.1", port: 24_908, using: .tcp)
+        let queue = DispatchQueue(label: "silent-heartbeat.test")
+        let ready = DispatchSemaphore(value: 0)
+        let filter = PacketStreamFilter()
+
+        try server.start(port: 24_908)
+        defer {
+            connection.cancel()
+            server.stop()
+        }
+        connection.stateUpdateHandler = {
+            if case .ready = $0 { ready.signal() }
+        }
+        connection.start(queue: queue)
+        #expect(ready.wait(timeout: .now() + 1) == .success)
+
+        #expect(try receiveMessage(from: connection, filter: filter) == .hello(major: 1, minor: 8))
+        try send(.helloBack(major: 1, minor: 8, clientName: "silent"), over: connection)
+        #expect(try receiveMessage(from: connection, filter: filter) == .queryInfo)
+        try send(.info(x: 0, y: 0, w: 100, h: 80, warp: 0, mx: 50, my: 40), over: connection)
+        #expect(try receiveMessage(from: connection, filter: filter) == .infoAck)
+        #expect(try receiveMessage(from: connection, filter: filter) == .setOptions(options: [ClientOptions.heartbeat, 50]))
+        #expect(server.clipboardPeer() != nil)
+
+        Thread.sleep(forTimeInterval: 0.25)
+        #expect(server.clipboardPeer() == nil)
     }
 
     @Test func testServerDisconnectsMalformedPacketStream() throws {

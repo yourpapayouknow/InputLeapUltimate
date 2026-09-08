@@ -30,6 +30,8 @@ internal sealed class Service
     private static readonly object ProcessGate = new();
     private static string? _targetDesktop;
     private static uint _processSession = uint.MaxValue;
+    private static uint _uiLaunchSession = uint.MaxValue;
+    private static DateTime _uiCheckAfterUtc = DateTime.UtcNow.AddSeconds(3);
     private static DateTime _processStartedUtc;
     private static volatile bool _elevate, _workerEnabled = true;
 
@@ -92,6 +94,7 @@ internal sealed class Service
     public static void SelfTest()
     {
         if (DesktopTarget("Default") != DefaultDesktop || DesktopTarget("Winlogon") != SecureDesktop || DesktopTarget("Screen-saver") != SecureDesktop) throw new InvalidOperationException("Desktop routing self-test failed.");
+        if (!ShouldLaunchUi(true, uint.MaxValue, 7, false) || ShouldLaunchUi(false, uint.MaxValue, 7, false) || ShouldLaunchUi(true, 7, 7, false) || ShouldLaunchUi(true, uint.MaxValue, 7, true)) throw new InvalidOperationException("UI auto-start self-test failed.");
         Console.WriteLine("InputLeap.Service self-test passed.");
     }
 
@@ -105,6 +108,7 @@ internal sealed class Service
 
     private static async Task Monitor()
     {
+        // Supervise the control worker and restore the interactive UI once per user session.
         var delay = 500;
         StopStaleWorkers();
         _ = OfficialIpcLoop();
@@ -118,7 +122,7 @@ internal sealed class Service
                     var activeSession = WTSGetActiveConsoleSessionId();
                     if (_process.hProcess != IntPtr.Zero && activeSession != _processSession)
                     {
-                        Log($"active session changed from {_processSession} to {activeSession}"); _targetDesktop = null; StopProcessCore(); delay = 0;
+                        Log($"active session changed from {_processSession} to {activeSession}"); _targetDesktop = null; _uiLaunchSession = uint.MaxValue; _uiCheckAfterUtc = DateTime.UtcNow.AddSeconds(2); StopProcessCore(); delay = 0;
                     }
                     if (_process.hProcess != IntPtr.Zero && GetExitCodeProcess(_process.hProcess, out var code) && code != 259)
                     {
@@ -130,6 +134,7 @@ internal sealed class Service
                     shouldStart = _workerEnabled && _process.hProcess == IntPtr.Zero && !Stop.WaitOne(0);
                 }
                 if (shouldStart) { if (delay > 0) await Task.Delay(delay); StartClient(); }
+                if (DateTime.UtcNow >= _uiCheckAfterUtc) EnsureUiStarted(WTSGetActiveConsoleSessionId());
                 await Task.Delay(250);
             }
             catch (Exception error) { Log($"service worker failed: {error}"); await Task.Delay(delay); delay = Math.Min(delay * 2, 5000); }
@@ -269,6 +274,57 @@ internal sealed class Service
             if (source != IntPtr.Zero && source != userToken) CloseHandle(source);
             if (userToken != IntPtr.Zero) CloseHandle(userToken);
         }
+    }
+
+    private static void EnsureUiStarted(uint session)
+    {
+        // Start the clipboard UI when auto-start is enabled and no instance exists in this session.
+        if (session == uint.MaxValue || _uiLaunchSession == session) return;
+        var autoStart = new InputLeapSettingsStore(_settingsPath).Load().AutoStart;
+        var exists = UiExists(session);
+        if (!ShouldLaunchUi(autoStart, _uiLaunchSession, session, exists))
+        {
+            if (!autoStart || exists) _uiLaunchSession = session;
+            return;
+        }
+
+        if (!File.Exists(_clientPath)) throw new FileNotFoundException("InputLeap UI executable was not found.", _clientPath);
+        IntPtr userToken = IntPtr.Zero, token = IntPtr.Zero, environment = IntPtr.Zero;
+        PROCESS_INFORMATION process = default;
+        try
+        {
+            if (!WTSQueryUserToken(session, out userToken)) throw new Win32Exception();
+            if (!DuplicateTokenEx(userToken, 0xF01FF, IntPtr.Zero, 2, 1, out token)) throw new Win32Exception();
+            if (!CreateEnvironmentBlock(out environment, token, false)) throw new Win32Exception();
+            var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = $"winsta0\\{DefaultDesktop}" };
+            Log($"launching UI session={session} client={_clientPath}");
+            if (!CreateProcessAsUser(token, _clientPath, $"\"{_clientPath}\" --service", IntPtr.Zero, IntPtr.Zero, false, 0x400 | 0x8000000, environment, Path.GetDirectoryName(_clientPath), ref si, out process)) throw new Win32Exception();
+            _uiLaunchSession = session;
+        }
+        finally
+        {
+            if (process.hProcess != IntPtr.Zero) CloseHandle(process.hProcess);
+            if (process.hThread != IntPtr.Zero) CloseHandle(process.hThread);
+            if (environment != IntPtr.Zero) DestroyEnvironmentBlock(environment);
+            if (token != IntPtr.Zero) CloseHandle(token);
+            if (userToken != IntPtr.Zero) CloseHandle(userToken);
+        }
+    }
+
+    private static bool UiExists(uint session)
+    {
+        // Detect an existing UI before the service creates a fallback instance.
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(_clientPath)))
+            using (process)
+                try { if ((uint)process.SessionId == session) return true; }
+                catch { }
+        return false;
+    }
+
+    private static bool ShouldLaunchUi(bool autoStart, uint launchedSession, uint activeSession, bool processExists)
+    {
+        // Decide whether this service instance still owes the active session one UI launch.
+        return autoStart && launchedSession != activeSession && !processExists;
     }
 
     private static string DesktopName()
