@@ -160,17 +160,46 @@ struct PlatformTests {
         #expect(finishCount == 1)
     }
 
+    // 验证混合剪贴板优先识别图像并完成回环。
     @Test @MainActor func testImagePasteboardRoundTrip() throws {
         let pasteboard = NSPasteboard(
             name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
         )
         pasteboard.clearContents()
         defer { pasteboard.releaseGlobally() }
-        let png = Data([137, 80, 78, 71, 13, 10, 26, 10])
-        #expect(pasteboard.setData(png, forType: .png))
+
+        let representation = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 1,
+            pixelsHigh: 1,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 4,
+            bitsPerPixel: 32
+        ))
+        let pixels = try #require(representation.bitmapData)
+        pixels[0] = 255
+        pixels[1] = 0
+        pixels[2] = 0
+        pixels[3] = 255
+        let tiff = try #require(representation.representation(using: .tiff, properties: [:]))
+        let sourceURL = URL(fileURLWithPath: "/tmp/wechat-image.jpg")
+        let copiedItem = NSPasteboardItem()
+        copiedItem.setString(sourceURL.absoluteString, forType: .fileURL)
+        copiedItem.setData(tiff, forType: .tiff)
+        #expect(pasteboard.writeObjects([copiedItem]))
 
         let manager = MacOSPasteboardManager(pasteboard: pasteboard)
-        #expect(manager.readSnapshot().image == .png(png))
+        let snapshot = manager.readSnapshot()
+        #expect(snapshot.fileURLs.isEmpty)
+        guard case .png(let png) = snapshot.image else {
+            Issue.record("TIFF image was not converted to PNG")
+            return
+        }
+        #expect(png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]))
         #expect(manager.setImage(.png(png)))
         #expect(pasteboard.data(forType: .png) == png)
     }

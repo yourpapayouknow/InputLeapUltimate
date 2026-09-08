@@ -47,9 +47,11 @@ public final class MacOSPasteboardManager {
         return false
     }
 
+    // 读取剪贴板快照并优先保留图像数据。
     public func readSnapshot() -> MacOSPasteboardSnapshot {
+        let image = readImage()
         let fileURLs: [URL]
-        if pasteboard.availableType(from: [Self.lazyFileMarker]) == nil {
+        if image == nil, pasteboard.availableType(from: [Self.lazyFileMarker]) == nil {
             let objects = pasteboard.readObjects(
                 forClasses: [NSURL.self],
                 options: [.urlReadingFileURLsOnly: true]
@@ -61,7 +63,7 @@ public final class MacOSPasteboardManager {
         return MacOSPasteboardSnapshot(
             text: pasteboard.string(forType: .string),
             fileURLs: fileURLs,
-            image: fileURLs.isEmpty ? readImage() : nil
+            image: image
         )
     }
 
@@ -124,11 +126,10 @@ public final class MacOSPasteboardManager {
         }
         guard let tiff = pasteboard.data(forType: .tiff),
               let representation = NSBitmapImageRep(data: tiff),
-              let bmp = representation.representation(using: .bmp, properties: [:]),
-              let dib = Self.dib(fromBMP: bmp) else {
+              let png = representation.representation(using: .png, properties: [:]) else {
             return nil
         }
-        return .bitmap(dib)
+        return .png(png)
     }
 
     private static func bmp(fromDIB data: Data) -> Data? {
