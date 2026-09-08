@@ -18,7 +18,7 @@ internal sealed class Service
 {
     private const string Name = "InputLeapUltimate";
     private const string DefaultDesktop = "Default", SecureDesktop = "Winlogon";
-    private const int DefaultDesktopExit = 20, SecureDesktopExit = 21;
+    private const int DefaultDesktopExit = 20, SecureDesktopExit = 21, WaitObject0 = 0, WaitTimeout = 258;
     private const int ServiceWin32OwnProcess = 0x10, ServiceAutoStart = 2, ServiceErrorNormal = 1, ServiceControlStop = 1, ServiceControlShutdown = 5, ServiceRunning = 4, ServiceStartPending = 2, ServiceStopped = 1;
     private static readonly ManualResetEvent Stop = new(false);
     private static readonly ServiceMainDelegate ServiceMainCallback = ServiceMain;
@@ -94,7 +94,7 @@ internal sealed class Service
     public static void SelfTest()
     {
         if (DesktopTarget("Default") != DefaultDesktop || DesktopTarget("Winlogon") != SecureDesktop || DesktopTarget("Screen-saver") != SecureDesktop) throw new InvalidOperationException("Desktop routing self-test failed.");
-        if (!ShouldLaunchUi(true, uint.MaxValue, 7, false) || ShouldLaunchUi(false, uint.MaxValue, 7, false) || ShouldLaunchUi(true, 7, 7, false) || ShouldLaunchUi(true, uint.MaxValue, 7, true)) throw new InvalidOperationException("UI auto-start self-test failed.");
+        if (!ShouldLaunchUi(true, uint.MaxValue, 7, false) || ShouldLaunchUi(false, uint.MaxValue, 7, false) || ShouldLaunchUi(true, 7, 7, false) || ShouldLaunchUi(true, uint.MaxValue, 7, true) || !UiLaunchSurvived(WaitTimeout) || UiLaunchSurvived(WaitObject0)) throw new InvalidOperationException("UI auto-start self-test failed.");
         Console.WriteLine("InputLeap.Service self-test passed.");
     }
 
@@ -287,6 +287,7 @@ internal sealed class Service
             if (!autoStart || exists) _uiLaunchSession = session;
             return;
         }
+        if (!UiShellReady(session)) { _uiCheckAfterUtc = DateTime.UtcNow.AddSeconds(1); return; }
 
         if (!File.Exists(_clientPath)) throw new FileNotFoundException("InputLeap UI executable was not found.", _clientPath);
         IntPtr userToken = IntPtr.Zero, token = IntPtr.Zero, environment = IntPtr.Zero;
@@ -299,6 +300,14 @@ internal sealed class Service
             var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = $"winsta0\\{DefaultDesktop}" };
             Log($"launching UI session={session} client={_clientPath}");
             if (!CreateProcessAsUser(token, _clientPath, $"\"{_clientPath}\" --service", IntPtr.Zero, IntPtr.Zero, false, 0x400 | 0x8000000, environment, Path.GetDirectoryName(_clientPath), ref si, out process)) throw new Win32Exception();
+            var wait = WaitForSingleObject(process.hProcess, 3000);
+            if (!UiLaunchSurvived(wait))
+            {
+                GetExitCodeProcess(process.hProcess, out var exitCode);
+                Log($"UI exited during startup code={exitCode}; retrying after shell settles");
+                _uiCheckAfterUtc = DateTime.UtcNow.AddSeconds(5);
+                return;
+            }
             _uiLaunchSession = session;
         }
         finally
@@ -325,6 +334,22 @@ internal sealed class Service
     {
         // Decide whether this service instance still owes the active session one UI launch.
         return autoStart && launchedSession != activeSession && !processExists;
+    }
+
+    private static bool UiShellReady(uint session)
+    {
+        // Wait until the signed-in user's shell has been stable long enough to own a tray icon.
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName("explorer"))
+            using (process)
+                try { if ((uint)process.SessionId == session && !process.HasExited && DateTime.UtcNow - process.StartTime.ToUniversalTime() >= TimeSpan.FromSeconds(5)) return true; }
+                catch { }
+        return false;
+    }
+
+    private static bool UiLaunchSurvived(int waitResult)
+    {
+        // Treat only a still-running process as a completed service fallback launch.
+        return waitResult == WaitTimeout;
     }
 
     private static string DesktopName()
