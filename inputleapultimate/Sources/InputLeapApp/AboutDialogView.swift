@@ -3,11 +3,12 @@ import SwiftUI
 struct AboutDialogView: View {
     @Binding var isPresented: Bool
 
+    // 显示应用版本与版权信息。
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Spacer()
-                Image("about", bundle: .module)
+                Image("about", bundle: AppResources.bundle)
                     .resizable()
                     .scaledToFit()
                     .frame(height: 90)
@@ -33,7 +34,7 @@ struct AboutDialogView: View {
 
             HStack {
                 Text("Version:")
-                Text("3.0.5")
+                Text("3.0.6")
                 Spacer()
             }
 
