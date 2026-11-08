@@ -20,8 +20,18 @@ install -m 755 "$bin_dir/InputLeapApp" "$app/Contents/MacOS/InputLeapApp"
 install -m 644 App/Info.plist "$app/Contents/Info.plist"
 install -m 644 App/InputLeap.icns "$app/Contents/Resources/InputLeap.icns"
 ditto "$resource_bundle" "$app/Contents/Resources/$(basename "$resource_bundle")"
-ditto "$resource_bundle/en.lproj" "$app/Contents/Resources/en.lproj"
-ditto "$resource_bundle/zh-hans.lproj" "$app/Contents/Resources/zh-hans.lproj"
+if [ -d "$resource_bundle/Contents/Resources/en.lproj" ]; then
+  ditto "$resource_bundle/Contents/Resources/en.lproj" "$app/Contents/Resources/en.lproj"
+elif [ -d "$resource_bundle/en.lproj" ]; then
+  ditto "$resource_bundle/en.lproj" "$app/Contents/Resources/en.lproj"
+fi
+if [ -d "$resource_bundle/Contents/Resources/zh-Hans.lproj" ]; then
+  ditto "$resource_bundle/Contents/Resources/zh-Hans.lproj" "$app/Contents/Resources/zh-hans.lproj"
+elif [ -d "$resource_bundle/Contents/Resources/zh-hans.lproj" ]; then
+  ditto "$resource_bundle/Contents/Resources/zh-hans.lproj" "$app/Contents/Resources/zh-hans.lproj"
+elif [ -d "$resource_bundle/zh-hans.lproj" ]; then
+  ditto "$resource_bundle/zh-hans.lproj" "$app/Contents/Resources/zh-hans.lproj"
+fi
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 
 # 使用固定本地身份签名完整 Bundle，防止辅助功能授权随重建失效。

@@ -3,8 +3,9 @@ import Foundation
 enum AppLocalization {
     // 读取简体中文本地化资源。
     private static let simplifiedChineseBundle: Bundle = {
-        guard let path = AppResources.bundle.path(forResource: "zh-hans", ofType: "lproj"),
-              let bundle = Bundle(path: path) else { return AppResources.bundle }
+        let path = AppResources.bundle.path(forResource: "zh-Hans", ofType: "lproj")
+            ?? AppResources.bundle.path(forResource: "zh-hans", ofType: "lproj")
+        guard let path, let bundle = Bundle(path: path) else { return AppResources.bundle }
         return bundle
     }()
 
