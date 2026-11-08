@@ -1125,7 +1125,15 @@ final class AppModel: ObservableObject {
                 trustedPeerCertificateSHA256: trustedFingerprints,
                 requiresPeerAuthentication: true,
                 trustUnrecognizedPeer: { fingerprint in
-                    DispatchQueue.main.sync {
+                    if let existing = try? readInputLeapSHA256Fingerprints(at: url),
+                       existing.contains(fingerprint) {
+                        return true
+                    }
+                    return DispatchQueue.main.sync {
+                        if let existing = try? readInputLeapSHA256Fingerprints(at: url),
+                           existing.contains(fingerprint) {
+                            return true
+                        }
                         guard confirmPeerTrust(fingerprint) else { return false }
                         do {
                             try trustInputLeapSHA256Fingerprint(fingerprint, at: url)

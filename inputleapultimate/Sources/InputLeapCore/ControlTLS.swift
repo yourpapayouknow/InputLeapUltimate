@@ -252,6 +252,28 @@ func peerCertificateSHA256(_ trust: sec_trust_t) -> Data? {
     return Data(SHA256.hash(data: SecCertificateCopyData(leafCertificate) as Data))
 }
 
+private final class PeerFpCache: @unchecked Sendable {
+    // 线程安全指纹缓存
+    private let lock = NSLock()
+    private var fingerprints: Set<Data>
+
+    init(initial: [Data]) {
+        self.fingerprints = Set(initial)
+    }
+
+    func contains(_ fingerprint: Data) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return fingerprints.contains { constantTimeEqual(fingerprint, $0) }
+    }
+
+    func insert(_ fingerprint: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        fingerprints.insert(fingerprint)
+    }
+}
+
 func makeControlParameters(_ configuration: ControlTLSConfiguration?) throws -> NWParameters {
     let tcpOptions = NWProtocolTCP.Options()
     tcpOptions.noDelay = true
@@ -270,17 +292,23 @@ func makeControlParameters(_ configuration: ControlTLSConfiguration?) throws -> 
     )
 
     if configuration.requiresPeerAuthentication {
-        let trustedFingerprints = configuration.trustedPeerCertificateSHA256
+        let cache = PeerFpCache(initial: configuration.trustedPeerCertificateSHA256)
         let trustUnrecognizedPeer = configuration.trustUnrecognizedPeer
         sec_protocol_options_set_verify_block(securityOptions, { _, trust, completion in
             guard let actualFingerprint = peerCertificateSHA256(trust) else {
                 completion(false)
                 return
             }
-            let isTrusted = trustedFingerprints.contains {
-                constantTimeEqual(actualFingerprint, $0)
+            if cache.contains(actualFingerprint) {
+                completion(true)
+                return
             }
-            completion(isTrusted || trustUnrecognizedPeer?(actualFingerprint) == true)
+            if trustUnrecognizedPeer?(actualFingerprint) == true {
+                cache.insert(actualFingerprint)
+                completion(true)
+                return
+            }
+            completion(false)
         }, DispatchQueue(label: "inputleap.control.tls.verify"))
     }
 
