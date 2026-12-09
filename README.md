@@ -101,7 +101,7 @@ InputLeapUltimate/
 ├── DESIGN.md               # Windows UI 设计系统
 ├── codingrule.md           # 跨端编码与协议规则
 ├── assets/                 # 文档与截图资源
-├── docs/                   # 协议契约、平台行为、实施计划与测试用例
+├── docs/                   # 架构、线协议、状态与测试文档
 ├── inputleapultimate/      # macOS Swift 原生工程
 │   ├── Package.swift       # Swift Package 配置
 │   ├── Sources/            # macOS Swift 源码
@@ -119,7 +119,7 @@ InputLeapUltimate/
 
 - 强制编码与协议规则：[codingrule.md](codingrule.md)
 - 双端架构与功能全景：[docs/architecture.md](docs/architecture.md)
-- 协议契约、平台行为、Windows 实施计划、缺陷台账与测试用例：[docs/README.md](docs/README.md)
+- 线协议、当前状态与测试验收：[docs/README.md](docs/README.md)
 - 历史计划归档位于 `.planning/`，会话记录位于 `history/`。
 
 ## 致谢

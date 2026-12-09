@@ -101,7 +101,7 @@ InputLeapUltimate/
 ├── DESIGN.md               # Windows UI design system
 ├── codingrule.md           # Cross-platform coding and protocol rules
 ├── assets/                 # Documentation assets
-├── docs/                   # Protocol contracts, platform behavior, plans, and test cases
+├── docs/                   # Architecture, wire protocol, status, and testing
 ├── inputleapultimate/      # macOS Swift native project
 │   ├── Package.swift       # Swift package file
 │   ├── Sources/            # macOS Swift sources
@@ -119,7 +119,7 @@ InputLeapUltimate/
 
 - Mandatory coding and protocol rules: [codingrule.md](codingrule.md)
 - Dual-platform architecture and feature overview: [docs/architecture.md](docs/architecture.md)
-- Protocol contracts, platform behavior, the Windows implementation plan, bug ledger, and test cases: [docs/README.md](docs/README.md)
+- Wire protocol, current status, and testing: [docs/README.md](docs/README.md)
 - Historical plans are archived under `.planning/`; session records live in `history/`.
 
 ## Acknowledgements

@@ -70,7 +70,7 @@
 | QUIC 消息帧 | 4-byte unsigned big-endian JSON 长度 |
 | QUIC 单消息上限 | `1 MiB` |
 | 文件 chunk | 最大 `64 KiB`，offset 必须连续 |
-| 单文件默认上限 | `10 GiB` |
+| 单文件与目录未压缩上限 | `256 MiB` |
 | QUIC idle timeout | `30 s` |
 | 客户端重连 | `1 s` |
 
@@ -142,7 +142,7 @@ Windows 不得为了“复用”引入 Swift 桥接；macOS 不得为了“统�
 - macOS `swift test` 全量通过；
 - Windows 对称测试全量通过；
 - `fixtures/control-wire.txt` 在 Swift/C# 中逐字节往返一致；
-- DFCB 与 QUIC 在 Windows Core 合并前补齐共享 JSON fixture，并由两端消费；
+- DFCB 与 QUIC 的共享 JSON fixture 由两端测试共同消费；
 - Mac server ↔ Windows client、Windows server ↔ Mac client 都完成 ready、输入、文本剪贴板和故障恢复；
 - 文件、目录分别双向验证“未粘贴不传输、粘贴只请求一次、哈希一致、取消不阻塞”；
 - 畸形帧、超限、错误证书、源文件消失、断线和不安全 ZIP 均 fail closed。
@@ -164,4 +164,4 @@ Windows 不得为了“复用”引入 Swift 桥接；macOS 不得为了“统�
 - 提交前执行目标测试、全量测试和 diff 检查。
 - 评审时逐项回答：wire 是否变、状态机是否变、安全边界是否变、另一平台是否需要对称提交。
 
-Windows 端实施顺序与验收矩阵见 `docs/windows-implementation-plan.md`；视觉规则仍由各平台获批的 `DESIGN.md` 管理，本文件不替代 UI 设计系统。
+Windows 端当前状态、开放缺口与验收待办见 `docs/status.md`；视觉规则仍由各平台获批的 `DESIGN.md` 管理，本文件不替代 UI 设计系统。
