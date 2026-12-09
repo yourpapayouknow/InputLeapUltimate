@@ -82,7 +82,7 @@ xcode-select --install
 cd inputleapultimate
 CONFIGURATION=release ./build-app.sh
 ```
-- The compiled `InputLeap.app` bundle will be generated at `inputleapultimate/.build/release/`. The script uses a fixed local self-signed identity and fails explicitly when that identity is missing.
+- The script builds and signs in a temporary directory, installs to `/Applications/InputLeap.app`, then removes in-repo build output and stale LaunchServices registrations. A running old instance is quit first. The script fails explicitly when the signing identity is missing.
 
 ### Build Windows Client/Server
 - Ensure you have .NET 10 SDK installed.
@@ -106,7 +106,7 @@ InputLeapUltimate/
 │   ├── Package.swift       # Swift package file
 │   ├── Sources/            # macOS Swift sources
 │   ├── Tests/              # macOS unit tests
-│   └── build-app.sh        # macOS app build script
+│   └── build-app.sh        # build, sign, and install to /Applications
 ├── src/                    # Windows .NET 10 / WinUI 3 projects
 ├── tests/                  # Windows unit tests
 ├── fixtures/               # Cross-language wire fixtures

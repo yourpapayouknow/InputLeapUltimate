@@ -82,7 +82,7 @@ xcode-select --install
 cd inputleapultimate
 CONFIGURATION=release ./build-app.sh
 ```
-- 编译出的 `InputLeap.app` 将保存在 `inputleapultimate/.build/release/` 下；脚本默认使用本机固定的自签名身份，构建身份缺失时会直接失败。
+- 脚本在临时目录完成 Release 构建与固定身份签名，安装到 `/Applications/InputLeap.app`，并清理仓库内旧构建与 LaunchServices 旧注册；运行中的旧实例会先退出。签名身份缺失时直接失败。
 
 ### 编译 Windows 端
 - 确保已安装 .NET 10 SDK。
@@ -106,7 +106,7 @@ InputLeapUltimate/
 │   ├── Package.swift       # Swift Package 配置
 │   ├── Sources/            # macOS Swift 源码
 │   ├── Tests/              # macOS 单元测试
-│   └── build-app.sh        # macOS app 编译打包脚本
+│   └── build-app.sh        # 构建、签名并安装到 /Applications
 ├── src/                    # Windows .NET 10 / WinUI 3 工程
 ├── tests/                  # Windows 单元测试
 ├── fixtures/               # 跨语言 wire fixture

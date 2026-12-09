@@ -475,10 +475,13 @@ final class AppModel: ObservableObject {
     }
 
     func hideMainWindow() {
-        NSApp.windows.first { $0.title == "InputLeap" }?.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.hide(nil)
     }
 
     func showMainWindow() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
         NSApp.windows.first { $0.title == "InputLeap" }?.makeKeyAndOrderFront(nil)
     }

@@ -7,8 +7,10 @@
 ```sh
 cd inputleapultimate
 swift test
-CONFIGURATION=release ./build-app.sh   # 需要固定本机签名身份，见 README
+CONFIGURATION=release ./build-app.sh   # 签名并安装到 /Applications，清理仓库构建产物
 ```
+
+构建脚本会先退出运行中的旧实例；需要固定本机签名身份，见 README。
 
 ### Windows
 
@@ -46,7 +48,18 @@ ctest --test-dir /tmp/il-wire --output-on-failure
 | C# | `InputLeap.Core.Tests` | 控制会话、TLS、重连、QUIC、屏幕路由、设置校验、延迟协调器 |
 | C# | `InputLeap.Windows.Tests` | 输入生命周期、键位、回声抑制、OLE 延迟对象、文件缓存/清理、ZIP、DPI、监听器 |
 
-## 3. 手工验收（Windows ↔ macOS）
+## 3. macOS 窗口/托盘
+
+| 步骤 | 操作 | 通过标准 |
+|---|---|---|
+| T1 | 启动 `/Applications/InputLeap.app` | Dock 有图标、菜单栏有鼠标图标、主窗口可见 |
+| T2 | 点击主窗口左上角 X | Dock 图标消失；应用仍在运行；菜单栏图标仍在 |
+| T3 | 托盘菜单“显示” | Dock 图标与主窗口恢复 |
+| T4 | 托盘菜单“隐藏” | 与 T2 相同 |
+
+TCC 校验：替换安装后签名 designated requirement 必须保持 `identifier "org.input-leap.InputLeapUltimate" and certificate root = H"…"` 不变；否则辅助功能授权会失效。
+
+## 4. 手工验收（Windows ↔ macOS）
 
 > 在支持 Markdown 预览的编辑器中可直接勾选；勾选状态不会写回文件，需要留存时把 `<input type="checkbox">` 改为 `<input type="checkbox" checked>`。
 
@@ -70,7 +83,7 @@ ctest --test-dir /tmp/il-wire --output-on-failure
 
 重点：W5/W7/W8 验证“未粘贴即被新复制覆盖”和“传输中插入新复制”的竞态；W6 是历史卡死的精确回归项；S1 观察延迟是否随轮次累积。
 
-## 4. 验收证据
+## 5. 验收证据
 
 每次实机验收记录：
 

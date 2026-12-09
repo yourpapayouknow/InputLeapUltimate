@@ -1,9 +1,31 @@
+import AppKit
 import Foundation
 import Testing
 @testable import InputLeapApp
 @testable import InputLeapCore
 
 struct AppModelTests {
+    @Test func testTrayIconResourcesArePackaged() {
+        #expect(AppResources.bundle.url(forResource: "TrayIcon", withExtension: "png") != nil)
+        #expect(AppResources.bundle.url(forResource: "MingCute-LICENSE", withExtension: "txt") != nil)
+    }
+
+    @Test @MainActor func testTrayIconIsTransparentTemplateMask() throws {
+        let url = try #require(AppResources.bundle.url(forResource: "TrayIcon", withExtension: "png"))
+        let data = try Data(contentsOf: url)
+        let bitmap = try #require(NSBitmapImageRep(data: data))
+        var hasTransparent = false
+        var hasOpaque = false
+        for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
+            for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+                guard let alpha = bitmap.colorAt(x: x, y: y)?.alphaComponent else { continue }
+                if alpha < 0.05 { hasTransparent = true }
+                if alpha > 0.95 { hasOpaque = true }
+            }
+        }
+        #expect(hasTransparent && hasOpaque)
+    }
+
     @Test func testSimplifiedChineseLocalization() {
         #expect(AppLocalization.locale(for: "简体中文").identifier == "zh-Hans")
         #expect(AppLocalization.text("General", language: "简体中文") == "通用")

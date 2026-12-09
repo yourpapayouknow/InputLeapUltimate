@@ -23,7 +23,7 @@ inputleapultimate/            # macOS SwiftPM 工程
 ├── Sources/inputleap-cli     # 无 GUI 调试 CLI
 ├── Tests/InputLeapTests      # XCTest
 ├── App/                      # Info.plist 与图标
-└── build-app.sh              # 组装 .app + 固定身份签名
+└── build-app.sh              # 构建 + 固定身份签名 + 安装到 /Applications
 src/
 ├── InputLeap.Protocol        # C# wire 协议
 ├── InputLeap.Core            # 控制会话、TLS、QUIC、屏幕路由、服务桥
@@ -128,9 +128,16 @@ WinUI 进程                                Service worker
 | 引擎 | `ClientSession.swift` / `ServerSession.swift` | 握手、多客户端、屏幕路由、剪贴板/文件回调 |
 | 延迟粘贴 | `LazyFilePasteCoordinator.swift` | item 级事务，首次 resolve 才发 request |
 | UI | `MainWindowView` / `ServerConfigDialogView` / `SettingsDialogView` | 角色、3×5 网格、热键页签、设置 |
-| 打包 | `build-app.sh` | `swift build` → 组装 `.app` → 签名 |
+| 打包 | `build-app.sh` | 临时目录构建 → 组装 `.app` → 固定身份签名 → 安装到 `/Applications` → 清理仓库产物与旧注册 |
 
 运行态：`stopped / starting / running`；启动前检查服务器地址与辅助功能权限，TLS 身份异步准备。
+
+### 窗口与托盘
+
+- 启动：`regular` 激活策略 + 主窗口可见；主窗口为单实例 `Window`。
+- 关闭（左上角 X）或托盘“隐藏”：切换 `accessory` 并隐藏应用，Dock 图标消失，菜单栏图标保留，应用继续运行。
+- 托盘“显示”：切换回 `regular`，激活并前置主窗口；Dock 图标与窗口恢复。
+- 托盘图标使用 MingCute `mouse`（Apache-2.0，许可证随资源打包），以 template 方式适配深浅色菜单栏。
 
 ## 7. Windows 应用
 
@@ -166,7 +173,7 @@ WinUI 进程                                Service worker
 | 缓存 | `~/Library/Caches/InputLeap/{Outgoing,Incoming}` | `%LOCALAPPDATA%\InputLeap\Transfers`（>7 天清理） |
 | 日志 | 应用内日志窗口 | `%LOCALAPPDATA%\InputLeap\debug.log`、`%ProgramData%\InputLeapUltimate\service.log` |
 
-构建产物：macOS `inputleapultimate/.build/<config>/InputLeap.app`；Windows `publish/`（win-x64 自包含）。
+构建产物：macOS 由 `build-app.sh` 直接安装到 `/Applications/InputLeap.app`，仓库内不留 `.build` 或 `.app`；Windows `publish/`（win-x64 自包含）。
 
 ## 9. 维护
 

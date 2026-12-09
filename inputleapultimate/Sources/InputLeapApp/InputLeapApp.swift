@@ -4,10 +4,11 @@ import SwiftUI
 @main
 @MainActor
 struct InputLeapSwiftApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("InputLeap", id: "main") {
+        Window("InputLeap", id: "main") {
             MainWindowView(model: model)
                 .environment(\.locale, AppLocalization.locale(for: model.settings.language))
         }
@@ -24,8 +25,6 @@ struct InputLeapSwiftApp: App {
         .defaultSize(width: 800, height: 371)
 
         MenuBarExtra(
-            "InputLeap",
-            systemImage: model.runState == .running ? "arrow.left.arrow.right.circle.fill" : "arrow.left.arrow.right.circle",
             isInserted: Binding(
                 get: { model.settings.showTrayIcon },
                 set: { isInserted in
@@ -38,9 +37,58 @@ struct InputLeapSwiftApp: App {
         ) {
             TrayMenu(model: model)
                 .environment(\.locale, AppLocalization.locale(for: model.settings.language))
+        } label: {
+            Image(nsImage: TrayIcon.image)
+                .accessibilityLabel("InputLeap")
         }
         .menuBarExtraStyle(.menu)
     }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowWillClose(_:)),
+            name: NSWindow.willCloseNotification,
+            object: nil
+        )
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationDidHide(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              window.title == "InputLeap" else { return }
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.hide(nil)
+    }
+}
+
+@MainActor
+private enum TrayIcon {
+    static let image: NSImage = {
+        if let url = AppResources.bundle.url(forResource: "TrayIcon", withExtension: "png"),
+           let image = NSImage(contentsOf: url) {
+            image.size = NSSize(width: 18, height: 18)
+            image.isTemplate = true
+            return image
+        }
+        let fallback = NSImage(
+            systemSymbolName: "arrow.left.arrow.right.circle",
+            accessibilityDescription: "InputLeap"
+        )!
+        fallback.isTemplate = true
+        return fallback
+    }()
 }
 
 private struct InputLeapCommands: Commands {
@@ -50,14 +98,16 @@ private struct InputLeapCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button(AppLocalization.text("About InputLeap...", language: model.settings.language)) {
-                model.showAbout = true
+                openWindow(id: "main")
                 model.showMainWindow()
+                model.showAbout = true
             }
         }
         CommandGroup(replacing: .appSettings) {
             Button(AppLocalization.text("Change Settings...", language: model.settings.language)) {
-                model.showSettings = true
+                openWindow(id: "main")
                 model.showMainWindow()
+                model.showSettings = true
             }
             .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF4FunctionKey)!)), modifiers: [])
         }
@@ -112,6 +162,7 @@ private struct TrayMenu: View {
             model.hideMainWindow()
         }
         Button(AppLocalization.text("Show", language: model.settings.language)) {
+            openWindow(id: "main")
             model.showMainWindow()
         }
         Divider()
