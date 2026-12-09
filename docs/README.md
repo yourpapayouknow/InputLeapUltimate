@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [architecture.md](architecture.md) | 双端架构、模块地图、数据流、端口路径与已知缺口 |
 | [control-protocol.md](control-protocol.md) | 控制面线协议契约，含 PacketStreamFilter 与 ProtocolUtil 格式 |
 | [macos-platform-contract.md](macos-platform-contract.md) | macOS 输入捕获、注入、剪贴板与屏幕边界行为契约 |
 | [reference-audit.md](reference-audit.md) | 三个上游参考仓库的固定提交、许可与借鉴边界 |

@@ -118,6 +118,7 @@ InputLeapUltimate/
 ## 开发文档
 
 - 强制编码与协议规则：[codingrule.md](codingrule.md)
+- 双端架构与功能全景：[docs/architecture.md](docs/architecture.md)
 - 协议契约、平台行为、Windows 实施计划、缺陷台账与测试用例：[docs/README.md](docs/README.md)
 - 历史计划归档位于 `.planning/`，会话记录位于 `history/`。
 

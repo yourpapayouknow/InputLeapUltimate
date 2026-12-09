@@ -118,6 +118,7 @@ InputLeapUltimate/
 ## Development Docs
 
 - Mandatory coding and protocol rules: [codingrule.md](codingrule.md)
+- Dual-platform architecture and feature overview: [docs/architecture.md](docs/architecture.md)
 - Protocol contracts, platform behavior, the Windows implementation plan, bug ledger, and test cases: [docs/README.md](docs/README.md)
 - Historical plans are archived under `.planning/`; session records live in `history/`.
 
