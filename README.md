@@ -68,6 +68,8 @@ Windows 端需要确保防火墙放行以下两个通信端口：
 - **`24800` (TCP)**：控制信道端口，用于键盘鼠标与剪贴板同步。
 - **`24801` (UDP)**：QUIC 高速数据信道，专门用于文件/文件夹拖拽的高性能流式传输。
 
+安装或仅作为客户端运行时不会自动创建防火墙规则；如系统询问，仅对专用网络放行上述端口，不要将端口暴露到公用网络。
+
 ## 从源码构建
 
 ### 编译 macOS 端
@@ -75,18 +77,17 @@ Windows 端需要确保防火墙放行以下两个通信端口：
 ```bash
 xcode-select --install
 ```
-- 进入 `mac` 目录并运行构建脚本：
+- 进入 `inputleapultimate` 目录并运行构建脚本：
 ```bash
-cd mac
-./build-app.sh
+cd inputleapultimate
+CONFIGURATION=release ./build-app.sh
 ```
-- 编译出的 `InputLeap.app` 将保存在 `.build/release/` 下。
+- 编译出的 `InputLeap.app` 将保存在 `inputleapultimate/.build/release/` 下；脚本默认使用本机固定的自签名身份，构建身份缺失时会直接失败。
 
 ### 编译 Windows 端
 - 确保已安装 .NET 10 SDK。
-- 进入 `win` 目录并发布：
+- 在仓库根目录发布：
 ```bash
-cd win
 dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publish
 ```
 - 编译出的运行程序位于 `publish` 目录中。
@@ -97,19 +98,28 @@ dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publis
 InputLeapUltimate/
 ├── README.md               # 中文说明
 ├── README_EN.md            # 英文说明
+├── DESIGN.md               # Windows UI 设计系统
+├── codingrule.md           # 跨端编码与协议规则
 ├── assets/                 # 文档与截图资源
-│   ├── readme-badge.png    # 自动生成的项目徽章
-│   └── ui/                 # 界面运行截图
-│       └── mac_main.png    # macOS 客户端/服务端主界面
-├── mac/                    # macOS Swift 项目源码
-│   ├── Package.swift       # Swift Package 配置文件
+├── docs/                   # 协议契约、平台行为、实施计划与测试用例
+├── inputleapultimate/      # macOS Swift 原生工程
+│   ├── Package.swift       # Swift Package 配置
 │   ├── Sources/            # macOS Swift 源码
+│   ├── Tests/              # macOS 单元测试
 │   └── build-app.sh        # macOS app 编译打包脚本
-└── win/                    # Windows .NET 10 & WinUI 3 原生项目源码
-    ├── InputLeap.Windows.sln # Visual Studio 解决方案文件
-    ├── src/                # Windows C# 项目模块
-    └── tests/              # 单元测试代码目录
+├── src/                    # Windows .NET 10 / WinUI 3 工程
+├── tests/                  # Windows 单元测试
+├── fixtures/               # 跨语言 wire fixture
+├── tools/                  # wire-oracle 等验证工具
+├── history/                # 会话历史记录
+└── .planning/              # 历史计划归档
 ```
+
+## 开发文档
+
+- 强制编码与协议规则：[codingrule.md](codingrule.md)
+- 协议契约、平台行为、Windows 实施计划、缺陷台账与测试用例：[docs/README.md](docs/README.md)
+- 历史计划归档位于 `.planning/`，会话记录位于 `history/`。
 
 ## 致谢
 

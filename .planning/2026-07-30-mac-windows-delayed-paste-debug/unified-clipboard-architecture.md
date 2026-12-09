@@ -210,7 +210,7 @@ Each commit must build and test independently.
 4. `fix(mac): preserve requested lazy pastes across clipboard changes`
    - pending/requested transaction state and AppKit provider completion.
 5. `docs(windows): require symmetric unified clipboard architecture`
-   - exact wire constants, lifecycle, and acceptance cases in `plan_win.md`.
+   - exact wire constants, lifecycle, and acceptance cases in `docs/windows-implementation-plan.md`.
 
 ### Windows repository
 

@@ -1,0 +1,26 @@
+# 发现
+
+- Windows 根因：服务只监督 worker；WinUI 缺席且启动快捷方式缺失时，没有组件执行 `WindowsStartupShortcut.Sync`，形成启动闭环缺口。
+- macOS 根因：Windows 重启后旧 TCP 连接未及时移除；存在多个连接且无 active remote screen 时，`clipboardPeer()` 无法选定目标。
+- 文件根因：Apple 端 QUIC stream 未显式设为双向非 datagram，Windows 已接入连接但收不到 inbound stream。
+- 已实现：服务按用户 session 启动一次 WinUI；服务端心跳驱逐静默连接；QUIC 明确双向字节流。
+- 真实双机验证已通过文本双向、小 PNG 图片以及 README 文件 SHA256 一致。
+- Windows 设置 `AutoStart=true`，SCM 服务启动类型为 Automatic；最终 3.0.4 安装包仍待生成。
+- 登录态最终根因：服务过早启动 WinUI，`NativeTrayIcon` 报“Could not create notification icon”并触发 WinUI 3.0.4 崩溃；启动成功却被永久标记，无法重试。
+- 修复后 Service/worker/WinUI 均来自 `publish\release-v3.0.4-final`，UDP 24801 和 TLS 控制连接存在，最终文本探针写入成功。
+- 现场原图最终验证证明三层修复共同生效：混合剪贴板被识别为图片、TIFF 被转为 1,077,173 字节 PNG、DCLP 在既有 4 MiB 控制帧容量内成功解码；Windows `TrySetRemoteImage=True` 且 TCP 源端口未改变。
+- WiX 7 会从 6 个 WinUI MUI 文件的 PE 资源提取无效 LCID 1169/1153/1152；已验证 v3.0.4 MSI 的对应 `File.Language` 字段均为空。v3.0.5 按相同结果在绑定后清空这 6 个字段，并以 `-arch x64` 构建，ICE 通过、管理安装解包 526 个文件。
+- v3.0.5 Release 资产：MSI SHA-256 `68fc1dbff17f05cba59a36b18340738e9287b2facbf8f3b05678f7eac31124bf`；DMG SHA-256 `d7e0707eca1627a7667c907084135169b8a44e361a850c6ddb1668fc1ae22852`。
+- v3.0.4 Release 已发布，GitHub 资产 digest 与本地 SHA256 一致。
+- 2026-09-09 现场图片来自微信临时 JPG，pasteboard 同时声明 `public.file-url`、`public.tiff`，可读为 1080×1555 图像。
+- `MacOSPasteboardManager.readSnapshot()` 只要发现 file URL 就把 image 强制置空，导致微信图片被编码成 `FileOffer`；Windows 日志在 00:07:55 精确记录了该误分类，并在 00:08:36 等待 QUIC stream 超时。
+- 控制连接、Windows WinUI、UDP 24801 和单一 TCP 24800 连接均正常，因此本次卡住不是断线或 UI 自启动回归。
+- 第一修复版在 00:36:04 已读取 TIFF，证明图像优先分类生效；紧接着 Windows 主动关闭 TLS 并自动重连，说明故障进入了下一层控制帧边界。
+- Windows `ProtocolConstants.MaxMessageLength` 是 4 MiB；现场 TIFF 为 4,865,628 字节，原 TIFF→DIB 路径必然超过限制，而同图 PNG 仅 1,099,163 字节。
+- 最小最终修复为：混合剪贴板中图像优先于文件 URL，并将 TIFF 回退编码为 PNG。无需修改 Windows、QUIC 或全局消息上限。
+- 精确混合剪贴板和纯文件定向测试 2/2 通过；不改代码复跑后全套 73/73 通过，Release 构建成功。
+- 最终构建已安装到 `/Applications/InputLeap.app`，但新签名需要最后一次刷新 macOS 辅助功能授权；未获确认前未修改该系统设置。
+- 用户完成最终辅助功能授权后，现场 TIFF 重放使 macOS 发出约 1,086,556 字节即被 Windows 关闭连接；运行 DLL 与源码均确认外层帧为 4 MiB，但 DCLP 内层 `ReadData()` 仍限制 1 MiB。
+- 双端协议现仅为 DCLP 与 ClipboardPayload 指定 4 MiB 上限，普通列表、文件块仍默认 1 MiB；新增超过 1 MiB 图片回归覆盖外层 Message 与内层 ClipboardPayload。
+- macOS 最终 74/74 通过；Windows 协议 11/11、Core 65/65、Windows 41/41，共 117/117 通过。
+- 修复提交 `d9c260e` 已推送 GitHub `main`；Windows 随后整机离线，无法同步、部署与完成原图验收。

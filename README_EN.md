@@ -68,6 +68,8 @@ Ensure the Windows Defender Firewall allows traffic through:
 - **`24800` (TCP)**: Control channel for keyboard, mouse and clipboard sync.
 - **`24801` (UDP)**: QUIC transport channel for high-speed file transfer.
 
+Installation and client-only operation create no firewall rules. If Windows prompts, allow these ports for Private networks only; never expose them on Public networks.
+
 ## Build From Source
 
 ### Build macOS Client/Server
@@ -75,18 +77,17 @@ Ensure the Windows Defender Firewall allows traffic through:
 ```bash
 xcode-select --install
 ```
-- Navigate into the `mac` folder and build:
+- Navigate into the `inputleapultimate` folder and build:
 ```bash
-cd mac
-./build-app.sh
+cd inputleapultimate
+CONFIGURATION=release ./build-app.sh
 ```
-- The compiled `InputLeap.app` bundle will be generated at `.build/release/`.
+- The compiled `InputLeap.app` bundle will be generated at `inputleapultimate/.build/release/`. The script uses a fixed local self-signed identity and fails explicitly when that identity is missing.
 
 ### Build Windows Client/Server
 - Ensure you have .NET 10 SDK installed.
-- Navigate into the `win` folder and publish:
+- From the repository root, publish:
 ```bash
-cd win
 dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publish
 ```
 - The binaries will be created inside the `publish` directory.
@@ -97,19 +98,28 @@ dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publis
 InputLeapUltimate/
 ├── README.md               # Chinese Instructions
 ├── README_EN.md            # English Instructions
+├── DESIGN.md               # Windows UI design system
+├── codingrule.md           # Cross-platform coding and protocol rules
 ├── assets/                 # Documentation assets
-│   ├── readme-badge.png    # Auto-generated project badge
-│   └── ui/                 # UI screenshots
-│       └── mac_main.png    # macOS app main window screenshot
-├── mac/                    # macOS Swift native project source
+├── docs/                   # Protocol contracts, platform behavior, plans, and test cases
+├── inputleapultimate/      # macOS Swift native project
 │   ├── Package.swift       # Swift package file
 │   ├── Sources/            # macOS Swift sources
+│   ├── Tests/              # macOS unit tests
 │   └── build-app.sh        # macOS app build script
-└── win/                    # Windows .NET 10 & WinUI 3 project source
-    ├── InputLeap.Windows.sln # Visual Studio Solution file
-    ├── src/                # Windows C# sources
-    └── tests/              # C# unit tests directory
+├── src/                    # Windows .NET 10 / WinUI 3 projects
+├── tests/                  # Windows unit tests
+├── fixtures/               # Cross-language wire fixtures
+├── tools/                  # wire-oracle and other verification tools
+├── history/                # Session history records
+└── .planning/              # Archived plans
 ```
+
+## Development Docs
+
+- Mandatory coding and protocol rules: [codingrule.md](codingrule.md)
+- Protocol contracts, platform behavior, the Windows implementation plan, bug ledger, and test cases: [docs/README.md](docs/README.md)
+- Historical plans are archived under `.planning/`; session records live in `history/`.
 
 ## Acknowledgements
 

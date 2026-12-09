@@ -164,4 +164,4 @@ Windows 不得为了“复用”引入 Swift 桥接；macOS 不得为了“统�
 - 提交前执行目标测试、全量测试和 diff 检查。
 - 评审时逐项回答：wire 是否变、状态机是否变、安全边界是否变、另一平台是否需要对称提交。
 
-Windows 端实施顺序与验收矩阵见 `plan_win.md`；视觉规则仍由各平台获批的 `DESIGN.md` 管理，本文件不替代 UI 设计系统。
+Windows 端实施顺序与验收矩阵见 `docs/windows-implementation-plan.md`；视觉规则仍由各平台获批的 `DESIGN.md` 管理，本文件不替代 UI 设计系统。
