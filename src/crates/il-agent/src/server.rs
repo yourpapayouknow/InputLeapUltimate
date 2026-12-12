@@ -720,6 +720,15 @@ pub async fn run_server(
                 while let Ok(clipboard::ClipboardEvent::Local(local)) = clip_events.try_recv() {
                     let target = active.or_else(|| single_peer(&peers).map(|(id, _)| id));
                     cancel_remote(&peers, &mut incoming).await;
+                    /* 只保留最近两个 offer：服务端可同时服务多个 peer，留一个旧的
+                     * 避免切换瞬间打断正在进行的粘贴，同时限制 local_files 增长。*/
+                    while local_files.len() >= 2 {
+                        if let Some(oldest) = local_files.keys().copied().next() {
+                            local_files.remove(&oldest);
+                        } else {
+                            break;
+                        }
+                    }
                     if settings.file_transfer_enabled {
                         if let Some(files) = &local.files {
                             local_files.insert(files.offer.id, LocalFileOffer {
