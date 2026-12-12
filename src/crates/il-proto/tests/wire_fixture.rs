@@ -16,7 +16,7 @@ fn decode_hex(value: &str) -> Vec<u8> {
 
 #[test]
 fn fixtures_roundtrip_byte_exact() {
-    let fixture = include_str!("../../../fixtures/control-wire.txt");
+    let fixture = include_str!("../../../../fixtures/control-wire.txt");
     let mut count = 0;
     for line in fixture.lines().filter(|line| !line.trim().is_empty()) {
         let (name, hex) = line.split_once('=').expect("fixture line must contain '='");

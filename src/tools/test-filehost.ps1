@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 if ([System.Diagnostics.Process]::GetCurrentProcess().SessionId -ne 0) {
     throw 'Run in Windows session 0 to protect the interactive clipboard.'
 }
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $build = Join-Path $root 'build\deferred'
 # 工具链固定在 F 盘，禁止写 C 盘用户目录。
 $env:CARGO_HOME = Join-Path $root 'toolchain\.cargo'
@@ -38,4 +38,5 @@ try {
     if ($cert) { $cert.Dispose() }
     if ($key) { $key.Dispose() }
     Pop-Location
-}
+}r
+r

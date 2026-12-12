@@ -12,4 +12,5 @@ try {
 } catch {
     $lines += ('FAIL: ' + ($_ | Out-String))
 }
-$lines | Out-File -Encoding utf8 $out
+$lines | Out-File -Encoding utf8 $outr
+r

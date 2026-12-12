@@ -3,6 +3,20 @@
 version = 4
 
 [[package]]
+name = "accept-client"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "hex",
+ "rustls",
+ "rustls-pemfile",
+ "rustls-pki-types",
+ "sha2",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -35,7 +35,7 @@ C 盘空间紧张（本次清理前仅剩 18 GB），以下位置**不得写入*
   用户 PATH 首项为 `toolchain\.cargo\bin`。
 - `toolchain\` 已加入 `.gitignore`，不入库。
 - 临时文件用 `%TEMP%`（当前 `D:\Temp`），测试结束自行清理。
-- 构建脚本（`build\build-agent.ps1`、`tools\test-filehost.ps1`）
+- 构建脚本（`build\build-agent.ps1`、`src\tools\test-filehost.ps1`）
   已显式设置上述变量，不得依赖用户环境。
 
 ### 3.1 迁移踩坑（务必记住）
@@ -67,7 +67,7 @@ $b = "$env:CARGO_HOME\bin"
 | 代理（Rust） | `build\build-agent.ps1`（cargo test + release → `build\il-agent.exe`） |
 | UI | `cmake --build build --target InputLeapUI` |
 | 虚拟文件剪贴板宿主 | `cmake --build build --target InputLeapFileHost` |
-| 剪贴板隔离测试 | `tools\test-filehost.ps1`（**必须在 Session 0**） |
+| 剪贴板隔离测试 | `src\tools\test-filehost.ps1`（**必须在 Session 0**） |
 
 - `third_party\iwmeiUI` 是 submodule，框架补丁必须写进
   `cmake/core-ui-native.patch`，改 worktree 不生效。
@@ -85,9 +85,9 @@ Mac 复制 N 个文件（<256 MB）后：
 
 ### 5.2 实现边界
 
-- 宿主：`clipboard-filehost/main.cpp`（STA + COM `IDataObject`，
+- 宿主：`src/clipboard-filehost/main.cpp`（STA + COM `IDataObject`，
   `FileGroupDescriptorW` + `FileContents`）。
-- 代理：`crates/il-agent/src/filehost.rs`（管道协议、清单编码、进程生命周期）。
+- 代理：`src/crates/il-agent/src/filehost.rs`（管道协议、清单编码、进程生命周期）。
 - 会话衔接：`session.rs`（`handle_remote_offer` / `next_pull` / `remote_cancel` /
   `handle_received_file` / `maybe_publish` / `expire_incoming`）。
 - 回退开关：`HKCU\Software\InputLeap\EagerFileClipboard=1` 时强制走全量预下载 + HDROP。
@@ -120,27 +120,32 @@ Mac 复制 N 个文件（<256 MB）后：
 - 每次改动后至少留下一个可运行的检查（编译通过 / 单测 / 隔离会话测试）。
 - 交接文档：`docs/handoff-deferred-file-clipboard.md`，接手前必读，完成后必须更新。
 
-## 7. 仓库布局约定（2026-12-12 拆平 `win32/` 后）
+## 7. 仓库布局约定（2026-12-12 收敛到 `src/` 后）
 
-`win32/` 已解体（C# 时代的遗留壳），构建系统直接位于仓库根：
+C# 时代的 `win32/` 已解体，所有源码集中到 `src/`，构建入口留在仓库根：
 
 ```
-crates/              il-proto + il-agent（Rust workspace）
-ui/                  C++ iwmeiUI 前端
-clipboard-filehost/  虚拟文件剪贴板宿主 + probe
-third_party/iwmeiUI  git submodule
-accept-client/       独立 QUIC 接收端调试工具（自持 workspace）
-toolchain/           .cargo + .rustup（gitignore，不入库）
-target/              cargo 产物（gitignore）
-build/               CMake 产物 + 两个构建脚本（gitignore，仅跟踪 .ps1）
-tools/               wire-oracle + IPC/测试脚本
+src/
+├── crates/                 Rust workspace
+│   ├── il-proto/           wire 编解码 + fixture 测试
+│   ├── il-agent/           常驻 Agent（控制/QUIC/剪贴板/输入/托盘）
+│   └── accept-client/      QUIC 接收端调试工具
+├── ui/                     C++ iwmeiUI 前端
+├── clipboard-filehost/     虚拟文件剪贴板宿主 + probe
+└── tools/                  wire-oracle 与 IPC/测试脚本
+third_party/iwmeiUI         git submodule（windows 分支，嵌套 reference/core-ui）
+toolchain/                  .cargo + .rustup（gitignore，不入库）
+target/                     cargo 产物（gitignore）
+build/                      CMake 产物 + 两个构建脚本（gitignore，仅跟踪 .ps1）
+fixtures/                   跨语言 wire fixture（与 macOS 仓库共享契约）
 Cargo.toml  Cargo.lock  CMakeLists.txt  build.ps1  README-Windows.md
 ```
 
 - **仓库内不得跟踪任何 C# 源码**。旧 C# 已整体移入 `reference/csharp/`（`/reference/` 已 gitignore）。
-- `Cargo.toml` 的 workspace members 与 `CMakeLists.txt` 全部使用相对路径，移动目录无需改它们。
+- 移动 `src/` 下目录时必须同步：`Cargo.toml` 的 workspace `members`、`CMakeLists.txt` 的源文件路径、
+  脚本里 `$root` 的 `Split-Path` 层数、`wire_fixture.rs` 的 `include_str!` 层级。
 - `.gitmodules` 的 path 与段名均为 `third_party/iwmeiUI`。
-- 拆平后已删除：`.planning/windows-inputleap`（WinUI 3 旧计划）、
+- 已删除：`.planning/windows-inputleap`（WinUI 3 旧计划）、
   `.planning/2026-07-27-windows-core-parity-convergence`（C# 验收计划）、`.planning/.active_plan`。
 - `assets/ui/` 与 `reference/UIrefrence/` 曾是字节相同的副本；现只保留 `reference/ui-screenshots/`，
   `assets/` 仅留 `mac_main.png` 与 `readme-badge.png`。
