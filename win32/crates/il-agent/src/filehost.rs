@@ -1,6 +1,7 @@
 // 每份 offer 使用独立的本机命名管道，索引到 UUID 的映射只保留在代理中。
 use anyhow::{ensure, Context, Result};
 use il_proto::{FileClipboardItemKind, FileClipboardOffer};
+use std::collections::HashSet;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
@@ -49,14 +50,39 @@ fn eager() -> bool {
     }
 }
 
-// 整份清单必须能无损表示为 FILEDESCRIPTORW，混合目录走已有 HDROP 路径。
+// Windows 外壳拒绝末尾的句点和空格；仅处理接收端名称。
+pub(crate) fn win_name(name: &str) -> &str {
+    match name.trim_end_matches(['.', ' ']) {
+        "" => "_",
+        cleaned => cleaned,
+    }
+}
+
+// 重名时在扩展名前添加序号，保留原有索引与 UUID。
+fn unique_name(raw: &str, used: &mut HashSet<String>) -> String {
+    let name = win_name(raw);
+    let mut result = name.to_owned();
+    let (stem, suffix) = match name.rfind('.') {
+        Some(i) if i > 0 => name.split_at(i),
+        _ => (name, ""),
+    };
+    let mut number = 2;
+    while !used.insert(result.to_lowercase()) {
+        result = format!("{stem} ({number}){suffix}");
+        number += 1;
+    }
+    result
+}
+
+// 混合目录走已有 HDROP 路径。
 fn manifest(offer: &FileClipboardOffer) -> Option<Vec<u8>> {
     if offer.items.is_empty() || offer.items.len() > il_proto::file_clipboard::MAXIMUM_ITEMS {
         return None;
     }
     let mut bytes = (offer.items.len() as u32).to_le_bytes().to_vec();
+    let mut used = HashSet::new();
     for item in &offer.items {
-        let name: Vec<_> = item.name.encode_utf16().collect();
+        let name: Vec<_> = unique_name(&item.name, &mut used).encode_utf16().collect();
         if item.kind != FileClipboardItemKind::File || name.is_empty() || name.len() >= 260 {
             return None;
         }
@@ -227,6 +253,25 @@ mod tests {
                 .collect(),
         )
         .unwrap()
+    }
+
+    // 覆盖跨平台名称冲突、已有序号和没有扩展名的情况。
+    #[test]
+    fn windows_names() {
+        let mut used = HashSet::new();
+        for (raw, expected) in [
+            ("file_1.", "file_1"),
+            ("file_1 ", "file_1 (2)"),
+            ("FILE_1", "FILE_1 (3)"),
+            ("报告 (2).txt", "报告 (2).txt"),
+            ("报告.txt", "报告.txt"),
+            ("报告.txt.  .", "报告 (3).txt"),
+            ("...", "_"),
+            (".hidden", ".hidden"),
+            (".hidden ", ".hidden (2)"),
+        ] {
+            assert_eq!(unique_name(raw, &mut used), expected);
+        }
     }
 
     #[test]

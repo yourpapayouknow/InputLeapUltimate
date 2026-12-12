@@ -138,7 +138,8 @@ async fn handle_connection(
         None => cache.clone(),
     };
     tokio::fs::create_dir_all(&directory).await?;
-    let final_path = directory.join(&file_name);
+    // 每项有独立的 UUID 目录，缓存只需与 Windows 的末尾字符规则一致。
+    let final_path = directory.join(crate::filehost::win_name(&file_name));
     let temp_path = directory.join(format!(".inputleap_tmp_{}", Uuid::new_v4()));
     write_message(&mut send, &QuicFileMessage::Accept).await?;
 
