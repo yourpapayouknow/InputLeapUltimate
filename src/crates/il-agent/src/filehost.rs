@@ -359,7 +359,7 @@ mod tests {
         let (events, mut received) = tokio::sync::broadcast::channel(16);
         let identity = tls::load_identity(&pem)?;
         let trusted = vec![identity.fingerprint];
-        let address = quic::listen_at(
+        let (address, _accept_loop) = quic::listen_at(
             identity,
             trusted.clone(),
             dir.join("received"),

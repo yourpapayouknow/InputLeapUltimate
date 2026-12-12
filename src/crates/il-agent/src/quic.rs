@@ -62,8 +62,14 @@ pub async fn start_receiver(
     cache: PathBuf,
     events: broadcast::Sender<ReceivedFile>,
 ) -> Result<()> {
-    listen_at(identity, trusted, cache, events, "0.0.0.0:24801".parse()?)?;
-    Ok(())
+    let (_bound, accept_loop) =
+        listen_at(identity, trusted, cache, events, "0.0.0.0:24801".parse()?)?;
+    /* 监听在 accept 循环里进行。循环意外结束意味着文件链路已断，
+     * 必须返回错误，由上层 5 秒重试重新拉起。*/
+    match accept_loop.await {
+        Ok(()) => Err(anyhow!("quic accept loop ended")),
+        Err(error) => Err(anyhow!("quic accept loop aborted: {error}")),
+    }
 }
 
 // 返回实际绑定地址，隔离测试使用系统分配的回环端口。
@@ -73,14 +79,14 @@ pub(crate) fn listen_at(
     cache: PathBuf,
     events: broadcast::Sender<ReceivedFile>,
     address: std::net::SocketAddr,
-) -> Result<std::net::SocketAddr> {
+) -> Result<(std::net::SocketAddr, tokio::task::JoinHandle<()>)> {
     let tls = crate::tls::quic_server_config(identity, trusted)?;
     let quic = quinn::crypto::rustls::QuicServerConfig::try_from(tls)?;
     let server = quinn::ServerConfig::with_crypto(Arc::new(quic));
     let endpoint = quinn::Endpoint::server(server, address)?;
     let bound = endpoint.local_addr()?;
     log(&format!("quic: receiver listening on {bound}"));
-    tokio::spawn(async move {
+    let accept_loop = tokio::spawn(async move {
         while let Some(connecting) = endpoint.accept().await {
             let events = events.clone();
             let cache = cache.clone();
@@ -98,7 +104,7 @@ pub(crate) fn listen_at(
             });
         }
     });
-    Ok(bound)
+    Ok((bound, accept_loop))
 }
 
 async fn handle_connection(
