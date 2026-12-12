@@ -216,9 +216,11 @@ fn executable_dir() -> PathBuf {
 
 fn find_ui() -> PathBuf {
     let directory = executable_dir();
+    // 依次覆盖：与 Agent 同目录、仓库根 build/、开发时 target\release 上两级。
     let mut candidates = vec![
         directory.join("InputLeapUI.exe"),
-        directory.join("../../build/InputLeapUI.exe"),
+        directory.join("build/InputLeapUI.exe"),
+        directory.join("../build/InputLeapUI.exe"),
     ];
     if let Some(parent) = directory.parent() {
         candidates.push(parent.join("build/InputLeapUI.exe"));

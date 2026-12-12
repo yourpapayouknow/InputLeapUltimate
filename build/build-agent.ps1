@@ -1,7 +1,7 @@
 #requires -Version 7.0
 # 构建 Rust 代理：工具链固定在 F 盘，禁止写 C 盘用户目录。
 $ErrorActionPreference = 'Stop'
-$root = 'F:\College\Activ_CodeProjects\CSharpProjects\InputLeapUltimate\win32'
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $env:CARGO_HOME = Join-Path $root 'toolchain\.cargo'
 $env:RUSTUP_HOME = Join-Path $root 'toolchain\.rustup'
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'

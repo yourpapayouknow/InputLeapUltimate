@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
-$root = 'F:\College\Activ_CodeProjects\CSharpProjects\InputLeapUltimate\win32'
-$out = 'D:\Temp\build-all-out.txt'
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$out = Join-Path $root (Join-Path 'build' 'build-all-out.txt')
 $lines = @()
 try {
     Get-Process InputLeapUI -ErrorAction SilentlyContinue | Stop-Process -Force

@@ -12,16 +12,18 @@ try {
         if (-not (Get-Process il-agent -ErrorAction SilentlyContinue)) { break }
         Start-Sleep -Milliseconds 100
     }
-    $toolchain = Join-Path $env:USERPROFILE '.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin'
-    $rustc = Join-Path $toolchain 'rustc.exe'
-    if (-not (Test-Path $rustc)) { throw "Rust stable toolchain not found: $rustc" }
-    # The .cargo\bin shims are 0-byte placeholders on this machine; bypass them.
-    $env:RUSTC = $rustc
-    $env:RUSTDOC = Join-Path $toolchain 'rustdoc.exe'
 
-    rustup run stable cargo test
+    # 工具链固定在仓库根 toolchain 目录，禁止写 C 盘用户目录。
+    $env:CARGO_HOME = Join-Path $root 'toolchain\.cargo'
+    $env:RUSTUP_HOME = Join-Path $root 'toolchain\.rustup'
+    $env:CARGO_TARGET_DIR = Join-Path $root 'target'
+    $cargoBin = Join-Path $env:CARGO_HOME 'bin'
+    if (-not (Test-Path (Join-Path $cargoBin 'cargo.exe'))) { throw "cargo not found: $cargoBin" }
+    $env:Path = $cargoBin + ';' + $env:Path
+
+    cargo test
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    rustup run stable cargo build --release
+    cargo build --release
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     if (-not (Test-Path (Join-Path $root 'third_party\iwmeiUI\reference\core-ui\CMakeLists.txt'))) {
