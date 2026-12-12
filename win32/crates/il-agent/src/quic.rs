@@ -62,11 +62,24 @@ pub async fn start_receiver(
     cache: PathBuf,
     events: broadcast::Sender<ReceivedFile>,
 ) -> Result<()> {
+    listen_at(identity, trusted, cache, events, "0.0.0.0:24801".parse()?)?;
+    Ok(())
+}
+
+// 返回实际绑定地址，隔离测试使用系统分配的回环端口。
+pub(crate) fn listen_at(
+    identity: crate::tls::Identity,
+    trusted: Vec<[u8; 32]>,
+    cache: PathBuf,
+    events: broadcast::Sender<ReceivedFile>,
+    address: std::net::SocketAddr,
+) -> Result<std::net::SocketAddr> {
     let tls = crate::tls::quic_server_config(identity, trusted)?;
     let quic = quinn::crypto::rustls::QuicServerConfig::try_from(tls)?;
     let server = quinn::ServerConfig::with_crypto(Arc::new(quic));
-    let endpoint = quinn::Endpoint::server(server, "0.0.0.0:24801".parse()?)?;
-    log("quic: receiver listening on 24801");
+    let endpoint = quinn::Endpoint::server(server, address)?;
+    let bound = endpoint.local_addr()?;
+    log(&format!("quic: receiver listening on {bound}"));
     tokio::spawn(async move {
         while let Some(connecting) = endpoint.accept().await {
             let events = events.clone();
@@ -85,7 +98,7 @@ pub async fn start_receiver(
             });
         }
     });
-    Ok(())
+    Ok(bound)
 }
 
 async fn handle_connection(
@@ -188,9 +201,15 @@ async fn handle_connection(
                         sha256: manifest.sha256,
                     },
                 )
-                .await
-                .ok();
-                let _ = send.finish();
+                .await?;
+                // 通知落盘后再等待完成帧送达，防止提前释放连接导致对端重复发送。
+                send.finish()?;
+                if tokio::time::timeout(std::time::Duration::from_secs(2), send.stopped())
+                    .await
+                    .is_err()
+                {
+                    log("quic: completion acknowledgement timed out");
+                }
                 return Ok(());
             }
             QuicFileMessage::Cancel => {
@@ -212,15 +231,26 @@ pub async fn send_file(
     host: &str,
     transfer_id: Option<Uuid>,
 ) -> Result<()> {
-    let tls = crate::tls::quic_client_config(identity, trusted)?;
-    let quic = quinn::crypto::rustls::QuicClientConfig::try_from(tls)?;
-    let mut client = quinn::Endpoint::client("0.0.0.0:0".parse::<std::net::SocketAddr>()?)?;
-    client.set_default_client_config(quinn::ClientConfig::new(Arc::new(quic)));
     let remote = tokio::net::lookup_host(format!("{host}:24801"))
         .await
         .context("resolve QUIC remote")?
         .next()
         .ok_or_else(|| anyhow!("QUIC remote address not found"))?;
+    send_to(identity, trusted, source, remote, transfer_id).await
+}
+
+// 与回环测试共享完整的握手、分块校验及完成确认。
+pub(crate) async fn send_to(
+    identity: crate::tls::Identity,
+    trusted: Vec<[u8; 32]>,
+    source: PathBuf,
+    remote: std::net::SocketAddr,
+    transfer_id: Option<Uuid>,
+) -> Result<()> {
+    let tls = crate::tls::quic_client_config(identity, trusted)?;
+    let quic = quinn::crypto::rustls::QuicClientConfig::try_from(tls)?;
+    let mut client = quinn::Endpoint::client("0.0.0.0:0".parse::<std::net::SocketAddr>()?)?;
+    client.set_default_client_config(quinn::ClientConfig::new(Arc::new(quic)));
     let connection = client.connect(remote, alpn_name())?.await?;
     let (mut send, mut recv) = connection.open_bi().await?;
     let file_size = tokio::fs::metadata(&source).await?.len();

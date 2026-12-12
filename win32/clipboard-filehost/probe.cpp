@@ -29,7 +29,7 @@ int readItem(IDataObject* object, FORMATETC format, LONG index) {
 }
 
 // 先查询描述符，再逆序粘贴两次，首个请求由测试代理模拟失败。
-int main() {
+int main(int argc, char** argv) {
     CHECK(SUCCEEDED(OleInitialize(nullptr)));
     FORMATETC group{ static_cast<CLIPFORMAT>(RegisterClipboardFormatW(CFSTR_FILEDESCRIPTORW)),
                      nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
@@ -60,9 +60,13 @@ int main() {
     CHECK(FAILED(object->GetData(&content, &medium)));
     content.lindex = 0;
     CHECK(FAILED(object->GetData(&content, &medium)));
-    for (int pass = 0; pass < 2; ++pass)
-        for (LONG index = 24; index >= 0; --index)
-            CHECK(readItem(object, content, index) == 0);
+    if (argc == 1) {
+        for (int pass = 0; pass < 2; ++pass)
+            for (LONG index = 24; index >= 0; --index)
+                CHECK(readItem(object, content, index) == 0);
+    } else {
+        CHECK(std::string(argv[1]) == "--interrupt");
+    }
     object->Release();
     OleUninitialize();
     return 0;

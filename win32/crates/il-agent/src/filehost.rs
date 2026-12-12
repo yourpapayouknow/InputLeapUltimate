@@ -203,8 +203,8 @@ async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::quic::ReceivedFile;
     use crate::session::{handle_received_file, handle_remote_offer, next_pull, remote_cancel};
+    use crate::{quic, tls};
     use il_proto::{FileClipboardArchiveFormat, FileClipboardItem, FileClipboardMessage, Message};
     use std::collections::HashMap;
 
@@ -268,9 +268,37 @@ mod tests {
             .unwrap();
     }
 
-    // 只在非交互测试会话显式执行；真实 COM、管道和请求编码，模拟 QUIC 完成事件。
+    // 等待新宿主获得剪贴板。
+    async fn wait_owner() -> Result<()> {
+        timeout(Duration::from_secs(3), async {
+            while !owns_clipboard() {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .context("filehost ownership")
+    }
+
+    // 检查取消消息包含正确的清单和全部未取条目。
+    fn check_cancel(action: Option<Message>, files: &FileClipboardOffer) -> Result<()> {
+        let Some(Message::FileClipboard { data }) = action else {
+            anyhow::bail!("missing cancel")
+        };
+        let FileClipboardMessage::Cancel(cancel) = FileClipboardMessage::decode(&data)? else {
+            anyhow::bail!("wrong action")
+        };
+        ensure!(cancel.offer_id == files.id);
+        ensure!(cancel
+            .item_ids
+            .iter()
+            .copied()
+            .eq(files.items.iter().map(|item| item.id)));
+        Ok(())
+    }
+
+    // 只在非交互测试会话显式执行；真实 COM、管道、请求编码及 QUIC 回环。
     #[tokio::test]
-    #[ignore = "requires isolated Windows clipboard and both CMake helpers beside the test executable"]
+    #[ignore = "run win32/tools/test-filehost.ps1 in an isolated Windows session"]
     async fn ole_roundtrip() -> Result<()> {
         ensure!(std::env::var("IL_TEST_ISOLATED").as_deref() == Ok("1"));
         crate::logging::configure("Info", false, "");
@@ -280,23 +308,28 @@ mod tests {
         let mut writer = Vec::new();
         let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
         tokio::fs::create_dir(&dir).await?;
+        let pem = PathBuf::from(std::env::var_os("IL_TEST_PEM").context("missing test identity")?);
+        let (events, mut received) = tokio::sync::broadcast::channel(16);
+        let identity = tls::load_identity(&pem)?;
+        let trusted = vec![identity.fingerprint];
+        let address = quic::listen_at(
+            identity,
+            trusted.clone(),
+            dir.join("received"),
+            events,
+            "127.0.0.1:0".parse()?,
+        )?;
         let started = std::time::Instant::now();
         handle_remote_offer(files.clone(), true, peer, &dir, &mut writer, &mut incoming).await?;
         ensure!(writer.is_empty() && incoming[&files.id].pending.is_empty());
-        timeout(Duration::from_secs(3), async {
-            while !owns_clipboard() {
-                tokio::time::sleep(Duration::from_millis(2)).await;
-            }
-        })
-        .await
-        .context("filehost ownership")?;
+        wait_owner().await?;
         let latency = started.elapsed();
         println!("25 descriptors, owner after {latency:?}");
         let probe = std::env::current_exe()?.with_file_name("InputLeapClipboardProbe.exe");
-        let mut child = Command::new(probe).spawn()?;
+        let mut child = Command::new(&probe).spawn()?;
         let mut requests = 0;
         let mut hits = 0;
-        let limit = tokio::time::Instant::now() + Duration::from_secs(15);
+        let limit = tokio::time::Instant::now() + Duration::from_secs(60);
         loop {
             tokio::select! {
                 _ = tokio::time::sleep_until(limit) => {
@@ -332,25 +365,35 @@ mod tests {
                     ensure!(request.item_ids[0] == item.id);
                     let path = dir.join(&item.name);
                     tokio::fs::write(&path, vec![index as u8; item.size as usize]).await?;
-                    handle_received_file(ReceivedFile { transfer_id: Some(item.id), path }, &mut incoming).await?;
+                    quic::send_to(tls::load_identity(&pem)?, trusted.clone(), path, address, Some(item.id)).await?;
+                    let event = timeout(Duration::from_secs(3), received.recv()).await??;
+                    ensure!(event.transfer_id == Some(item.id));
+                    handle_received_file(event, &mut incoming).await?;
                 }
             }
         }
         ensure!(requests == 26 && hits == 25 && incoming[&files.id].ready.len() == 25);
-        println!("requests={requests}, hits={hits}, one peer cancellation then successful retry");
+        println!("requests={requests}, hits={hits}, 25 QUIC acknowledgements, one cancellation then successful retry");
         crate::clipboard::write_text("replacement")?;
         let (_, action) = timeout(Duration::from_secs(2), next_pull(&mut incoming)).await?;
         ensure!(action.is_none() && incoming.is_empty() && !owns_clipboard());
         handle_remote_offer(files.clone(), true, peer, &dir, &mut writer, &mut incoming).await?;
+        // 在第一项取流等待 QUIC 时覆盖剪贴板，所有未就绪条目必须取消。
+        wait_owner().await?;
+        let mut interrupted = Command::new(&probe).arg("--interrupt").spawn()?;
+        let (_, pull) = timeout(Duration::from_secs(3), next_pull(&mut incoming)).await?;
+        ensure!(pull.is_some() && incoming[&files.id].pending.len() == 1);
+        crate::clipboard::write_text("interrupt")?;
+        let (_, action) = timeout(Duration::from_secs(3), next_pull(&mut incoming)).await?;
+        check_cancel(action, &files)?;
+        ensure!(incoming.is_empty());
+        ensure!(interrupted.wait()?.success() && !owns_clipboard());
+        println!("clipboard takeover cancelled 25 outstanding items");
+        handle_remote_offer(files.clone(), true, peer, &dir, &mut writer, &mut incoming).await?;
         incoming.get_mut(&files.id).unwrap().created_at -= LIFETIME;
         let (_, action) = timeout(Duration::from_secs(2), next_pull(&mut incoming)).await?;
-        let Some(Message::FileClipboard { data }) = action else {
-            anyhow::bail!("missing cancel")
-        };
-        let FileClipboardMessage::Cancel(cancel) = FileClipboardMessage::decode(&data)? else {
-            anyhow::bail!("wrong action")
-        };
-        ensure!(cancel.item_ids.len() == 25 && incoming.is_empty());
+        check_cancel(action, &files)?;
+        ensure!(incoming.is_empty());
         tokio::fs::remove_dir_all(dir).await?;
         Ok(())
     }
