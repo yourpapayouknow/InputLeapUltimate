@@ -16,7 +16,7 @@ add_executable(InputLeapUI WIN32 src/ui/main.cpp src/ui/app.rc)
 target_compile_features(InputLeapUI PRIVATE cxx_std_17)
 target_compile_options(InputLeapUI PRIVATE /utf-8)
 target_compile_definitions(InputLeapUI PRIVATE IL_CORE_INTERNALS)
-target_include_directories(InputLeapUI PRIVATE "${core_ui_source}/src/ui")
+target_include_directories(InputLeapUI PRIVATE "${core_ui_source}")
 target_link_libraries(InputLeapUI PRIVATE iwmeiui::iwmeiui dwmapi shell32 ole32 comdlg32 advapi32)
 
 add_custom_command(TARGET InputLeapUI POST_BUILD

@@ -62,6 +62,8 @@ void surf(UiWidget handle, UiColor fill, float radius, UiColor border = {}, UiCo
     widget.boxShadow = {0.0f, 1.0f, 0.0f, 0.0f, d2d(lip), lip.a > 0.0f};
 }
 
+// 玻璃表面。透明度与阴影分层对齐 Mirrorage（gui/src/uiext.cpp crdgls/surf）：
+// 抬升卡片 0.62 / 普通 0.52、外阴影黑 0.30:0.22、内高光 rim 1.5px。
 void glassSurf(UiWidget handle, UiColor fill, float radius, UiColor border, bool elevated) {
     ui::Widget& widget = *ui::GetContext().handles.LookupRaw(handle);
     widget.bgColor = d2d(fill);
@@ -70,7 +72,7 @@ void glassSurf(UiWidget handle, UiColor fill, float radius, UiColor border, bool
     widget.css.borderColor = d2d(border);
     widget.css.borderWidth = border.a > 0.0f ? 1.0f : 0.0f;
     widget.boxShadows = {
-        {0.0f, 6.0f, 14.0f, 0.0f, {0.0f, 0.0f, 0.0f, elevated ? 0.28f : 0.16f}, false},
+        {0.0f, 6.0f, 14.0f, 0.0f, {0.0f, 0.0f, 0.0f, elevated ? 0.30f : 0.22f}, false},
         {0.0f, 1.5f, 0.0f, 0.0f, d2d(palette::colors().rim, 0.30f), true},
     };
 }
@@ -580,7 +582,7 @@ UiWidget row(UiWidget parent, float gap) {
 UiWidget card(UiWidget parent) {
     const UiWidget widget = ui_vbox();
     const auto& colors = palette::colors();
-    glassSurf(widget, fade(colors.card, 0.84f), kCardRadius, fade(colors.rim, 0.30f), true);
+    glassSurf(widget, fade(colors.card, 0.62f), kCardRadius, fade(colors.rim, 0.30f), true);
     ui_widget_set_padding_uniform(widget, kCardPad);
     ui_widget_set_gap(widget, kCardGap);
     ui_widget_add_child(parent, widget);
@@ -594,7 +596,7 @@ UiWidget settingsCard(UiWidget parent, const char* titleKey) {
     label(group, titleKey, 13, true);
     const UiWidget body = ui_vbox();
     const auto& colors = palette::colors();
-    glassSurf(body, fade(colors.card, 0.84f), kCardRadius, fade(colors.rim, 0.30f), true);
+    glassSurf(body, fade(colors.card, 0.62f), kCardRadius, fade(colors.rim, 0.30f), true);
     ui_widget_set_padding_uniform(body, kCardPad);
     ui_widget_set_gap(body, kCardGap);
     ui_widget_add_child(group, body);
@@ -927,7 +929,7 @@ UiWidget buildMainView(AppState& state, UiWidget parent) {
 
     const UiWidget statusRow = row(column, 6);
     const UiWidget statusCard = row(statusRow, 6);
-    glassSurf(statusCard, fade(colors.card, 0.86f), 14.0f, fade(colors.rim, 0.26f), false);
+    glassSurf(statusCard, fade(colors.card, 0.84f), 14.0f, fade(colors.rim, 0.26f), false);
     ui_widget_set_height(statusCard, 28);
     ui_widget_set_padding(statusCard, 10, 0, 10, 0);
     ui_widget_set_expand(statusCard, 1);
@@ -2159,7 +2161,7 @@ UiWidget buildServerView(AppState& state, UiWidget parent) {
 
         auto groupCard = [&](const char* titleKey) {
             const UiWidget cardBox = ui_vbox();
-            glassSurf(cardBox, fade(colors.card, 0.84f), kCardRadius, fade(colors.rim, 0.30f), true);
+            glassSurf(cardBox, fade(colors.card, 0.62f), kCardRadius, fade(colors.rim, 0.30f), true);
             ui_widget_set_padding_uniform(cardBox, 8);
             ui_widget_set_gap(cardBox, 4);
             ui_widget_add_child(page, cardBox);
