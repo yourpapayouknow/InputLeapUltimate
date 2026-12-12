@@ -110,14 +110,14 @@ InputLeapUltimate/
 │   ├── Sources/            # macOS Swift 源码
 │   ├── Tests/              # macOS 单元测试
 │   └── build-app.sh        # 构建、签名并安装到 /Applications
-├── crates/                 # Windows Rust workspace：il-proto / il-agent
-├── ui/                     # Windows C++ iwmeiUI 前端
-├── clipboard-filehost/     # 虚拟文件剪贴板宿主
+├── src/                    # Windows 源码根
+│   ├── crates/             # Rust workspace：il-proto / il-agent / accept-client
+│   ├── ui/                 # C++ iwmeiUI 前端
+│   ├── clipboard-filehost/ # 虚拟文件剪贴板宿主
+│   └── tools/              # wire-oracle 与 IPC/测试脚本
 ├── third_party/iwmeiUI/    # git submodule
-├── accept-client/          # 独立 QUIC 接收端调试工具
 ├── reference/              # 旧 C# 与 UI 截图参考（gitignore）
 ├── fixtures/               # 跨语言 wire fixture
-├── tools/                  # wire-oracle 与 Windows IPC/测试脚本
 ├── history/                # 会话历史记录
 └── .planning/              # 历史计划归档
 ```

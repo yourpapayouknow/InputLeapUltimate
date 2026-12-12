@@ -102,25 +102,31 @@ Mac 复制 N 个文件（<256 MB）后：
 - 每轮对话追加到 `history/history-<chat编号>.md`（5W1H 格式）。
 - 用户说“继续上次 / 修复报错”时，必须先读 `history/`，禁止臆断上下文。
 
-## 7. 仓库布局约定（2026-12-12 拆平 `win32/` 后）
+## 7. 仓库布局约定（2026-12-12 收敛到 `src/` 后）
 
-Windows 仓库的 `win32/` 已解体（C# 时代遗留壳），构建系统直接位于仓库根：
+Windows 仓库的 `win32/` 已解体，所有源码集中到 `src/`，构建入口留在仓库根：
 
 ```
-crates/              il-proto + il-agent（Rust workspace）
-ui/                  C++ iwmeiUI 前端
-clipboard-filehost/  虚拟文件剪贴板宿主 + probe
-third_party/iwmeiUI  git submodule（windows 分支，嵌套 reference/core-ui）
-accept-client/       独立 QUIC 接收端调试工具
-toolchain/           .cargo + .rustup（gitignore）
-target/              cargo 产物（gitignore）
-build/               CMake 产物 + 两个构建脚本（gitignore，仅跟踪 .ps1）
-tools/               wire-oracle + IPC/测试脚本
+src/
+├── crates/                 Rust workspace
+│   ├── il-proto/           wire 编解码 + fixture 测试
+│   ├── il-agent/           常驻 Agent（控制/QUIC/剪贴板/输入/托盘）
+│   └── accept-client/      QUIC 接收端调试工具
+├── ui/                     C++ iwmeiUI 前端
+├── clipboard-filehost/     虚拟文件剪贴板宿主 + probe
+└── tools/                  wire-oracle 与 IPC/测试脚本
+third_party/iwmeiUI         git submodule（windows 分支，嵌套 reference/core-ui）
+toolchain/                  .cargo + .rustup（gitignore）
+target/                     cargo 产物（gitignore）
+build/                      CMake 产物 + 两个构建脚本（gitignore，仅跟踪 .ps1）
+fixtures/                   跨语言 wire fixture（与 macOS 仓库共享契约）
 ```
 
 - Windows 仓库内**不得跟踪任何 C# 源码**；旧 C# 已整体移入 `reference/csharp/`（gitignore）。
-- Windows 侧已删除：`src/`、`tests/`、`InputLeap.Windows.sln`、`Directory.*.props`、
-  `inputleapultimate/`、`publish/`、`backup/`、`*.wixpdb`、根目录旧计划文档、
-  `.planning/windows-inputleap`、`.planning/2026-07-27-windows-core-parity-convergence`、`.planning/.active_plan`。
+- 移动 `src/` 下目录时必须同步：`Cargo.toml` 的 workspace `members`、`CMakeLists.txt` 的源文件路径、
+  脚本里 `$root` 的 `Split-Path` 层数、`wire_fixture.rs` 的 `include_str!` 层级。
+- Windows 侧已删除：旧的 C# `src/`/`tests/`/sln/props、`inputleapultimate/`、`publish/`、`backup/`、
+  `*.wixpdb`、根目录旧计划文档、`.planning/windows-inputleap`、
+  `.planning/2026-07-27-windows-core-parity-convergence`、`.planning/.active_plan`。
 - `assets/ui/` 与 `reference/UIrefrence/` 曾是字节相同的副本；现只保留 `reference/ui-screenshots/`。
 - codegraph 索引：结构变动后用 `codegraph init` 重建（先设好 Rust 环境变量）。

@@ -24,19 +24,18 @@ inputleapultimate/            # macOS SwiftPM 工程
 ├── Tests/InputLeapTests      # XCTest
 ├── App/                      # Info.plist 与图标
 └── build-app.sh              # 构建 + 固定身份签名 + 安装到 /Applications
-crates/il-proto/              # Windows：Rust wire 协议 + 31 条 fixture 测试
-crates/il-agent/              # Windows：常驻 Agent（控制/TLS/QUIC/剪贴板/输入/托盘/IPC）
-ui/                           # Windows：C++ iwmeiUI 前端
-clipboard-filehost/           # Windows：虚拟文件剪贴板宿主（COM IDataObject）
+src/crates/il-proto/          # Windows：Rust wire 协议 + 31 条 fixture 测试
+src/crates/il-agent/          # Windows：常驻 Agent（控制/TLS/QUIC/剪贴板/输入/托盘/IPC）
+src/crates/accept-client/     # Windows：QUIC 接收端调试工具
+src/ui/                       # Windows：C++ iwmeiUI 前端
+src/clipboard-filehost/       # Windows：虚拟文件剪贴板宿主（COM IDataObject）
+src/tools/                    # Windows：wire-oracle、IPC/测试脚本
 third_party/iwmeiUI/          # windows 分支子模块（嵌套 reference/core-ui）
-accept-client/                # 独立 QUIC 接收端调试工具
 build.ps1                     # Windows：Rust 测试 + CMake 构建 + 产物复制
 CMakeLists.txt                # Windows：CMake 入口
 toolchain/                    # Rust 工具链（gitignore）
 reference/csharp/             # 旧 C# 本地参考（gitignore，不参与构建）
 fixtures/control-wire.txt     # 31 条控制帧 fixture
-tools/wire-oracle/            # fixture 生成/校验工具（不参与产品构建）
-tools/ipc-*.ps1               # Windows IPC 调试脚本
 docs/                         # 架构、协议、状态、测试
 history/                      # 会话历史
 .planning/<日期>-<主题>/      # 历史计划与归档
@@ -53,10 +52,10 @@ Windows: UI (C++/iwmeiUI) ──named pipe IPC──> Agent (Rust，唯一所有
 
 | 边界 | macOS | Windows | 职责 |
 |---|---|---|---|
-| Protocol | `InputLeapProtocol` | `crates/il-proto` | 消息、帧过滤、剪贴板结构、上限 |
-| Core | `InputLeapCore` | `crates/il-agent` | 控制连接、TLS、QUIC、屏幕路由、文件预取 |
-| Platform | `InputLeapPlatform` | `crates/il-agent` | 输入、剪贴板、ZIP、证书、托盘 |
-| UI | `InputLeapApp` | `ui/` (iwmeiUI) | 界面、设置、状态展示；不解析 wire |
+| Protocol | `InputLeapProtocol` | `src/crates/il-proto` | 消息、帧过滤、剪贴板结构、上限 |
+| Core | `InputLeapCore` | `src/crates/il-agent` | 控制连接、TLS、QUIC、屏幕路由、文件预取 |
+| Platform | `InputLeapPlatform` | `src/crates/il-agent` | 输入、剪贴板、ZIP、证书、托盘 |
+| UI | `InputLeapApp` | `src/ui/` (iwmeiUI) | 界面、设置、状态展示；不解析 wire |
 | IPC | 进程内 | `\\.\pipe\InputLeapAgent` | 状态、设置读写、启停/重载 |
 
 规则：Protocol 不依赖平台；Agent 可调用本平台实现；UI 不解析 wire，也不直接持有网络/剪贴板/输入。

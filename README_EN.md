@@ -109,14 +109,14 @@ InputLeapUltimate/
 │   ├── Sources/            # macOS Swift sources
 │   ├── Tests/              # macOS unit tests
 │   └── build-app.sh        # build, sign, and install to /Applications
-├── crates/                 # Windows Rust workspace: il-proto / il-agent
-├── ui/                     # Windows C++ iwmeiUI front end
-├── clipboard-filehost/     # Virtual file clipboard host
+├── src/                    # Windows sources
+│   ├── crates/             # Rust workspace: il-proto / il-agent / accept-client
+│   ├── ui/                 # C++ iwmeiUI front end
+│   ├── clipboard-filehost/ # Virtual file clipboard host
+│   └── tools/              # wire-oracle and IPC/test scripts
 ├── third_party/iwmeiUI/    # git submodule
-├── accept-client/          # Standalone QUIC receiver debug tool
 ├── reference/              # Legacy C# and UI screenshots (gitignored)
 ├── fixtures/               # Cross-language wire fixtures
-├── tools/                  # wire-oracle and other verification tools
 ├── history/                # Session history records
 └── .planning/              # Archived plans
 ```
