@@ -15,7 +15,7 @@ CONFIGURATION=release ./build-app.sh   # 签名并安装到 /Applications，清�
 ### Windows
 
 ```powershell
-cd win32
+cd <repo-root>
 pwsh -File build.ps1          # cargo test + release + CMake/UI；开始时自动停止运行中的 Agent
 cargo test -p il-proto
 cargo test -p il-agent        # 含 IPC 设置校验

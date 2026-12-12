@@ -87,12 +87,12 @@ CONFIGURATION=release ./build-app.sh
 
 ### 编译 Windows 端
 - 需要 Windows、MSVC、CMake 3.25+、Ninja 与 Rust stable-msvc。
-- 在 `win32` 目录构建：
+- 在仓库根目录构建：
 ```powershell
-cd win32
+git submodule update --init --recursive
 pwsh -File build.ps1
 ```
-- 产物：`win32/build/InputLeapUI.exe` 与 `win32/target/release/il-agent.exe`。
+- 产物：`build/InputLeapUI.exe`、`build/InputLeapFileHost.exe` 与 `target/release/il-agent.exe`。
 
 ## 项目结构
 
@@ -100,31 +100,34 @@ pwsh -File build.ps1
 InputLeapUltimate/
 ├── README.md               # 中文说明
 ├── README_EN.md            # 英文说明
+├── README-Windows.md       # Windows 端构建与约束
 ├── DESIGN.md               # Windows UI 设计系统
-├── codingrule.md           # 跨端编码与协议规则
+├── CLAUDE.md               # 仓库操作与环境规则
 ├── assets/                 # 文档与截图资源
-├── docs/                   # 架构、线协议、状态与测试文档
+├── docs/                   # 架构、线协议、编码规则、状态与测试文档
 ├── inputleapultimate/      # macOS Swift 原生工程
 │   ├── Package.swift       # Swift Package 配置
 │   ├── Sources/            # macOS Swift 源码
 │   ├── Tests/              # macOS 单元测试
 │   └── build-app.sh        # 构建、签名并安装到 /Applications
-├── win32/                  # Windows Rust Agent + C++ iwmeiUI
-│   ├── crates/             # il-proto / il-agent
-│   ├── ui/                 # iwmeiUI 前端
-│   └── tools/              # IPC/构建验证脚本
-├── reference/csharp/       # 旧 C# 本地参考（gitignore）
+├── crates/                 # Windows Rust workspace：il-proto / il-agent
+├── ui/                     # Windows C++ iwmeiUI 前端
+├── clipboard-filehost/     # 虚拟文件剪贴板宿主
+├── third_party/iwmeiUI/    # git submodule
+├── accept-client/          # 独立 QUIC 接收端调试工具
+├── reference/              # 旧 C# 与 UI 截图参考（gitignore）
 ├── fixtures/               # 跨语言 wire fixture
-├── tools/                  # wire-oracle 等验证工具
+├── tools/                  # wire-oracle 与 Windows IPC/测试脚本
 ├── history/                # 会话历史记录
 └── .planning/              # 历史计划归档
 ```
 
 ## 开发文档
 
-- 强制编码与协议规则：[codingrule.md](codingrule.md)
+- 强制编码与协议规则：[docs/codingrule.md](docs/codingrule.md)
 - 双端架构与功能全景：[docs/architecture.md](docs/architecture.md)
 - 线协议、当前状态与测试验收：[docs/README.md](docs/README.md)
+- Windows 端构建说明：[README-Windows.md](README-Windows.md)
 - 历史计划归档位于 `.planning/`，会话记录位于 `history/`。
 
 ## 致谢

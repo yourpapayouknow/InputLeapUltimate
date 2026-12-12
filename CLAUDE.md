@@ -25,12 +25,12 @@ C 盘空间紧张（曾仅剩 18 GB），以下位置**不得写入**：
 
 | 路径 | 现状 |
 |---|---|
-| `C:\Users\yourp\.cargo` | 已迁至 `win32\toolchain\.cargo`（2026-12-12 完成，C 盘已清空） |
-| `C:\Users\yourp\.rustup` | 已迁至 `win32\toolchain\.rustup`（2026-12-12 完成，C 盘已清空） |
+| `C:\Users\yourp\.cargo` | 已迁至 `toolchain\.cargo`（2026-12-12 完成，C 盘已清空） |
+| `C:\Users\yourp\.rustup` | 已迁至 `toolchain\.rustup`（2026-12-12 完成，C 盘已清空） |
 | `C:\Users\Public`、用户主目录 | 禁止放临时脚本/数据 |
 
-- Rust 工具链已迁完：用户环境变量 `CARGO_HOME` / `RUSTUP_HOME` 指向 `win32\toolchain\`，
-  用户 PATH 首项为 `win32\toolchain\.cargo\bin`。
+- Rust 工具链已迁完：用户环境变量 `CARGO_HOME` / `RUSTUP_HOME` 指向 `toolchain\`，
+  用户 PATH 首项为 `toolchain\.cargo\bin`。
 
 ### 3.1 迁移踩坑（务必记住）
 
@@ -40,9 +40,9 @@ C 盘空间紧张（曾仅剩 18 GB），以下位置**不得写入**：
 重建为指向 `rustup.exe` 的符号链接。详见 Windows 侧 `CLAUDE.md` §3.1。
 
 - 所有构建产物、缓存、临时文件固定在 F 盘工作目录内。
-- Rust 工具链固定：`CARGO_HOME` 与 `RUSTUP_HOME` 指向 `win32\toolchain\`，
-  `CARGO_TARGET_DIR` 指向 `win32\target`。
-- `win32\toolchain\` 已加入 `.gitignore`，不入库。
+- Rust 工具链固定：`CARGO_HOME` 与 `RUSTUP_HOME` 指向 `toolchain\`，
+  `CARGO_TARGET_DIR` 指向 `target`。
+- `toolchain\` 已加入 `.gitignore`，不入库。
 - 临时文件用 `%TEMP%`（当前为 `D:\Temp`），测试结束自行清理。
 
 ## 4. 剪贴板 / 文件传输（本仓库当前主战场）
@@ -58,9 +58,9 @@ Mac 复制 N 个文件（<256 MB）后：
 
 ### 4.2 当前实现边界
 
-- 主机：`win32/clipboard-filehost/main.cpp`（STA + COM `IDataObject`，
+- 主机：`clipboard-filehost/main.cpp`（STA + COM `IDataObject`，
   `FileGroupDescriptorW` + `FileContents`）。
-- 代理：`win32/crates/il-agent/src/filehost.rs`（管道协议、清单编码、进程生命周期）。
+- 代理：`crates/il-agent/src/filehost.rs`（管道协议、清单编码、进程生命周期）。
 - 会话衔接：`session.rs`（`handle_remote_offer` / `next_pull` / `remote_cancel` /
   `handle_received_file` / `maybe_publish` / `expire_incoming`）。
 - 回退开关：`HKCU\Software\InputLeap\EagerFileClipboard=1` 时强制走全量预下载 + HDROP。
@@ -81,7 +81,7 @@ Mac 复制 N 个文件（<256 MB）后：
 
 ### 4.5 验证纪律
 
-- `win32/tools/test-filehost.ps1` 需在 **Session 0** 运行，会写 Rust 工具链与靶目录；
+- `tools/test-filehost.ps1` 需在 **Session 0** 运行，会写 Rust 工具链与靶目录；
   执行前确认它已指向 F 盘（见 §3），否则不许跑。
 - 真机验收优于合成：`mouse_event` / 计划任务受会话隔离影响。
 - 读日志前先记下时间点，只取该时间点之后的条目；旧日志会误导。
@@ -102,10 +102,25 @@ Mac 复制 N 个文件（<256 MB）后：
 - 每轮对话追加到 `history/history-<chat编号>.md`（5W1H 格式）。
 - 用户说“继续上次 / 修复报错”时，必须先读 `history/`，禁止臆断上下文。
 
-## 7. 仓库内容约定（2026-12-12 清理后）
+## 7. 仓库布局约定（2026-12-12 拆平 `win32/` 后）
+
+Windows 仓库的 `win32/` 已解体（C# 时代遗留壳），构建系统直接位于仓库根：
+
+```
+crates/              il-proto + il-agent（Rust workspace）
+ui/                  C++ iwmeiUI 前端
+clipboard-filehost/  虚拟文件剪贴板宿主 + probe
+third_party/iwmeiUI  git submodule（windows 分支，嵌套 reference/core-ui）
+accept-client/       独立 QUIC 接收端调试工具
+toolchain/           .cargo + .rustup（gitignore）
+target/              cargo 产物（gitignore）
+build/               CMake 产物 + 两个构建脚本（gitignore，仅跟踪 .ps1）
+tools/               wire-oracle + IPC/测试脚本
+```
 
 - Windows 仓库内**不得跟踪任何 C# 源码**；旧 C# 已整体移入 `reference/csharp/`（gitignore）。
 - Windows 侧已删除：`src/`、`tests/`、`InputLeap.Windows.sln`、`Directory.*.props`、
-  `inputleapultimate/`、`publish/`、`backup/`、`.codegraph/`、`*.wixpdb`、根目录旧计划文档。
-- Windows 侧保留：`docs/`、`.planning/`、`win32/`、`fixtures/`、`history/`、`assets/`、`tools/`、`reference/`。
-- codegraph 索引：清理后用 `codegraph init` 重建（先设好 Rust 环境变量）。
+  `inputleapultimate/`、`publish/`、`backup/`、`*.wixpdb`、根目录旧计划文档、
+  `.planning/windows-inputleap`、`.planning/2026-07-27-windows-core-parity-convergence`、`.planning/.active_plan`。
+- `assets/ui/` 与 `reference/UIrefrence/` 曾是字节相同的副本；现只保留 `reference/ui-screenshots/`。
+- codegraph 索引：结构变动后用 `codegraph init` 重建（先设好 Rust 环境变量）。

@@ -6,7 +6,7 @@
 
 - macOS：`swift test` 76/76 通过（2026-12-09）；`CONFIGURATION=release ./build-app.sh` 使用固定本机身份签名通过（v3.0.6）。
 - macOS 窗口/托盘：X/隐藏后 Dock 图标消失、应用保持运行、菜单栏图标保留；托盘“显示”恢复 Dock 图标与窗口。构建安装到 `/Applications/InputLeap.app`，仓库无 `.build`/`.app`，LaunchServices 仅注册该路径；签名 designated requirement 与替换前一致。
-- Windows：`win32/build.ps1` 全量通过（Rust 28 项测试：协议 17 + Agent 11 + C++ UI/Agent 构建）；Windows 客户端连 mac Server ready，文件预取/回传与在线角色切换实机验证。
+- Windows：仓库根 `build.ps1` 全量通过（Rust 28 项测试：协议 17 + Agent 11 + C++ UI/Agent 构建）；Windows 客户端连 mac Server ready，文件预取/回传与在线角色切换实机验证。
 - 双端共享 `fixtures/control-wire.txt` 31 条 wire fixture，Swift 与 Rust 测试逐字节一致。
 - 真机验收矩阵尚未全部闭环，见 §4。
 

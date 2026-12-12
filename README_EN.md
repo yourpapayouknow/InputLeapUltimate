@@ -86,12 +86,12 @@ CONFIGURATION=release ./build-app.sh
 
 ### Build Windows Client/Server
 - Requires Windows, MSVC, CMake 3.25+, Ninja, and Rust stable-msvc.
-- Build from the `win32` directory:
+- Build from the repository root:
 ```powershell
-cd win32
+git submodule update --init --recursive
 pwsh -File build.ps1
 ```
-- Outputs: `win32/build/InputLeapUI.exe` and `win32/target/release/il-agent.exe`.
+- Outputs: `build/InputLeapUI.exe`, `build/InputLeapFileHost.exe`, and `target/release/il-agent.exe`.
 
 ## Project Structure
 
@@ -99,20 +99,22 @@ pwsh -File build.ps1
 InputLeapUltimate/
 ├── README.md               # Chinese Instructions
 ├── README_EN.md            # English Instructions
+├── README-Windows.md       # Windows build and constraints
 ├── DESIGN.md               # Windows UI design system
-├── codingrule.md           # Cross-platform coding and protocol rules
+├── CLAUDE.md               # Repository operation and environment rules
 ├── assets/                 # Documentation assets
-├── docs/                   # Architecture, wire protocol, status, and testing
+├── docs/                   # Architecture, wire protocol, coding rules, status, and testing
 ├── inputleapultimate/      # macOS Swift native project
 │   ├── Package.swift       # Swift package file
 │   ├── Sources/            # macOS Swift sources
 │   ├── Tests/              # macOS unit tests
 │   └── build-app.sh        # build, sign, and install to /Applications
-├── win32/                  # Windows Rust Agent + C++ iwmeiUI
-│   ├── crates/             # il-proto / il-agent
-│   ├── ui/                 # iwmeiUI front end
-│   └── tools/              # IPC/build verification scripts
-├── reference/csharp/       # Legacy C# local reference (gitignored)
+├── crates/                 # Windows Rust workspace: il-proto / il-agent
+├── ui/                     # Windows C++ iwmeiUI front end
+├── clipboard-filehost/     # Virtual file clipboard host
+├── third_party/iwmeiUI/    # git submodule
+├── accept-client/          # Standalone QUIC receiver debug tool
+├── reference/              # Legacy C# and UI screenshots (gitignored)
 ├── fixtures/               # Cross-language wire fixtures
 ├── tools/                  # wire-oracle and other verification tools
 ├── history/                # Session history records
@@ -121,7 +123,7 @@ InputLeapUltimate/
 
 ## Development Docs
 
-- Mandatory coding and protocol rules: [codingrule.md](codingrule.md)
+- Mandatory coding and protocol rules: [docs/codingrule.md](docs/codingrule.md)
 - Dual-platform architecture and feature overview: [docs/architecture.md](docs/architecture.md)
 - Wire protocol, current status, and testing: [docs/README.md](docs/README.md)
 - Historical plans are archived under `.planning/`; session records live in `history/`.
