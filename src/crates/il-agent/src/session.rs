@@ -12,6 +12,9 @@ use tokio::sync::broadcast;
 use tokio_rustls::TlsConnector;
 use uuid::Uuid;
 
+/* 单次拉取等待 QUIC 的上限：超过即认定本次拉取卡死，释放 offer。*/
+const PULL_STALL: std::time::Duration = std::time::Duration::from_secs(30);
+
 use crate::clipboard::{self, LocalFileOffer};
 use crate::filehost::{self, Host};
 use crate::input::{self, InputInjector};
@@ -78,6 +81,7 @@ pub(crate) struct IncomingOffer {
     pub(crate) pending: HashSet<Uuid>,
     pub(crate) ready: HashMap<Uuid, PathBuf>,
     pub(crate) created_at: Instant,
+    pub(crate) pulling_since: Option<Instant>,
     pub(crate) peer: Option<Uuid>,
     host: Option<Host>,
 }
@@ -112,6 +116,7 @@ pub(crate) async fn handle_remote_offer<W: AsyncWriteExt + Unpin>(
                     pending: HashSet::new(),
                     ready: HashMap::new(),
                     created_at: Instant::now(),
+                    pulling_since: None,
                 },
             );
             return Ok(());
@@ -147,6 +152,7 @@ pub(crate) async fn handle_remote_offer<W: AsyncWriteExt + Unpin>(
             pending,
             ready: HashMap::new(),
             created_at: Instant::now(),
+            pulling_since: None,
         },
     );
     Ok(())
@@ -170,14 +176,20 @@ pub(crate) async fn next_pull(
     let host = entry.host.as_mut().unwrap();
     let peer = entry.peer;
     let id = entry.offer.id;
-    let deadline = tokio::time::Instant::from_std(entry.created_at + filehost::LIFETIME);
+    /* 发布后固定 LIFETIME 到期；单次拉取另有 PULL_STALL 上限，
+     * 传输卡死时不会一直占着 offer。*/
+    let deadline = match entry.pulling_since {
+        Some(since) => tokio::time::Instant::from_std(since + PULL_STALL),
+        None => tokio::time::Instant::from_std(entry.created_at + filehost::LIFETIME),
+    };
     let action = match tokio::time::timeout_at(deadline, host.pulls.recv()).await {
         Ok(Some(pull)) => {
-            entry.created_at = Instant::now();
+            entry.pulling_since = Some(Instant::now());
             let Some(item) = entry.offer.items.get(pull.index) else {
                 let _ = pull.reply.send(None);
                 return (peer, None);
             };
+            entry.pulling_since = None;
             if let Some(path) = entry.ready.get(&item.id) {
                 let _ = pull.reply.send(Some(path.clone()));
                 return (peer, None);
@@ -251,7 +263,8 @@ pub(crate) async fn handle_received_file(
             if valid {
                 entry.ready.insert(transfer_id, file.path.clone());
             }
-            entry.created_at = Instant::now();
+            /* 单项完成不延长 offer 生命周期，只结束本次拉取。 */
+            entry.pulling_since = None;
             host.finish(transfer_id, valid.then_some(file.path));
         }
         return Ok(());
