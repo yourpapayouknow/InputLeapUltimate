@@ -36,7 +36,8 @@
 - **高分屏动态 DPI 坐标映射**：完美解决 macOS Retina 高分屏（逻辑坐标单位点）与 Windows 4K/超宽屏（物理像素单位）分辨率不一致导致的鼠标跨屏速度畸变或卡在屏幕边界的问题。通过 GetDpiForSystem 实时比例折算，实现跨平台无感的平滑过渡。
 - **原生 PNG 与富文本剪贴板同步**：重构了双端剪贴板数据转换层。支持文本、富文本的双向秒级同步，并且能够在后台自动将 macOS 系统的 PNG 图像数据转码为 Windows 原生的 CF_DIB 位图格式，实现图像数据的直接复制粘贴。
 - **稳健的多线程拖拽文件/文件夹传输**：设计了独立的 QUIC 传输线程与本地缓存机制，支持将整个文件夹自动打包为 .zip 进行流式传输。加入了 256MiB 大小安全阈值与防挂死保护，确保大文件传输不影响鼠标运行。
-- **WinUI 3 现代亚克力毛玻璃界面**：彻底重写了 Windows 端的 UI。统一采用了最新的非常透明亚克力（Acrylic）样式，加入响应式网格布局，并支持一键调用 Notepad 实时滚动显示系统 debug 日志，达成发布级应用的高级视觉与交互体验。
+- **原生 C++ iwmeiUI 亚克力界面**：Windows 端使用 Rust 常驻 Agent + C++ iwmeiUI；Acrylic 透明、紧凑卡片与 MingCute 图标，UI 关闭不影响跨屏/剪贴板/文件功能。
+- **UAC 安全桌面支持**：`InputLeapSecure` 服务在 Winlogon 桌面运行 SYSTEM worker，远端键鼠在 UAC 弹窗期间继续可用。
 
 ## 使用方法
 
@@ -85,12 +86,13 @@ CONFIGURATION=release ./build-app.sh
 - 脚本在临时目录完成 Release 构建与固定身份签名，安装到 `/Applications/InputLeap.app`，并清理仓库内旧构建与 LaunchServices 旧注册；运行中的旧实例会先退出。签名身份缺失时直接失败。
 
 ### 编译 Windows 端
-- 确保已安装 .NET 10 SDK。
-- 在仓库根目录发布：
-```bash
-dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publish
+- 需要 Windows、MSVC、CMake 3.25+、Ninja 与 Rust stable-msvc。
+- 在 `win32` 目录构建：
+```powershell
+cd win32
+pwsh -File build.ps1
 ```
-- 编译出的运行程序位于 `publish` 目录中。
+- 产物：`win32/build/InputLeapUI.exe` 与 `win32/target/release/il-agent.exe`。
 
 ## 项目结构
 
@@ -107,8 +109,11 @@ InputLeapUltimate/
 │   ├── Sources/            # macOS Swift 源码
 │   ├── Tests/              # macOS 单元测试
 │   └── build-app.sh        # 构建、签名并安装到 /Applications
-├── src/                    # Windows .NET 10 / WinUI 3 工程
-├── tests/                  # Windows 单元测试
+├── win32/                  # Windows Rust Agent + C++ iwmeiUI
+│   ├── crates/             # il-proto / il-agent
+│   ├── ui/                 # iwmeiUI 前端
+│   └── tools/              # IPC/构建验证脚本
+├── reference/csharp/       # 旧 C# 本地参考（gitignore）
 ├── fixtures/               # 跨语言 wire fixture
 ├── tools/                  # wire-oracle 等验证工具
 ├── history/                # 会话历史记录

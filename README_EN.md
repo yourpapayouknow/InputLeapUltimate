@@ -36,7 +36,7 @@
 - **DPI-Aware Coordinate Normalization**: Resolves coordinate distortion or edge-stuck issues caused by scaling mismatches between macOS Retina displays (using logical points) and Windows 4K ultra-wide monitors (using physical pixels). Dynamic coordinate math mapped via GetDpiForSystem() guarantees smooth transit.
 - **Transcoded PNG & Rich Text Clipboard Sync**: A redesigned clipboard translation layer that synchronizes raw unicode text, emojis, and dynamically transcodes raw PNG format clipboards from macOS into native Windows CF_DIB bitmap formats.
 - **Resilient Multi-Threaded Drag-and-Drop File Transfers**: Introduces isolated QUIC streams and caching, supporting automatic directory archiving to .zip on-the-fly. Enforced with a 256MiB limit protection to guarantee file drops do not freeze mouse capture.
-- **WinUI 3 Transparent Acrylic Visual Polish**: Replaces the legacy user interface of the Windows app with Microsoft's latest Fluent Design acrylic styling, featuring responsive grids, and an active log viewer linking to Notepad in real time.
+- **Native C++ iwmeiUI acrylic UI**: Windows uses a resident Rust Agent plus a lightweight C++ iwmeiUI front end; closing the UI does not affect screen sharing, clipboard, or file transfer.
 
 ## Usage Guide
 
@@ -85,12 +85,13 @@ CONFIGURATION=release ./build-app.sh
 - The script builds and signs in a temporary directory, installs to `/Applications/InputLeap.app`, then removes in-repo build output and stale LaunchServices registrations. A running old instance is quit first. The script fails explicitly when the signing identity is missing.
 
 ### Build Windows Client/Server
-- Ensure you have .NET 10 SDK installed.
-- From the repository root, publish:
-```bash
-dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publish
+- Requires Windows, MSVC, CMake 3.25+, Ninja, and Rust stable-msvc.
+- Build from the `win32` directory:
+```powershell
+cd win32
+pwsh -File build.ps1
 ```
-- The binaries will be created inside the `publish` directory.
+- Outputs: `win32/build/InputLeapUI.exe` and `win32/target/release/il-agent.exe`.
 
 ## Project Structure
 
@@ -107,8 +108,11 @@ InputLeapUltimate/
 │   ├── Sources/            # macOS Swift sources
 │   ├── Tests/              # macOS unit tests
 │   └── build-app.sh        # build, sign, and install to /Applications
-├── src/                    # Windows .NET 10 / WinUI 3 projects
-├── tests/                  # Windows unit tests
+├── win32/                  # Windows Rust Agent + C++ iwmeiUI
+│   ├── crates/             # il-proto / il-agent
+│   ├── ui/                 # iwmeiUI front end
+│   └── tools/              # IPC/build verification scripts
+├── reference/csharp/       # Legacy C# local reference (gitignored)
 ├── fixtures/               # Cross-language wire fixtures
 ├── tools/                  # wire-oracle and other verification tools
 ├── history/                # Session history records

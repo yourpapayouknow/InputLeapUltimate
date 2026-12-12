@@ -1,3 +1,0 @@
-offer={"items":[{"id":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","kind":"file","modifiedAtMilliseconds":1700000000000,"name":"报告.pdf","size":42}],"offerID":"01234567-89AB-CDEF-0123-456789ABCDEF","type":"offer","version":1}
-request={"itemIDs":["AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"],"offerID":"01234567-89AB-CDEF-0123-456789ABCDEF","type":"request","version":1}
-cancel={"itemIDs":["AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"],"offerID":"01234567-89AB-CDEF-0123-456789ABCDEF","type":"cancel","version":1}

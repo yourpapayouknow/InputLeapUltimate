@@ -1,13 +1,13 @@
 # 当前状态与开放缺口
 
-> 快照：2026-12-09，版本 3.0.6。命令与测试范围见 [testing.md](testing.md)。
+> 快照：2026-12-10，版本 3.0.6。命令与测试范围见 [testing.md](testing.md)。
 
 ## 1. 已验证基线
 
 - macOS：`swift test` 76/76 通过（2026-12-09）；`CONFIGURATION=release ./build-app.sh` 使用固定本机身份签名通过（v3.0.6）。
 - macOS 窗口/托盘：X/隐藏后 Dock 图标消失、应用保持运行、菜单栏图标保留；托盘“显示”恢复 Dock 图标与窗口。构建安装到 `/Applications/InputLeap.app`，仓库无 `.build`/`.app`，LaunchServices 仅注册该路径；签名 designated requirement 与替换前一致。
-- Windows：`dotnet test InputLeap.Windows.sln -c Release` 全量通过；`dotnet publish` 生成 win-x64 自包含产物（含服务 exe）。
-- 双端共享 `fixtures/control-wire.txt` 31 条 wire fixture，Swift 与 C# 测试逐字节一致。
+- Windows：`win32/build.ps1` 全量通过（Rust 28 项测试：协议 17 + Agent 11 + C++ UI/Agent 构建）；Windows 客户端连 mac Server ready，文件预取/回传与在线角色切换实机验证。
+- 双端共享 `fixtures/control-wire.txt` 31 条 wire fixture，Swift 与 Rust 测试逐字节一致。
 - 真机验收矩阵尚未全部闭环，见 §4。
 
 ## 2. 已关闭缺陷索引
@@ -45,9 +45,10 @@
 
 | 优先级 | 缺口 | 影响 |
 |---|---|---|
-| P0 | Windows Server 无 `CALV` 保活，也不剔除静默客户端 | 半开连接可能长期残留；与 macOS Server 行为不一致 |
+| P0 | Winlogon 安全桌面已验收 | `consent.exe` 出现后，Winlogon worker 收到远端 Escape 并取消 UAC；worker 确认 `desktop=Winlogon`；服务停止/重启与 Agent 重连正常（WIN-13） |
+| P0 | Windows 显示器混合 DPI 仍按单 DPI 快照换算 | 分辨率/排布变化已重建快照并发布 Info；混合 DPI 的多屏仍需逐屏映射（WIN-14 剩余部分） |
 | P1 | macOS Client/Server 对 hello `major != 1` 未 fail closed（仅清空 minor，之后仍可进入 ready） | 违反版本不兼容必须拒绝的规则 |
-| P1 | 高级设置只存不用 | hotkeys、dead corners、switch delay/double tap、check clients、屏保同步、macOS 剪贴板开关/上限、`heartbeat` 设置均未接入引擎 |
+| P1 | 高级设置只存不用 | hotkeys、dead corners、switch delay/double tap、check clients、屏保同步、macOS 剪贴板上限、`heartbeat` 设置均未接入引擎；ClipboardSharingEnabled 已生效 |
 | P1 | `CCLP`/`CSEC`/`DFTR`/`DDRG` 只有解码 | 剪贴板所有权、屏保同步、旧文件流未实现；新功能不得依赖 |
 | P2 | 自动发现未实现 | macOS `discoveredServers` 恒为空，Windows 无发现逻辑；只能手填 IP |
 | P2 | macOS 接收缓存无清理 | `~/Library/Caches/InputLeap/Incoming` 持续累积 |
@@ -63,3 +64,15 @@
 | BUG-18/19/22 | 文件夹粘贴后立即复制图片、包目录粘贴、连续混合操作 | 无卡死、无旧 URL 复现、内部链接正常解引用 |
 
 验收用例与勾选方式见 [testing.md](testing.md) 的手工用例表。Windows 实施计划的完整历史见 `.planning/2026-12-09-doc-consolidation/windows-implementation-plan.md`。
+
+## 5. Windows 原生重构（进行中）
+
+- 目标：常驻 Rust Agent（控制/QUIC/剪贴板/输入/托盘）+ C++ iwmeiUI 按需 UI，替代 C#/WinUI。
+- 已完成：Rust 单实例/托盘/隐藏窗口/命名管道 IPC（状态、设置读写、在线角色切换）；客户端 TLS 控制面、心跳重连、双向文本/图片/文件剪贴板；QUIC 双向传输与 mac→Windows 后台预取 CF_HDROP；客户端显示边界快照（WIN-14 侧）；Windows Server 控制/网格/低层输入捕获骨架。
+- 实机验证：Windows 客户端连 mac Server ready；mac 复制文件后 Windows 无 UI 完成下载并发布，Explorer 不阻塞；Windows→mac 文件在 mac 请求后经 QUIC 发送并被接收。Windows Server 本机 test-control 完成 TLS/握手/ready，24800/24801 监听与 hook 安装确认；尚未做 mac Client 跨屏真机验收。
+- WIN-13：控制连接常驻 + `InputLeapSecure` 服务在 Winlogon 桌面拉起 SYSTEM worker；UAC 安全桌面已通过“远端 Escape 取消 consent.exe”实机验收。WIN-14 客户端侧已修复，服务端侧已改为不可变边界快照。
+- UI：主界面已接 Agent IPC（状态灯、角色/屏幕名/IP 回填、开始/停止/重新加载）；设置页与服务器配置页仍未接线，标题栏菜单仍是占位。
+- Rust 状态审查：输入释放、服务端 peer 生命周期、IPC 重建、文件信任列表/ZIP 安全、secure worker 断连清理、缓存清理/过期已收口；`cargo fmt`/`clippy` 无代码告警，28 项测试通过。
+- 待补：UAC 弹窗真机点击验收、服务端真机跨屏验收、设置页/服务器配置页/标题栏菜单与视觉最终复刻。
+- 旧 C# 已移入本地 `reference/csharp/`（gitignore），仓库只跟踪新代码。
+- 计划与决策：`.planning/2026-12-09-windows-rust-rewrite/task_plan.md`。

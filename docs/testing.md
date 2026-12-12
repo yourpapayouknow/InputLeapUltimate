@@ -15,12 +15,30 @@ CONFIGURATION=release ./build-app.sh   # 签名并安装到 /Applications，清�
 ### Windows
 
 ```powershell
-dotnet test InputLeap.Windows.sln -c Release
-dotnet publish src/InputLeap.WinUI/InputLeap.WinUI.csproj -c Release -o ./publish
-InputLeap.Service.exe --self-test
+cd win32
+pwsh -File build.ps1          # cargo test + release + CMake/UI；开始时自动停止运行中的 Agent
+cargo test -p il-proto
+cargo test -p il-agent        # 含 IPC 设置校验
+cargo fmt --all --check
+cargo clippy -p il-agent -p il-proto --release
+.\tools\ipc-probe.ps1         # Agent 运行中：读取 text status
+.\tools\ipc-role-switch.ps1 -Role 0   # 在线切服务端，再用 -Role 1 切回
+.\tools\ipc-enable.ps1 -Enabled $false # 停止/恢复 Agent 角色
 ```
 
-平台相关测试（输入钩子、OLE、SendInput、DPI）必须在 Windows 上执行；macOS 只能覆盖协议/Core 子集。
+安全桌面服务（管理员）：
+
+```powershell
+.\build\il-agent.exe --install-service
+Get-Service InputLeapSecure
+Get-Content 'C:\ProgramData\InputLeap\secure.log' -Tail 20
+.\build\il-agent.exe --uninstall-service
+```
+
+通过标准：服务 Running；Session 2 出现 SYSTEM `il-agent.exe --secure-worker`；`secure.log` 出现 `worker start desktop=Winlogon`；用户 Agent 日志出现 `secure: worker connected`；停止/重启服务后自动重连。
+UAC 验收（手工/受控环境）：用普通权限进程触发 UAC（例如 `mshta` 调 `ShellExecute runas`），确认 `consent.exe` 出现；暂停用户 Agent 后运行 `il-agent.exe --secure-escape`，`consent.exe` 应消失，`secure.log` 出现 `worker first input`。不要在生产机随意触发 UAC。
+
+平台相关测试（输入钩子、SendInput、DPI、命名管道、UI、Winlogon worker）必须在 Windows 上执行；macOS 只能覆盖协议/Core 子集。旧 C# 测试已随 `reference/csharp/` 移出仓库，不再作为本仓库测试入口。
 
 ### wire fixture
 
@@ -44,9 +62,10 @@ ctest --test-dir /tmp/il-wire --output-on-failure
 | Swift | `LazyFilePasteCoordinatorTests` | 请求一次、取消唤醒、主线程响应、完成后释放 |
 | Swift | `AppModelTests` | 启停、权限、TLS 信任、剪贴板路由 |
 | Swift | `PlatformTests` | 键位映射、滚轮、粘贴板、ZIP 安全、网卡地址 |
-| C# | `InputLeap.Protocol.Tests` | 控制消息、fixture、剪贴板、文件剪贴板、未知消息 |
-| C# | `InputLeap.Core.Tests` | 控制会话、TLS、重连、QUIC、屏幕路由、设置校验、延迟协调器 |
-| C# | `InputLeap.Windows.Tests` | 输入生命周期、键位、回声抑制、OLE 延迟对象、文件缓存/清理、ZIP、DPI、监听器 |
+| Rust | `il-proto` (17) | 控制消息、31 条 fixture 逐字节、帧过滤、QUIC wire |
+| Rust | `il-agent` (11) | IPC 设置校验、输入释放、DPI 坐标映射、屏幕邻接/边缘映射、缓存清理 |
+| 手工/脚本 | `tools/ipc-*.ps1` | 状态、设置读写、在线角色切换、Enabled 停止/恢复 |
+| C++ UI | Windows 实机 smoke | 主界面状态灯/角色/IP 回填、停止/开始/重新加载 |
 
 ## 3. macOS 窗口/托盘
 

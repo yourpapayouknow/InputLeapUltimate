@@ -1,13 +1,13 @@
 # 项目架构
 
-> 快照：2026-12-09，版本 3.0.6。协议细节见 [protocol.md](protocol.md)；当前状态与缺口见 [status.md](status.md)；测试与验收见 [testing.md](testing.md)。
+> 快照：2026-12-10，版本 3.0.6。协议细节见 [protocol.md](protocol.md)；当前状态与缺口见 [status.md](status.md)；测试与验收见 [testing.md](testing.md)。
 
 ## 1. 组成
 
 Windows 与 macOS 双端原生跨屏键鼠 + 剪贴板/文件共享：
 
 - macOS：Swift 6 / SwiftUI / Network.framework。
-- Windows：C# / .NET 10 / WinUI 3。
+- Windows：Rust 常驻 Agent + C++ iwmeiUI 按需 UI。
 - 控制面 TCP 24800，协议版本 1.8，对低版本按 1.7 / ≤1.6 降级。
 - 文件数据面 QUIC/UDP 24801，双向 mTLS + SHA-256 指纹 pinning。
 - 推荐 macOS 作 Server、Windows 作 Client；角色可互换。
@@ -24,13 +24,15 @@ inputleapultimate/            # macOS SwiftPM 工程
 ├── Tests/InputLeapTests      # XCTest
 ├── App/                      # Info.plist 与图标
 └── build-app.sh              # 构建 + 固定身份签名 + 安装到 /Applications
-src/
-├── InputLeap.Protocol        # C# wire 协议
-├── InputLeap.Core            # 控制会话、TLS、QUIC、屏幕路由、服务桥
-├── InputLeap.Windows         # Win32 输入、剪贴板、OLE 延迟拖放、托盘
-├── InputLeap.WinUI           # WinUI 3 应用（MainPage 编排）
-└── InputLeap.Service         # SCM 服务/守护进程
-tests/                        # MSTest：Protocol/Core/Windows
+win32/
+├── crates/il-proto/          # Rust wire 协议 + 31 条 fixture 测试
+├── crates/il-agent/          # 常驻 Agent：控制/TLS/QUIC/剪贴板/输入/托盘/IPC
+├── ui/                       # C++ iwmeiUI 前端
+├── third_party/iwmeiUI/      # windows 分支子模块
+├── tools/                    # IPC/截图等验证脚本
+├── build.ps1                 # Rust 测试 + CMake 构建 + 产物复制
+└── CMakeLists.txt
+reference/csharp/             # 旧 C# 本地参考（gitignore，不参与构建）
 fixtures/control-wire.txt     # 31 条控制帧 fixture
 tools/wire-oracle/            # fixture 生成/校验工具（不参与产品构建）
 docs/                         # 架构、协议、状态、测试
@@ -42,18 +44,20 @@ assets/                       # README 徽章与截图
 ## 3. 分层
 
 ```text
-UI (SwiftUI / WinUI) ──drives──> Core (会话状态机) ──uses──> Platform (系统 API)
-                                     └──uses──> Protocol (wire，无平台依赖)
+macOS: UI (SwiftUI) ──drives──> Core (会话状态机) ──uses──> Platform (系统 API)
+Windows: UI (C++/iwmeiUI) ──named pipe IPC──> Agent (Rust，唯一所有者)
+                                         └──uses──> Protocol (il-proto，无平台依赖)
 ```
 
 | 边界 | macOS | Windows | 职责 |
 |---|---|---|---|
-| Protocol | `InputLeapProtocol` | `InputLeap.Protocol` | 消息、帧过滤、剪贴板结构、上限 |
-| Core | `InputLeapCore` | `InputLeap.Core` | 控制连接、TLS、QUIC、屏幕路由 |
-| Platform | `InputLeapPlatform` | `InputLeap.Windows` | 输入、剪贴板、ZIP、证书、托盘 |
-| UI | `InputLeapApp` | `InputLeap.WinUI` | 界面、设置、编排 |
+| Protocol | `InputLeapProtocol` | `crates/il-proto` | 消息、帧过滤、剪贴板结构、上限 |
+| Core | `InputLeapCore` | `crates/il-agent` | 控制连接、TLS、QUIC、屏幕路由、文件预取 |
+| Platform | `InputLeapPlatform` | `crates/il-agent` | 输入、剪贴板、ZIP、证书、托盘 |
+| UI | `InputLeapApp` | `ui/` (iwmeiUI) | 界面、设置、状态展示；不解析 wire |
+| IPC | 进程内 | `\\.\pipe\InputLeapAgent` | 状态、设置读写、启停/重载 |
 
-规则：Protocol 不依赖平台；Core 可调用本平台实现；UI 不解析 wire。
+规则：Protocol 不依赖平台；Agent 可调用本平台实现；UI 不解析 wire，也不直接持有网络/剪贴板/输入。
 
 ## 4. 数据流
 
@@ -62,13 +66,14 @@ UI (SwiftUI / WinUI) ──drives──> Core (会话状态机) ──uses──
 ```text
 macOS CGEventTap ──> ServerSession 路由 ──> 目标 Client
   CINN / COUT / DMMV / DMRM / 按钮 / 滚轮 / DKDN / DKRP / DKUP
-Windows ControlClient ──> RemoteInputApplier ──> SendInput
+Windows Agent client ──> InputInjector ──> SendInput
+Windows Agent server ──> low-level hook ──> ServerSession 路由 ──> client
 ```
 
 - macOS 捕获：HID event tap；离屏时回屏心并隐藏光标，位移转相对量（带小数累加、伪位移过滤）；回本屏时恢复并 warp 到离开位置。
-- Windows 捕获：`WH_KEYBOARD_LL` / `WH_MOUSE_LL` 独立线程；过滤注入事件；PRE/POST warp + mark 识别伪位移。
-- Windows 注入：协议坐标按 DPI 换算为虚拟桌面物理坐标；修饰键按 mask 对账；`COUT` 释放全部修饰键。
-- 屏幕网格 3×5，边缘切屏按邻居方向映射入口坐标；多客户端时输入只发活动屏幕。
+- Windows 捕获：`WH_KEYBOARD_LL` / `WH_MOUSE_LL` 独立线程；过滤注入事件；warp/mark 识别伪位移；修饰键 mask 由 Agent 自行维护。
+- Windows 注入：使用不可变桌面边界/DPI 快照把协议坐标换算为虚拟桌面物理坐标；显示变化时重新发布 `Info`；修饰键按 mask 对账。
+- 屏幕网格 3×5，边缘切屏按邻居方向映射入口坐标；多客户端时输入只发活动屏幕；旧版 Left/Right/Up/Down 字段会迁移到网格。
 
 ### 4.2 文本/图片剪贴板
 
@@ -95,20 +100,24 @@ QUIC：offer → accept → chunk(64 KiB) → complete(SHA-256)
 - 单文件与目录未压缩大小上限 256 MiB；发送限速 60 MiB/s。
 - 取消/断线/替换剪贴板：未请求 offer 失效；已请求事务继续到完成/失败；临时产物必清理。
 
-### 4.4 Windows 服务模式
+### 4.4 Windows Agent 与安全桌面
 
 ```text
-WinUI 进程                                Service worker
-├─ 剪贴板监听 / OLE 延迟对象               ├─ ControlServer / ControlClient (24800)
-├─ QUIC 接收/发送 (24801)                  ├─ 输入捕获 / 注入
-├─ 官方 IPC 客户端 (loopback 24803) ──>     └─ 官方 IPC 监听 (24803)
-└─ DesktopBridge (loopback 24802) <──剪贴板/文件元数据──> DesktopBridge
+InputLeapUI.exe (C++, 普通权限) ── pipe ──> il-agent.exe (用户 Session 2, Highest)
+                                                ├─ 控制/TLS/QUIC/剪贴板/输入
+                                                ├─ secure bridge (每 500ms 心跳)
+                                                └─ supervisor
+InputLeapSecure 服务 (SYSTEM) ── CreateProcessAsUser ──> il-agent --secure-worker
+                                                                    │ Session 2 / WinSta0\Winlogon
+                                                                    └─ SendInput
 ```
 
-- worker 只跑控制面与输入，不碰文件字节；剪贴板与 QUIC 始终在 WinUI 进程。
-- 24803 的命令内容只作为“启用/停用 worker”的信号；角色、端口、TLS 从 `settings.json` 读取。
-- worker 检测 Default ↔ Winlogon 桌面切换，以退出码 20/21 请求服务在目标桌面重启，保持 UAC 安全桌面期间连接。
-- 服务可按登录会话拉起一次带 `--service` 的 WinUI；开机启动为启动目录 `InputLeap.lnk --service`。
+- 用户态 Agent 只负责正常桌面；安全桌面由服务以 SYSTEM 令牌、切到活动会话并在 `WinSta0\Winlogon` 桌面启动 worker。
+- 远端输入在注入本地桌面的同时经命名管道发到 worker；worker 在 Winlogon 桌面用同一套协议/坐标换算执行 `SendInput`，因此 UAC 弹窗可被远端操作。
+- 服务停止会终止 worker；Agent 侧心跳检测断管并自动重连；worker 用命名互斥量保证只有一个实例。
+- 安装/卸载：`il-agent.exe --install-service` / `--uninstall-service`（需管理员）；服务二进制复制到 `%ProgramData%\InputLeap\service\il-agent.exe`，不锁构建产物。
+- 日志：`%ProgramData%\InputLeap\secure.log`。
+- Winlogon 指针状态不重建控制连接；桌面切换不触发 COUT/CINN。
 
 ## 5. TLS 与签名
 
@@ -139,22 +148,15 @@ WinUI 进程                                Service worker
 - 托盘“显示”：切换回 `regular`，激活并前置主窗口；Dock 图标与窗口恢复。
 - 托盘图标使用 MingCute `mouse`（Apache-2.0，许可证随资源打包），以 template 方式适配深浅色菜单栏。
 
-## 7. Windows 应用
+## 7. Windows 应用（Rust Agent + C++ iwmeiUI）
 
-| 组件 | 文件 | 说明 |
-|---|---|---|
-| UI 编排 | `MainPage.xaml.cs` | 设置、启停、剪贴板、文件 offer/request、QUIC、服务桥 |
-| 窗口 | `MainWindow.xaml.cs` | 自绘标题栏、亚克力背景、托盘、`--service` 自动启动 |
-| 网格编辑器 | `ScreenGridEditor.cs` | 3×5 拖拽增删/移动/重命名 |
-| 服务控制 | `WindowsSecureDesktopService.cs` | UAC 安装/卸载/配置服务 |
-| 开机启动 | `WindowsStartupShortcut.cs` | 启动目录快捷方式 |
-| 控制会话 | `ControlSessions.cs` | `ControlClient` / `ControlServer` |
-| 输入 | `WindowsInputCapture.cs` / `ServerInputCaptureSession.cs` / `RemoteInputApplier.cs` | 钩子、路由、注入、DPI |
-| 剪贴板 | `NativeClipboardListener.cs` / `WindowsImageClipboard.cs` / `DelayedFileDrop*.cs` | 监听、DIB/PNG、OLE 延迟拖放 |
-| 文件 | `QuicFileTransfer.cs` / `Outgoing*` / `Incoming*` / `SafeDirectoryArchive.cs` | QUIC、ZIP 安全、缓存清理 |
-| 服务 | `InputLeap.Service/Program.cs` | SCM、worker 令牌/桌面、IPC、UI 拉起 |
+> 旧 C# 已移到本地 `reference/csharp/`（gitignore），不再参与构建。计划与决策见 `.planning/2026-12-09-windows-rust-rewrite/`。
 
-`InputLeap.WinUI.csproj` 在构建/发布时自动构建并复制 `InputLeap.Service.exe`。
+- `il-agent`：单实例、隐藏窗口/托盘、控制/TLS、QUIC 文件、剪贴板、输入注入/捕获、supervisor、named pipe IPC。
+- `InputLeapUI`：iwmeiUI 壳；主界面已接状态/角色/屏幕名/IP/启停/重载；设置页与服务器配置页待接线。
+- IPC：`\\.\pipe\InputLeapAgent` 按行 JSON；`status`/`text_status`/`get_settings`/`save_settings`/`set_fields`/`restart`；ACL 为当前用户 + SYSTEM/Administrators。
+- 文件接收：offer 到达即后台预取，全部就绪后才发布真实 `CF_HDROP`，不使用阻塞 Explorer 的 OLE `GetData`。
+- 显示变化：客户端重新发布 `Info` 并使用不可变边界快照；服务端维护本地边界快照并刷新捕获位置。
 
 ## 8. 端口与路径
 
@@ -162,8 +164,7 @@ WinUI 进程                                Service worker
 |---|---|
 | 24800/TCP | 控制通道（可选 TLS） |
 | 24801/UDP | QUIC 文件数据（固定） |
-| 24802/TCP loopback | Windows DesktopBridge |
-| 24803/TCP loopback | Windows 官方风格 IPC |
+| `\\.\pipe\InputLeapAgent` | Windows Agent/UI IPC（本机命名管道，非端口） |
 
 | 内容 | macOS | Windows |
 |---|---|---|
@@ -171,9 +172,9 @@ WinUI 进程                                Service worker
 | TLS | `~/Library/Application Support/InputLeap/SSL/` | `%LOCALAPPDATA%\InputLeap\SSL\` |
 | 接收文件 | `~/Downloads/InputLeap` | `%USERPROFILE%\Downloads\InputLeap` |
 | 缓存 | `~/Library/Caches/InputLeap/{Outgoing,Incoming}` | `%LOCALAPPDATA%\InputLeap\Transfers`（>7 天清理） |
-| 日志 | 应用内日志窗口 | `%LOCALAPPDATA%\InputLeap\debug.log`、`%ProgramData%\InputLeapUltimate\service.log` |
+| 日志 | 应用内日志窗口 | `%LOCALAPPDATA%\InputLeap\agent.log` |
 
-构建产物：macOS 由 `build-app.sh` 直接安装到 `/Applications/InputLeap.app`，仓库内不留 `.build` 或 `.app`；Windows `publish/`（win-x64 自包含）。
+构建产物：macOS 由 `build-app.sh` 直接安装到 `/Applications/InputLeap.app`，仓库内不留 `.build` 或 `.app`；Windows `win32/build/InputLeapUI.exe` + `win32/target/release/il-agent.exe`。
 
 ## 9. 维护
 

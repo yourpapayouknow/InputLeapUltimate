@@ -10,3 +10,6 @@
 /publish/
 /refrences/
 /win_temp/
+/reference/
+/win32/target/
+/win32/build/
