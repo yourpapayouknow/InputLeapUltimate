@@ -652,18 +652,39 @@ fn main() {
                         values.dedup();
                         values
                     };
-                    match tls::load_identity(&ssl.join("InputLeap.pem")) {
-                        Ok(identity) => {
-                            if let Err(error) = runtime.block_on(quic::start_receiver(
-                                identity,
-                                trusted,
-                                cache,
-                                quic_tx.clone(),
-                            )) {
-                                log(&format!("quic receiver unavailable: {error:#}"));
+                    /* QUIC 接收器是文件链路的入口，启动失败（端口占用、证书尚未就绪）
+                     * 不能就此放弃：每 5 秒重试，直到监听成功。 */
+                    {
+                        let ssl = ssl.clone();
+                        let trusted = trusted.clone();
+                        let cache = cache.clone();
+                        let quic_tx = quic_tx.clone();
+                        runtime.spawn(async move {
+                            loop {
+                                let identity = match tls::load_identity(&ssl.join("InputLeap.pem")) {
+                                    Ok(identity) => identity,
+                                    Err(error) => {
+                                        log(&format!("quic identity unavailable: {error:#}"));
+                                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                                        continue;
+                                    }
+                                };
+                                match quic::start_receiver(
+                                    identity,
+                                    trusted.clone(),
+                                    cache.clone(),
+                                    quic_tx.clone(),
+                                )
+                                .await
+                                {
+                                    Ok(()) => break,
+                                    Err(error) => {
+                                        log(&format!("quic receiver unavailable: {error:#}"));
+                                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                                    }
+                                }
                             }
-                        }
-                        Err(error) => log(&format!("quic identity unavailable: {error:#}")),
+                        });
                     }
                     runtime.block_on(async move {
                     let mut settings = initial_settings;
