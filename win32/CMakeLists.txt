@@ -23,3 +23,19 @@ add_custom_command(TARGET InputLeapUI POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/ui/InputLeap.ico $<TARGET_FILE_DIR:InputLeapUI>/InputLeap.ico)
 add_custom_command(TARGET InputLeapUI POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/ui/InputLeapIcon.png $<TARGET_FILE_DIR:InputLeapUI>/InputLeapIcon.png)
+
+# 与代理同目录部署虚拟文件剪贴板宿主。
+add_executable(InputLeapFileHost WIN32 clipboard-filehost/main.cpp)
+target_compile_features(InputLeapFileHost PRIVATE cxx_std_17)
+target_compile_options(InputLeapFileHost PRIVATE /utf-8)
+target_compile_definitions(InputLeapFileHost PRIVATE UNICODE _UNICODE NOMINMAX)
+target_link_libraries(InputLeapFileHost PRIVATE ole32 shell32 shlwapi uuid)
+add_dependencies(InputLeapUI InputLeapFileHost)
+
+# 仅供隔离会话下的跨进程剪贴板测试使用。
+add_executable(InputLeapClipboardProbe EXCLUDE_FROM_ALL clipboard-filehost/probe.cpp)
+target_compile_features(InputLeapClipboardProbe PRIVATE cxx_std_17)
+target_compile_options(InputLeapClipboardProbe PRIVATE /utf-8)
+target_compile_definitions(InputLeapClipboardProbe PRIVATE UNICODE _UNICODE)
+target_link_libraries(InputLeapClipboardProbe PRIVATE ole32 uuid)
+add_dependencies(InputLeapClipboardProbe InputLeapFileHost)

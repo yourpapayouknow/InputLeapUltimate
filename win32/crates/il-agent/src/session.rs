@@ -13,6 +13,7 @@ use tokio_rustls::TlsConnector;
 use uuid::Uuid;
 
 use crate::clipboard::{self, LocalFileOffer};
+use crate::filehost::{self, Host};
 use crate::input::{self, InputInjector};
 use crate::ipc;
 use crate::quic::{self, ReceivedFile};
@@ -77,11 +78,14 @@ pub(crate) struct IncomingOffer {
     pub(crate) pending: HashSet<Uuid>,
     pub(crate) ready: HashMap<Uuid, PathBuf>,
     pub(crate) created_at: Instant,
+    pub(crate) peer: Option<Uuid>,
+    host: Option<Host>,
 }
 
 pub(crate) async fn handle_remote_offer<W: AsyncWriteExt + Unpin>(
     offer: FileClipboardOffer,
     enabled: bool,
+    peer: Option<Uuid>,
     transfer_directory: &Path,
     writer: &mut W,
     incoming: &mut HashMap<Uuid, IncomingOffer>,
@@ -92,7 +96,32 @@ pub(crate) async fn handle_remote_offer<W: AsyncWriteExt + Unpin>(
     if incoming.contains_key(&offer.id) {
         return Ok(());
     }
+    // 同时只允许一个剪贴板承诺，避免上一批迟到的 HDROP 覆盖新清单。
+    cancel_incoming(writer, incoming).await?;
     let directory = transfer_directory.join(offer.id.to_string());
+    match Host::start(&offer) {
+        Ok(Some(host)) => {
+            log(&format!("filehost: offered {} ({} items)", offer.id, offer.items.len()));
+            incoming.insert(
+                offer.id,
+                IncomingOffer {
+                    offer,
+                    directory,
+                    peer,
+                    host: Some(host),
+                    pending: HashSet::new(),
+                    ready: HashMap::new(),
+                    created_at: Instant::now(),
+                },
+            );
+            return Ok(());
+        }
+        Ok(None) => {}
+        Err(error) => {
+            log(&format!("filehost: launch failed, using HDROP: {error:#}"));
+            crate::tray_notify("文件宿主不可用，已切换为预下载");
+        }
+    }
     tokio::fs::create_dir_all(&directory).await?;
     let item_ids: Vec<Uuid> = offer.items.iter().map(|item| item.id).collect();
     let request = FileClipboardRequest::new(offer.id, item_ids)?;
@@ -113,6 +142,8 @@ pub(crate) async fn handle_remote_offer<W: AsyncWriteExt + Unpin>(
         IncomingOffer {
             offer,
             directory,
+            peer,
+            host: None,
             pending,
             ready: HashMap::new(),
             created_at: Instant::now(),
@@ -121,29 +152,69 @@ pub(crate) async fn handle_remote_offer<W: AsyncWriteExt + Unpin>(
     Ok(())
 }
 
-pub(crate) async fn drain_received_files(
-    events: &mut broadcast::Receiver<ReceivedFile>,
+// 仅取消还没有收到的条目，包括尚未发出下载请求的虚拟文件。
+fn remaining(entry: &IncomingOffer) -> Option<FileClipboardRequest> {
+    let ids = entry.offer.items.iter()
+        .filter(|item| !entry.ready.contains_key(&item.id))
+        .map(|item| item.id).collect();
+    FileClipboardRequest::new(entry.offer.id, ids).ok()
+}
+
+// 等待宿主按索引取流；会话读、QUIC 到达和心跳均可唤醒各自的分支。
+pub(crate) async fn next_pull(
+    incoming: &mut HashMap<Uuid, IncomingOffer>,
+) -> (Option<Uuid>, Option<Message>) {
+    let Some(entry) = incoming.values_mut().find(|e| e.host.is_some()) else {
+        return std::future::pending().await;
+    };
+    let host = entry.host.as_mut().unwrap();
+    let peer = entry.peer;
+    let id = entry.offer.id;
+    let deadline = tokio::time::Instant::from_std(entry.created_at + filehost::LIFETIME);
+    let action = match tokio::time::timeout_at(deadline, host.pulls.recv()).await {
+        Ok(Some(pull)) => {
+            entry.created_at = Instant::now();
+            let Some(item) = entry.offer.items.get(pull.index) else {
+                let _ = pull.reply.send(None);
+                return (peer, None);
+            };
+            if let Some(path) = entry.ready.get(&item.id) {
+                let _ = pull.reply.send(Some(path.clone()));
+                return (peer, None);
+            }
+            entry.pending.insert(item.id);
+            host.waiting = Some((item.id, pull.reply));
+            log(&format!("filehost: request {id} index={}", pull.index));
+            FileClipboardRequest::new(id, vec![item.id]).ok().map(FileClipboardMessage::Request)
+        }
+        result => {
+            if result.is_err() && !entry.pending.is_empty() {
+                crate::tray_notify("文件接收超时，请重新复制");
+            }
+            log(&format!("filehost: retired {id}, expired={}", result.is_err()));
+            let cancel = remaining(entry).map(FileClipboardMessage::Cancel);
+            incoming.remove(&id);
+            cancel
+        }
+    };
+    (peer, action.and_then(|m| m.encode().ok()).map(|data| Message::FileClipboard { data }))
+}
+
+// 对端拒绝单项时唤醒对应的 GetData，允许同一清单下次重试。
+pub(crate) fn remote_cancel(
+    request: FileClipboardRequest,
     incoming: &mut HashMap<Uuid, IncomingOffer>,
 ) -> Result<()> {
-    loop {
-        match events.try_recv() {
-            Ok(file) => handle_received_file(file, incoming).await?,
-            Err(broadcast::error::TryRecvError::Lagged(count)) => {
-                log(&format!("client: dropped {count} QUIC event(s)"));
-                let directories: Vec<PathBuf> = incoming
-                    .values()
-                    .map(|entry| entry.directory.clone())
-                    .collect();
-                incoming.clear();
-                for directory in directories {
-                    let _ = tokio::fs::remove_dir_all(directory).await;
+    if let Some(entry) = incoming.get_mut(&request.offer_id) {
+        for id in request.item_ids {
+            if entry.pending.remove(&id) {
+                if let Some(host) = &mut entry.host {
+                    host.finish(id, None);
                 }
             }
-            Err(broadcast::error::TryRecvError::Empty) => break,
-            Err(broadcast::error::TryRecvError::Closed) => break,
         }
     }
-    Ok(())
+    maybe_publish(request.offer_id, incoming)
 }
 
 pub(crate) async fn handle_received_file(
@@ -172,6 +243,19 @@ pub(crate) async fn handle_received_file(
     let Some(item) = item else {
         return Ok(());
     };
+    // QUIC 已核对传输摘要，虚拟文件还需与清单大小一致，且必须有在途请求。
+    if let Some(host) = &mut entry.host {
+        if entry.pending.remove(&transfer_id) {
+            let valid = tokio::fs::metadata(&file.path).await
+                .is_ok_and(|m| m.is_file() && m.len() == item.size);
+            if valid {
+                entry.ready.insert(transfer_id, file.path.clone());
+            }
+            entry.created_at = Instant::now();
+            host.finish(transfer_id, valid.then_some(file.path));
+        }
+        return Ok(());
+    }
     let resolved = if item.kind == FileClipboardItemKind::Directory {
         let expected = item.name.clone();
         let directory = entry.directory.clone();
@@ -205,7 +289,7 @@ pub(crate) fn maybe_publish(offer_id: Uuid, incoming: &mut HashMap<Uuid, Incomin
     let Some(entry) = incoming.get(&offer_id) else {
         return Ok(());
     };
-    if !entry.pending.is_empty() {
+    if entry.host.is_some() || !entry.pending.is_empty() {
         return Ok(());
     }
     let mut paths = Vec::new();
@@ -238,6 +322,9 @@ pub(crate) async fn expire_incoming(
     let expired: Vec<Uuid> = incoming
         .iter()
         .filter(|(_, entry)| {
+            if entry.host.is_some() {
+                return false; // next_pull 负责虚拟文件到期和 Cancel。
+            }
             let age = entry.created_at.elapsed();
             if entry.pending.is_empty() {
                 age > max_age
@@ -269,9 +356,10 @@ pub(crate) async fn cancel_incoming<W: AsyncWriteExt + Unpin>(
     let mut pending = Vec::new();
     let mut directories = Vec::new();
     for entry in incoming.values() {
-        let ids: Vec<Uuid> = entry.offer.items.iter().map(|item| item.id).collect();
-        pending.push(FileClipboardRequest::new(entry.offer.id, ids));
-        directories.push(entry.directory.clone());
+        pending.push(remaining(entry));
+        if entry.host.is_none() {
+            directories.push(entry.directory.clone());
+        }
     }
     incoming.clear();
     for request in pending.into_iter().flatten() {
@@ -421,9 +509,31 @@ async fn connect_once(
             .saturating_duration_since(now)
             .min(Duration::from_millis(200));
 
-        match tokio::time::timeout(wait, reader.read(&mut buffer)).await {
-            Ok(Ok(0)) => return Err(anyhow!("control stream closed")),
-            Ok(Ok(count)) => {
+        let read = tokio::select! {
+            result = reader.read(&mut buffer) => Some(result),
+            _ = tokio::time::sleep(wait) => None,
+            (_, message) = next_pull(&mut incoming) => {
+                if let Some(message) = message {
+                    send(&mut writer, &message).await?;
+                }
+                None
+            }
+            event = events.recv() => {
+                match event {
+                    Ok(file) => {
+                        if let Err(error) = handle_received_file(file, &mut incoming).await {
+                            log(&format!("client: file event failed: {error:#}"));
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => cancel_incoming(&mut writer, &mut incoming).await?,
+                    Err(broadcast::error::RecvError::Closed) => return Err(anyhow!("QUIC receiver closed")),
+                }
+                None
+            }
+        };
+        match read {
+            Some(Ok(0)) => return Err(anyhow!("control stream closed")),
+            Some(Ok(count)) => {
                 deadline = Instant::now() + Duration::from_secs(5);
                 filter.append(&buffer[..count]);
                 while let Some(payload) = filter.pop_next_packet()? {
@@ -496,14 +606,17 @@ async fn connect_once(
                                     handle_remote_offer(
                                         offer,
                                         settings.file_transfer_enabled,
+                                        None,
                                         &settings.transfer_directory(),
                                         &mut writer,
                                         &mut incoming,
                                     )
                                     .await?;
                                 } else if let Some(image) = &snapshot.image {
+                                    cancel_incoming(&mut writer, &mut incoming).await?;
                                     clipboard::request_write_image(image.clone());
                                 } else if let Some(text) = &snapshot.text {
+                                    cancel_incoming(&mut writer, &mut incoming).await?;
                                     clipboard::request_write_text(text.clone());
                                 }
                             }
@@ -518,6 +631,7 @@ async fn connect_once(
                                         handle_remote_offer(
                                             offer,
                                             settings.file_transfer_enabled,
+                                            None,
                                             &settings.transfer_directory(),
                                             &mut writer,
                                             &mut incoming,
@@ -543,13 +657,7 @@ async fn connect_once(
                                             "client: cancel {} item(s)",
                                             request.item_ids.len()
                                         ));
-                                        /* 对端放弃部分条目 → 从 pending 移除并尝试发布已就绪的部分。 */
-                                        if let Some(entry) = incoming.get_mut(&request.offer_id) {
-                                            for item_id in &request.item_ids {
-                                                entry.pending.remove(item_id);
-                                            }
-                                        }
-                                        maybe_publish(request.offer_id, &mut incoming)?;
+                                        remote_cancel(request, &mut incoming)?;
                                     }
                                 }
                             }
@@ -587,12 +695,8 @@ async fn connect_once(
                     }
                 }
             }
-            Ok(Err(error)) => return Err(error).context("read control stream"),
-            Err(_) => {}
-        }
-
-        if let Err(error) = drain_received_files(events, &mut incoming).await {
-            log(&format!("client: file event failed: {error:#}"));
+            Some(Err(error)) => return Err(error).context("read control stream"),
+            None => {}
         }
         expire_incoming(&mut incoming, Duration::from_secs(24 * 60 * 60)).await;
 

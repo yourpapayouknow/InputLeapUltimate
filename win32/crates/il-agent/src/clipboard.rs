@@ -924,6 +924,11 @@ fn parse_helper_output(base: &Path) -> Option<LocalClipboard> {
 }
 
 fn helper_read(monitor: &mut ClipboardMonitor) -> Option<LocalClipboard> {
+    /* 仅忽略本次虚拟文件宿主，避免吞掉紧随其后的本地复制。 */
+    if crate::filehost::owns_clipboard() {
+        monitor.mark_remote_write();
+        return None;
+    }
     let sequence = unsafe { GetClipboardSequenceNumber() };
     if let Some(ignore) = monitor.ignore_sequence {
         if sequence == ignore {

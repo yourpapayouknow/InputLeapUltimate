@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use il_proto::{
-    ClipboardSnapshot, FileClipboardMessage, FileClipboardRequest, Message, PacketStreamFilter,
+    ClipboardSnapshot, FileClipboardMessage, Message, PacketStreamFilter,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -22,7 +22,7 @@ use crate::ipc;
 use crate::quic::ReceivedFile;
 use crate::session::{
     clipboard_snapshot, expire_incoming, handle_received_file, handle_remote_offer,
-    maybe_publish, spawn_send_requested, unsatisfied_request, IncomingOffer,
+    cancel_incoming, next_pull, remote_cancel, spawn_send_requested, unsatisfied_request, IncomingOffer,
 };
 use crate::settings::{settings_path, Settings};
 use crate::tls;
@@ -563,6 +563,15 @@ pub async fn run_server(
                     }
                 }
             }
+            (source, message) = next_pull(&mut incoming) => {
+                if let Some(peer) = source.and_then(|id| peers.get(&id)) {
+                    if let Some(message) = message {
+                        send(&peer.writer, &message).await;
+                    }
+                } else {
+                    incoming.clear();
+                }
+            }
             event = quic_rx.recv() => {
                 match event {
                     Ok(file) => {
@@ -692,6 +701,8 @@ pub async fn run_server(
                 }
             }
             _ = clipboard_tick.tick() => {
+                // 断开的来源不能继续响应文件请求。
+                incoming.retain(|_, entry| entry.peer.is_some_and(|id| peers.contains_key(&id)));
                 expire_incoming(&mut incoming, Duration::from_secs(24 * 60 * 60)).await;
                 if input::take_display_change() {
                     local_bounds = DesktopBounds::current();
@@ -708,15 +719,7 @@ pub async fn run_server(
                 }
                 while let Ok(clipboard::ClipboardEvent::Local(local)) = clip_events.try_recv() {
                     let target = active.or_else(|| single_peer(&peers).map(|(id, _)| id));
-                    if let Some(writer) = target.and_then(|id| peers.get(&id)).map(|peer| peer.writer.clone()) {
-                        cancel_remote(&writer, &mut incoming).await;
-                    } else {
-                        let directories: Vec<std::path::PathBuf> = incoming.values().map(|entry| entry.directory.clone()).collect();
-                        incoming.clear();
-                        for directory in directories {
-                            let _ = tokio::fs::remove_dir_all(directory).await;
-                        }
-                    }
+                    cancel_remote(&peers, &mut incoming).await;
                     if settings.file_transfer_enabled {
                         if let Some(files) = &local.files {
                             local_files.insert(files.offer.id, LocalFileOffer {
@@ -841,29 +844,12 @@ async fn read_loop(
     let _ = events.send(ServerEvent::Closed { id });
 }
 
-async fn cancel_remote(writer: &PeerWriter, incoming: &mut HashMap<Uuid, IncomingOffer>) {
-    if incoming.is_empty() {
-        return;
-    }
-    let mut requests = Vec::new();
-    for entry in incoming.values() {
-        let ids: Vec<Uuid> = entry.offer.items.iter().map(|item| item.id).collect();
-        if let Ok(request) = FileClipboardRequest::new(entry.offer.id, ids) {
-            requests.push(request);
-        }
-    }
-    let directories: Vec<PathBuf> = incoming
-        .values()
-        .map(|entry| entry.directory.clone())
-        .collect();
-    incoming.clear();
-    for request in requests {
-        if let Ok(data) = FileClipboardMessage::Cancel(request).encode() {
-            send(writer, &Message::FileClipboard { data }).await;
-        }
-    }
-    for directory in directories {
-        let _ = tokio::fs::remove_dir_all(directory).await;
+// 取消和下载始终发给发布清单的连接，即使用户已经切换屏幕。
+async fn cancel_remote(peers: &HashMap<Uuid, Peer>, incoming: &mut HashMap<Uuid, IncomingOffer>) {
+    if let Some(peer) = incoming.values().find_map(|e| e.peer).and_then(|id| peers.get(&id)) {
+        let _ = cancel_incoming(&mut *peer.writer.lock().await, incoming).await;
+    } else {
+        incoming.clear();
     }
 }
 
@@ -1018,10 +1004,17 @@ async fn handle_message(
             else {
                 return;
             };
+            if snapshot.file_offer.is_none() && (snapshot.image.is_some() || snapshot.text.is_some()) {
+                cancel_remote(peers, incoming).await;
+            }
             if let Some(offer) = snapshot.file_offer {
+                if !incoming.contains_key(&offer.id) && settings.file_transfer_enabled {
+                    cancel_remote(peers, incoming).await;
+                }
                 let _ = handle_remote_offer(
                     offer,
                     settings.file_transfer_enabled,
+                    Some(id),
                     &settings.transfer_directory(),
                     &mut *writer.lock().await,
                     incoming,
@@ -1044,9 +1037,13 @@ async fn handle_message(
             };
             match message {
                 FileClipboardMessage::Offer(offer) => {
+                    if !incoming.contains_key(&offer.id) && settings.file_transfer_enabled {
+                        cancel_remote(peers, incoming).await;
+                    }
                     handle_remote_offer(
                         offer,
                         settings.file_transfer_enabled,
+                        Some(id),
                         &settings.transfer_directory(),
                         &mut *writer.lock().await,
                         incoming,
@@ -1072,12 +1069,9 @@ async fn handle_message(
                         "server: cancel {} item(s)",
                         request.item_ids.len()
                     ));
-                    if let Some(entry) = incoming.get_mut(&request.offer_id) {
-                        for item_id in &request.item_ids {
-                            entry.pending.remove(item_id);
-                        }
+                    if incoming.get(&request.offer_id).is_some_and(|e| e.peer == Some(id)) {
+                        let _ = remote_cancel(request, incoming);
                     }
-                    let _ = maybe_publish(request.offer_id, incoming);
                 }
             }
         }

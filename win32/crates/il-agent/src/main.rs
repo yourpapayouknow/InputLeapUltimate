@@ -4,6 +4,7 @@ mod capture;
 mod cleanup;
 mod clipboard;
 mod control;
+mod filehost;
 mod hotkey;
 mod input;
 mod ipc;
