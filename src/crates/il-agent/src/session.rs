@@ -726,6 +726,8 @@ async fn connect_once(
                     continue;
                 }
                 let minor = negotiated_minor.unwrap_or(0);
+                /* 只保留当前剪贴板的文件 offer，新一次复制取代旧的。 */
+                local_files.clear();
                 if settings.file_transfer_enabled {
                     if let Some(files) = &local.files {
                         local_files.insert(
