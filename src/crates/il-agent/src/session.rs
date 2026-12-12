@@ -631,6 +631,10 @@ async fn connect_once(
                                 } else if let Some(text) = &snapshot.text {
                                     cancel_incoming(&mut writer, &mut incoming).await?;
                                     clipboard::request_write_text(text.clone());
+                                } else {
+                                    /* 快照为空（对端清空了剪贴板或只有不支持的类型）：
+                                     * 撤下仍挂在剪贴板上的虚拟文件，避免粘贴拿到过期内容。*/
+                                    cancel_incoming(&mut writer, &mut incoming).await?;
                                 }
                             }
                         }
