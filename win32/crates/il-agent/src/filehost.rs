@@ -247,6 +247,8 @@ mod tests {
 
     #[tokio::test]
     async fn mixed_fallback() {
+        // 测试清单不能混入真实代理的传输日志。
+        crate::logging::configure("Info", false, "");
         let mut files = offer(2);
         files.items[1].kind = FileClipboardItemKind::Directory;
         files.items[1].archive_format = Some(FileClipboardArchiveFormat::Zip);
