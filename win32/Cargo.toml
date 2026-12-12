@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["crates/il-proto", "crates/il-agent"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"

@@ -1,0 +1,4 @@
+[submodule "win32/third_party/iwmeiUI"]
+	path = win32/third_party/iwmeiUI
+	url = https://github.com/yourpapayouknow/iwmeiUI.git
+	branch = windows

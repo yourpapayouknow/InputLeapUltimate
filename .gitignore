@@ -11,3 +11,10 @@
 /refrences/
 /win_temp/
 /跨屏协同测试用例.md
+
+/reference/csharp/
+/win32/target/
+/win32/accept-client/target/
+/win32/build/*
+!/win32/build/build-agent.ps1
+!/win32/build/build-all.ps1
