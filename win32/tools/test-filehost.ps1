@@ -6,9 +6,10 @@ if ([System.Diagnostics.Process]::GetCurrentProcess().SessionId -ne 0) {
 }
 $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root 'build\deferred'
-$toolchain = Join-Path $env:USERPROFILE '.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin'
-$env:RUSTC = Join-Path $toolchain 'rustc.exe'
-$env:RUSTDOC = Join-Path $toolchain 'rustdoc.exe'
+# 工具链固定在 F 盘，禁止写 C 盘用户目录。
+$env:CARGO_HOME = Join-Path $root 'toolchain\.cargo'
+$env:RUSTUP_HOME = Join-Path $root 'toolchain\.rustup'
+$env:Path = (Join-Path $env:CARGO_HOME 'bin') + ';' + $env:Path
 $env:CARGO_TARGET_DIR = Join-Path $root 'target\deferred'
 $deps = Join-Path $env:CARGO_TARGET_DIR 'debug\deps'
 $env:IL_TEST_PEM = Join-Path ([IO.Path]::GetTempPath()) ("il-{0}.pem" -f [guid]::NewGuid())
@@ -30,7 +31,7 @@ try {
     $now = [DateTimeOffset]::UtcNow
     $cert = $request.CreateSelfSigned($now.AddMinutes(-1), $now.AddMinutes(10))
     Set-Content $env:IL_TEST_PEM -Value @($cert.ExportCertificatePem(), $key.ExportPkcs8PrivateKeyPem())
-    rustup run stable cargo test --locked -p il-agent ole_roundtrip -- --ignored --nocapture
+    cargo test --locked -p il-agent ole_roundtrip -- --ignored --nocapture
     if ($LASTEXITCODE) { throw 'clipboard roundtrip failed' }
 } finally {
     if (Test-Path -LiteralPath $env:IL_TEST_PEM) { Remove-Item -LiteralPath $env:IL_TEST_PEM }

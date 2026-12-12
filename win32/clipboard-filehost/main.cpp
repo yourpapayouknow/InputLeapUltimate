@@ -34,10 +34,12 @@ class Files final : public IDataObject {
     const CLIPFORMAT group = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(CFSTR_FILEDESCRIPTORW));
     const CLIPFORMAT contents = static_cast<CLIPFORMAT>(RegisterClipboardFormatW(CFSTR_FILECONTENTS));
     bool busy = false;
+    ULONGLONG lostAt = 0;
 
     // 仅在取内容时请求代理。等待期间允许 STA 处理窗口消息和剪贴板所有权变动。
     HRESULT stream(DWORD index, STGMEDIUM* medium) {
-        if (busy) return E_PENDING;
+        /* 同一时刻只拉一路；并发索引让 Explorer 稍后重试，而不是中断整次粘贴。 */
+        if (busy) return DV_E_LINDEX;
         busy = true;
         struct Reset { bool& flag; ~Reset() { flag = false; } } reset{busy};
         if (!sendIndex(pipe, index)) return E_ABORT;
@@ -46,10 +48,7 @@ class Files final : public IDataObject {
         for (;;) {
             DWORD available = 0;
             if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) ||
-                OleIsCurrentClipboard(this) != S_OK || GetTickCount64() >= end) {
-                PostQuitMessage(1);
-                return E_ABORT;
-            }
+                GetTickCount64() >= end || !stillOwner()) return E_ABORT;
             if (available >= sizeof length) break;
             MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
             MSG msg;
@@ -72,6 +71,19 @@ class Files final : public IDataObject {
 
 public:
     explicit Files(HANDLE channel) : pipe(channel) {}
+
+    // 所有权短暂丢失时给 Explorer 的跨进程封送留出重试窗口，持续丢失才退出。
+    bool stillOwner() {
+        if (OleIsCurrentClipboard(this) == S_OK) {
+            lostAt = 0;
+            return true;
+        }
+        const auto now = GetTickCount64();
+        if (!lostAt) lostAt = now;
+        if (now - lostAt < 500) return true;
+        PostQuitMessage(1);
+        return false;
+    }
 
     // 解码小端清单，文件时间采用 Windows FILETIME，零表示未提供。
     bool load() {
@@ -175,7 +187,7 @@ public:
     HRESULT STDMETHODCALLTYPE EnumDAdvise(IEnumSTATDATA**) override { return OLE_E_ADVISENOTSUPPORTED; }
 };
 
-// 短暂占用时重试，剪贴板被替换或代理断开后立即退出，禁止 Flush 触发全量下载。
+// 短暂占用时重试，剪贴板持续被替换或代理断开后退出，禁止 Flush 触发全量下载。
 int publish(Files* files, HANDLE pipe) {
     if (!files->load()) return 1;
     HRESULT hr = E_FAIL;
@@ -190,7 +202,7 @@ int publish(Files* files, HANDLE pipe) {
         MSG msg;
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
             if (msg.message == WM_TIMER && msg.wParam == timer &&
-                (OleIsCurrentClipboard(files) != S_OK ||
+                (!files->stillOwner() ||
                  !PeekNamedPipe(pipe, nullptr, 0, nullptr, nullptr, nullptr))) break;
             DispatchMessageW(&msg);
         }
