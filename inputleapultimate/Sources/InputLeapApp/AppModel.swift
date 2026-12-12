@@ -141,6 +141,8 @@ final class AppModel: ObservableObject {
     private let confirmPeerTrust: @MainActor @Sendable (Data) -> Bool
     private let serverInputCapture: MacOSInputCapture?
     private let pasteboardManager: MacOSPasteboardManager
+    private var clipboardSettleDeadline: Date?
+    private var clipboardItemSnapshot: Int?
     private let lazyFilePasteCoordinator = LazyFilePasteCoordinator()
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
@@ -196,6 +198,10 @@ final class AppModel: ObservableObject {
 
         configureServerEngineCallback()
         configureClientEngineCallback()
+        /* 监控常驻：是否播报由 pollClipboard 内的运行状态门控，避免生命周期的任何
+         * 状态抖动把它永久停掉（历史上 Mac→Windows 剪贴板曾因此静默失效）。 */
+        startClipboardMonitoring()
+        appendLog("INFO", "clipboard monitoring started (persistent)")
     }
 
     var isActive: Bool { runState != .stopped }
@@ -442,7 +448,6 @@ final class AppModel: ObservableObject {
         startTask?.cancel()
         startTask = nil
         cancelAllFileTransferTasks()
-        stopClipboardMonitoring()
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
         switch activeRole {
@@ -467,10 +472,30 @@ final class AppModel: ObservableObject {
     }
 
     func appendLog(_ level: String, _ message: String) {
-        logText += "[\(ISO8601DateFormatter().string(from: Date()))] \(level): \(message)\n"
+        let line = "[\(ISO8601DateFormatter().string(from: Date()))] \(level): \(message)\n"
+        logText += line
         let lines = logText.split(separator: "\n", omittingEmptySubsequences: false)
         if lines.count > 10_001 {
             logText = lines.suffix(10_001).joined(separator: "\n")
+        }
+        if settings.logToFile {
+            let path = settings.logFile.isEmpty
+                ? NSHomeDirectory() + "/Library/Logs/InputLeap-app.log"
+                : (settings.logFile as NSString).expandingTildeInPath
+            let url = URL(fileURLWithPath: path)
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            if let data = line.data(using: .utf8) {
+                if let handle = try? FileHandle(forWritingTo: url) {
+                    handle.seekToEndOfFile()
+                    handle.write(data)
+                    try? handle.close()
+                } else {
+                    try? data.write(to: url)
+                }
+            }
         }
     }
 
@@ -492,7 +517,6 @@ final class AppModel: ObservableObject {
         switch state {
         case .disconnected:
             cancelAllFileTransferTasks()
-            stopClipboardMonitoring()
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
             activeRole = nil
@@ -519,7 +543,6 @@ final class AppModel: ObservableObject {
             refreshFileTransferReceiver()
         case .failed(let message):
             cancelAllFileTransferTasks()
-            stopClipboardMonitoring()
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
             activeRole = nil
@@ -595,11 +618,9 @@ final class AppModel: ObservableObject {
     }
 
     private func refreshFileTransferReceiver() {
-        stopClipboardMonitoring()
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
         guard let activeRole else { return }
-        startClipboardMonitoring()
         guard fileTransferEnabled else { return }
 
         do {
@@ -664,15 +685,42 @@ final class AppModel: ObservableObject {
     }
 
     private func pollClipboard() {
-        guard runState == .running,
-              pasteboardManager.hasChanged() else {
+        guard runState == .running else { return }
+        if pasteboardManager.hasChanged() {
+            /* 落定去抖：粘贴板写入可能是渐进的（外部脚本/大量文件），延迟 400ms 再读，
+             * 避免只播报部分条目。 */
+            clipboardSettleDeadline = Date().addingTimeInterval(0.6)
             return
+        }
+        guard let settle = clipboardSettleDeadline, Date() >= settle else { return }
+        clipboardSettleDeadline = nil
+
+        if pasteboardManager.itemCount() > 1 {
+            /* 文件条目可能仍在渐进写入：等条目数稳定后再读。 */
+            let itemsNow = pasteboardManager.itemCount()
+            clipboardSettleDeadline = Date().addingTimeInterval(0.3)
+            if let lastItems = clipboardItemSnapshot, lastItems == itemsNow {
+                clipboardSettleDeadline = nil
+            } else {
+                clipboardItemSnapshot = itemsNow
+                return
+            }
+        } else {
+            clipboardItemSnapshot = nil
         }
 
         localFileOffers.removeAll()
         lazyFilePasteCoordinator.retireUnrequested()
+        let before = pasteboardManager.currentChangeCount()
         let snapshot = pasteboardManager.readSnapshot()
+        if pasteboardManager.currentChangeCount() != before {
+            /* 写入进行中读到了部分条目：丢弃本次快照，下一轮等写完再播报。 */
+            pasteboardManager.forceRefresh()
+            appendLog("INFO", "clipboard changed while reading; retrying next poll")
+            return
+        }
         if fileTransferEnabled, !snapshot.fileURLs.isEmpty {
+            appendLog("INFO", "sharing \(snapshot.fileURLs.count) file(s)")
             advertiseCopiedFiles(snapshot.fileURLs, fallbackText: snapshot.text)
         } else if let image = snapshot.image {
             advertiseCopiedImage(image, fallbackText: snapshot.text)
@@ -682,9 +730,13 @@ final class AppModel: ObservableObject {
     }
 
     private func advertiseCopiedText(_ text: String) {
-        guard let route = currentClipboardRoute() else { return }
+        guard let route = currentClipboardRoute() else {
+            appendLog("WARNING", "clipboard share skipped: no connected peer")
+            return
+        }
         do {
             try sendClipboardSnapshot(ClipboardSnapshot(text: text), to: route)
+            appendLog("INFO", "shared clipboard text (\(text.count) chars)")
         } catch {
             appendLog("WARNING", "Could not share copied text: \(error.localizedDescription)")
         }
@@ -959,21 +1011,14 @@ final class AppModel: ObservableObject {
             return
         }
 
+        var launchIndex = 0
         for itemID in request.itemIDs {
             guard let fileURL = localOffer.files[itemID],
                   let item = localOffer.items[itemID] else {
                 continue
             }
-            let sender: QUICFileTransferSender
-            do {
-                sender = try QUICFileTransferSender(
-                    identity: security.identity,
-                    trustedPeerCertificateSHA256: security.trustedFingerprints
-                )
-            } catch {
-                cancelDelayedPaste(request: request, itemID: itemID, to: route)
-                continue
-            }
+            let stagger = launchIndex
+            launchIndex += 1
             appendLog("INFO", "Delayed paste requested: \(fileURL.lastPathComponent).")
             delayedFileTransferTasks.removeValue(forKey: itemID)?.task.cancel()
             let token = UUID()
@@ -982,6 +1027,9 @@ final class AppModel: ObservableObject {
                 Task { [weak self] in
                     guard let self else { return }
                     defer { finishDelayedFileTransfer(itemID: itemID, token: token) }
+                    if stagger > 0 {
+                        try? await Task.sleep(nanoseconds: UInt64(stagger) * 30_000_000)
+                    }
                     var stagingDirectory: URL?
                     defer {
                         if let stagingDirectory {
@@ -1009,12 +1057,42 @@ final class AppModel: ObservableObject {
                         } else {
                             transferURL = fileURL
                         }
-                        try await sender.sendFile(
-                            at: transferURL,
-                            host: route.host,
-                            transferID: itemID
-                        )
-                        appendLog("INFO", "Delayed paste sent: \(fileURL.lastPathComponent).")
+                        var lastError: Error?
+                        for attempt in 1...3 {
+                            do {
+                                let sender = try QUICFileTransferSender(
+                                    identity: security.identity,
+                                    trustedPeerCertificateSHA256: security.trustedFingerprints
+                                )
+                                try await sender.sendFile(
+                                    at: transferURL,
+                                    host: route.host,
+                                    transferID: itemID
+                                )
+                                lastError = nil
+                                break
+                            } catch is CancellationError {
+                                return
+                            } catch {
+                                lastError = error
+                                appendLog(
+                                    "WARNING",
+                                    "Delayed paste attempt \(attempt) failed for \(fileURL.lastPathComponent): \(error.localizedDescription)"
+                                )
+                                if attempt < 3 {
+                                    try? await Task.sleep(nanoseconds: 250_000_000)
+                                }
+                            }
+                        }
+                        if let lastError {
+                            appendLog(
+                                "ERROR",
+                                "Delayed paste failed for \(fileURL.lastPathComponent): \(lastError.localizedDescription)"
+                            )
+                            cancelDelayedPaste(request: request, itemID: itemID, to: route)
+                        } else {
+                            appendLog("INFO", "Delayed paste sent: \(fileURL.lastPathComponent).")
+                        }
                     } catch is CancellationError {
                         return
                     } catch {

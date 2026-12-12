@@ -38,6 +38,19 @@ public final class MacOSPasteboardManager {
         self.lastChangeCount = pasteboard.changeCount
     }
 
+    /// 读取一致性保护：外部写入期间若 changeCount 变化，强制下一轮重读，避免只播报部分条目。
+    public func forceRefresh() {
+        lastChangeCount = -1
+    }
+
+    public func currentChangeCount() -> Int {
+        pasteboard.changeCount
+    }
+
+    public func itemCount() -> Int {
+        pasteboard.pasteboardItems?.count ?? 0
+    }
+
     public func hasChanged() -> Bool {
         let current = pasteboard.changeCount
         if current != lastChangeCount {

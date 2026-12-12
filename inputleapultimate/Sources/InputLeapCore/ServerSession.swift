@@ -186,7 +186,12 @@ public final class ServerSession: @unchecked Sendable {
     public func clipboardPeer() -> ServerClipboardPeer? {
         queue.sync {
             let activeClient = activeScreenName.flatMap { client(named: $0) }
-            guard let client = activeClient ?? (connections.count == 1 ? connections.values.first : nil),
+            /* 连接表可能残留半开连接：退化到"最近活动且已握手"的客户端，而不是直接放弃。 */
+            let fallback = activeClient ?? connections
+                .filter { $0.value.protocolMinor != nil }
+                .max(by: { $0.value.lastActivity < $1.value.lastActivity })?
+                .value
+            guard let client = fallback,
                   let protocolMinor = client.protocolMinor,
                   let id = connections.first(where: { $0.value === client })?.key,
                   case .hostPort(let host, _) = client.connection.endpoint else { return nil }
