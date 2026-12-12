@@ -1,7 +1,6 @@
 .codegraph/
 .DS_Store
 .build/
-/.build/
 **/bin/
 **/obj/
 /backup/
