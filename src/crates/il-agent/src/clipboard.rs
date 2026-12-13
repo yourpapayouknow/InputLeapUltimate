@@ -729,8 +729,12 @@ pub fn ensure_started() {
                                 }
                             }
                             Ok(ClipboardCommand::WriteImage(image)) => {
-                                if write_image(&image, monitor.png_format()).is_ok() {
-                                    monitor.mark_remote_write();
+                                crate::log("clipboard: write image requested");
+                                match write_image(&image, monitor.png_format()) {
+                                    Ok(()) => monitor.mark_remote_write(),
+                                    Err(error) => crate::log(&format!(
+                                        "clipboard: write image failed: {error:#}"
+                                    )),
                                 }
                             }
                             Ok(ClipboardCommand::WriteFiles(paths)) => {
