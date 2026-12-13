@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="InputLeap"
+           Manufacturer="InputLeap"
+           Version="1.0.0"
+           UpgradeCode="7B2E4F1A-9C3D-4A58-B6E7-2F1D8C5A0314"
+           Scope="perMachine"
+           Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="已安装更新的 InputLeap 版本。" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="InputLeapIcon" SourceFile="InputLeap.ico" />
+    <Property Id="ARPPRODUCTICON" Value="InputLeapIcon" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="InputLeap" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="InputLeap" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="AppShortcuts" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="UiExe" Guid="*">
+        <File Id="UiExe" Source="InputLeapUI.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="AgentExe" Guid="*">
+        <File Id="AgentExe" Source="il-agent.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="FileHostExe" Guid="*">
+        <File Id="FileHostExe" Source="InputLeapFileHost.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="AppIconIco" Guid="*">
+        <File Id="AppIconIco" Source="InputLeap.ico" KeyPath="yes" />
+      </Component>
+      <Component Id="AppIconPng" Guid="*">
+        <File Id="AppIconPng" Source="InputLeapIcon.png" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Component Id="AppShortcuts" Directory="AppMenuFolder" Guid="*">
+      <Shortcut Id="StartMenuShortcut"
+                Name="InputLeap"
+                Description="跨屏键鼠与剪贴板共享"
+                Target="[INSTALLFOLDER]InputLeapUI.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="InputLeapIcon" />
+      <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\InputLeap" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Component Id="DesktopShortcut" Directory="DesktopFolder" Guid="*">
+      <Shortcut Id="DesktopShortcut"
+                Name="InputLeap"
+                Description="跨屏键鼠与剪贴板共享"
+                Target="[INSTALLFOLDER]InputLeapUI.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="InputLeapIcon" />
+      <RegistryValue Root="HKCU" Key="Software\InputLeap" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <!-- 安全桌面服务：安装时注册、卸载时移除，失败不阻断安装 -->
+    <CustomAction Id="InstallService"
+                  FileRef="AgentExe"
+                  ExeCommand="--install-service"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <CustomAction Id="UninstallService"
+                  FileRef="AgentExe"
+                  ExeCommand="--uninstall-service"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="InstallService" After="InstallFiles" Condition="NOT (REMOVE OR UPGRADINGPRODUCTCODE)" />
+      <Custom Action="UninstallService" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>
