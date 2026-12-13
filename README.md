@@ -8,19 +8,34 @@
 
 > 本项目基于[input-leap/input-leap](https://github.com/input-leap/input-leap)继续维护和改进。
 
+## 分支说明
+
+| 分支 | 内容 |
+|---|---|
+| `main` | 项目介绍与设计说明（本分支不含源码） |
+| `macos` | macOS 端源码（SwiftUI + Swift Package） |
+| `windows` | Windows 端源码（Rust 代理 + C++ iwmeiUI） |
+
+下载安装包请看 [Releases](https://github.com/yourpapayouknow/InputLeapUltimate/releases)。
+
 ![macOS UI](assets/ui/mac_main.png)
 
 ## 快速安装
 
-1. 复制仓库地址。
-2. 打开你的本地AGENT，粘贴地址给它并告诉“请帮我安装并编译这个软件，并配置好双端连接环境”。
-3. 打开软件开始使用。
+1. 前往 [Releases](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) 下载对应平台的安装包：
+   - macOS：`InputLeap-1.0.0-macos.dmg`
+   - Windows：`InputLeap-1.0.0-x64.msi`
+2. macOS 双击打开 `.dmg`，把 `InputLeap.app` 拖进「应用程序」；首次打开需右键选择「打开」。
+3. Windows 双击 `.msi` 按向导完成安装。
+4. 两端启动后在设置里填入对方 IP，确认证书指纹即可连接。
+
+也支持从分支源码自行编译：`macos` 分支用 `build-app.sh`，`windows` 分支用仓库根目录的 `build.ps1`。
 
 ## 古法安装
 
 1. 前往[Release页面](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest)下载最新版的安装包：
-   - macOS端下载 [InputLeap_macOS.dmg](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) 磁盘映像。
-   - Windows端下载 [InputLeapUltimate.msi](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) 安装包。
+   - macOS端下载 `InputLeap-1.0.0-macos.dmg` 磁盘映像。
+   - Windows端下载 `InputLeap-1.0.0-x64.msi` 安装包。
 2. 在macOS上双击运行并打开 `.dmg`，将 `InputLeap.app` 拖入 `Applications` 文件夹。
 3. 在Windows上双击运行 `.msi` 引导完成安装。
 
@@ -96,30 +111,30 @@ pwsh -File build.ps1
 
 ## 项目结构
 
+本分支只包含介绍与设计说明，源码在两个平台分支：
+
 ```text
-InputLeapUltimate/
-├── README.md               # 中文说明
-├── README_EN.md            # 英文说明
-├── README-Windows.md       # Windows 端构建与约束
-├── DESIGN.md               # Windows UI 设计系统
-├── CLAUDE.md               # 仓库操作与环境规则
-├── assets/                 # 文档与截图资源
-├── docs/                   # 架构、线协议、编码规则、状态与测试文档
-├── inputleapultimate/      # macOS Swift 原生工程
-│   ├── Package.swift       # Swift Package 配置
-│   ├── Sources/            # macOS Swift 源码
-│   ├── Tests/              # macOS 单元测试
-│   └── build-app.sh        # 构建、签名并安装到 /Applications
-├── src/                    # Windows 源码根
-│   ├── crates/             # Rust workspace：il-proto / il-agent / accept-client
-│   ├── ui/                 # C++ iwmeiUI 前端
-│   ├── clipboard-filehost/ # 虚拟文件剪贴板宿主
-│   └── tools/              # wire-oracle 与 IPC/测试脚本
-├── third_party/iwmeiUI/    # git submodule
-├── reference/              # 旧 C# 与 UI 截图参考（gitignore）
-├── fixtures/               # 跨语言 wire fixture
-├── history/                # 会话历史记录
-└── .planning/              # 历史计划归档
+main（本分支）
+├── README.md          # 中文说明
+├── README_EN.md       # 英文说明
+├── DESIGN.md          # Windows UI 设计系统
+├── CLAUDE.md          # 仓库操作与环境规则
+└── assets/            # 徽章与界面截图
+
+macos 分支
+├── Package.swift      # Swift Package 配置
+├── Sources/           # InputLeapProtocol / Platform / Core / App
+├── Tests/             # XCTest
+├── App/               # Info.plist 与图标
+└── build-app.sh       # 构建、签名并安装到 /Applications
+
+windows 分支
+├── src/crates/        # Rust workspace：il-proto / il-agent / accept-client
+├── src/ui/            # C++ iwmeiUI 前端
+├── src/clipboard-filehost/  # 虚拟文件剪贴板宿主
+├── third_party/iwmeiUI/     # UI 框架
+├── packaging/         # WiX 安装包定义
+└── build.ps1          # Rust 测试 + CMake 构建 + 产物复制
 ```
 
 ## 开发文档

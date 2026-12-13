@@ -1,4 +1,0 @@
-Mouse icon from MingCute Icon
-Author: MingCute Design
-Source: https://github.com/mingcute-design/mingcute-icons
-License: Apache License 2.0 (see MingCute-LICENSE.txt)

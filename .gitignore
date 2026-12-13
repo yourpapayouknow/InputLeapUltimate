@@ -1,13 +1,3 @@
 .codegraph/
 .DS_Store
-.build/
-/.build/
-**/bin/
-**/obj/
-/InputLeapUltimate.wixpdb
-/UIrefrence/
-/backup/
-/publish/
-/refrences/
-/win_temp/
-/reference/
+/build/
