@@ -746,7 +746,10 @@ final class AppModel: ObservableObject {
         _ image: MacOSPasteboardImage,
         fallbackText: String?
     ) {
-        guard let route = currentClipboardRoute() else { return }
+        guard let route = currentClipboardRoute() else {
+            appendLog("WARNING", "clipboard image skipped: no connected peer")
+            return
+        }
         let protocolImage: ClipboardImage = switch image {
         case .bitmap(let data): .bitmap(data)
         case .png(let data): .png(data)
@@ -756,6 +759,7 @@ final class AppModel: ObservableObject {
                 ClipboardSnapshot(image: protocolImage, text: fallbackText),
                 to: route
             )
+            appendLog("INFO", "shared clipboard image")
         } catch {
             appendLog("WARNING", "Could not share copied image: \(error.localizedDescription)")
         }
