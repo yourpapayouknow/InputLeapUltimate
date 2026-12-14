@@ -56,7 +56,7 @@ extension View {
     @ViewBuilder func glassWindowChrome() -> some View {
         if #available(macOS 15.0, *) {
             self
-                .containerBackground(.regularMaterial, for: .window)
+                .containerBackground(.thinMaterial, for: .window)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         } else {
             self

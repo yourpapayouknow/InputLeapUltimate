@@ -131,26 +131,6 @@ fixtures/                   跨语言 wire fixture（与 macOS 仓库共享契�
 - `assets/ui/` 与 `reference/UIrefrence/` 曾是字节相同的副本；现只保留 `reference/ui-screenshots/`。
 - codegraph 索引：结构变动后用 `codegraph init` 重建（先设好 Rust 环境变量）。
 
-## 8. 官方文档（动手前必查）
+## 8. 官方文档
 
-做 macOS 窗口 / 液态玻璃 / SwiftUI 外观改动前，先查 Apple 官方文档与 HIG，不要凭印象手写
-NSWindow 层级 hack。下列页面为 HTML，取内容时可在 URL 后直接加 `.md` 获取 Markdown 源。
-
-- Adopting Liquid Glass：https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass
-- Applying Liquid Glass to custom views：https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views
-- Customizing window styles and state-restoration behavior in macOS：https://developer.apple.com/documentation/swiftui/customizing-window-styles-and-state-restoration-behavior-in-macos
-- containerBackground(_:for:)：https://developer.apple.com/documentation/swiftui/view/containerbackground(_:for:)
-- toolbarBackgroundVisibility(_:for:)：https://developer.apple.com/documentation/swiftui/view/toolbarbackgroundvisibility(_:for:)
-- WindowStyle.hiddenTitleBar：https://developer.apple.com/documentation/swiftui/windowstyle/hiddentitlebar
-- WindowBackgroundShapeStyle：https://developer.apple.com/documentation/swiftui/windowbackgroundshapestyle
-- HIG Materials：https://developer.apple.com/design/human-interface-guidelines/materials
-- HIG Windows：https://developer.apple.com/design/human-interface-guidelines/windows
-- NSGlassEffectView：https://developer.apple.com/documentation/appkit/nsglasseffectview
-- NSVisualEffectView：https://developer.apple.com/documentation/appkit/nsvisualeffectview
-- backgroundExtensionEffect()：https://developer.apple.com/documentation/swiftui/view/backgroundextensioneffect()
-
-macOS 26 要点：窗口底色属于内容层，用标准材质（`.containerBackground(_:for: .window)`），
-不要把液态玻璃铺到整窗背景或窗口框架层级；Liquid Glass 用于控件/导航（`.buttonStyle(.glass)` /
-`.glassProminent`、`.glassEffect(_:in:)` 克制使用）；窗口用默认样式（不使用显式
-`.windowStyle(.titleBar)`，它仍是旧版居中标题栏样式；macOS 26 默认样式才会给统一标题栏/红绿灯）。
-标题与红绿灯保持系统绘制，不要自己写 NSWindow 标题栏层级 hack。
+改动 macOS 窗口 / 液态玻璃 / SwiftUI 界面前先查 Apple 官方文档与 HIG：https://developer.apple.com/documentation/
