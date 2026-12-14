@@ -43,6 +43,7 @@ public final class ServerSession: @unchecked Sendable {
     private var activeX: Int32 = 0
     private var activeY: Int32 = 0
     private var enterSequence: UInt32 = 0
+    private var lastModifierMask: UInt16 = 0
     private var lastLocalBounds: MacOSDisplayBounds?
     private let heartbeatRate: TimeInterval
 
@@ -334,6 +335,19 @@ public final class ServerSession: @unchecked Sendable {
                 UInt32(max(1, min(Int(heartbeatRate * 1_000), Int(UInt32.max)))),
             ]), to: client)
             updateState(.ready)
+            if let name = client.name {
+                /* 同名新客户端接管（例如登录界面控制端交给登录后的用户 Agent）：
+                 * 保留活动屏幕与坐标，直接替换旧连接并补发当前位置，不把光标打回本机。 */
+                let stale = connections.filter {
+                    $0.key != id && $0.value.name?.caseInsensitiveCompare(name) == .orderedSame
+                }
+                for (staleID, _) in stale {
+                    removeConnection(staleID, returnToLocal: false)
+                }
+                if isActiveScreen(name) {
+                    resumeActiveScreen(on: client, name: name)
+                }
+            }
         case .clipboard(_, _, _, let data):
             guard let protocolMinor = client.protocolMinor,
                   var snapshot = ClipboardPayload.decode(
@@ -378,7 +392,7 @@ public final class ServerSession: @unchecked Sendable {
         }
     }
 
-    private func removeConnection(_ id: UUID) {
+    private func removeConnection(_ id: UUID, returnToLocal: Bool = true) {
         guard let client = connections.removeValue(forKey: id) else { return }
         if let protocolMinor = client.protocolMinor,
            protocolMinor >= minimumFileClipboardProtocolMinorVersion,
@@ -392,12 +406,28 @@ public final class ServerSession: @unchecked Sendable {
             )
         }
         client.connection.cancel()
-        if let name = client.name, isActiveScreen(name) {
+        if returnToLocal, let name = client.name, isActiveScreen(name) {
             returnToLocalScreen()
         }
         if connections.isEmpty, listener != nil {
             updateState(.connecting)
         }
+    }
+
+    private func resumeActiveScreen(on client: ClientConnection, name: String) {
+        activeScreenName = name
+        activeX = min(max(0, activeX), max(0, client.width - 1))
+        activeY = min(max(0, activeY), max(0, client.height - 1))
+        enterSequence &+= 1
+        send(
+            message: .enter(
+                x: UInt16(clamping: activeX),
+                y: UInt16(clamping: activeY),
+                seqNum: enterSequence,
+                mask: lastModifierMask
+            ),
+            to: client
+        )
     }
 
     private func processCapturedInput(_ event: MacOSCapturedInputEvent) -> Bool {
@@ -410,6 +440,7 @@ public final class ServerSession: @unchecked Sendable {
 
         switch event {
         case .mouseMovedOnPrimary(let x, let y, let bounds, let modifierMask):
+            lastModifierMask = modifierMask
             guard isActiveScreen(localScreenName) else { return false }
             lastLocalBounds = bounds
             return switchFromLocalIfNeeded(
@@ -419,15 +450,20 @@ public final class ServerSession: @unchecked Sendable {
                 modifierMask: modifierMask
             )
         case .mouseMovedOnSecondary(let deltaX, let deltaY, let modifierMask):
+            lastModifierMask = modifierMask
             guard !isActiveScreen(localScreenName) else { return false }
             return moveOnRemoteScreen(deltaX: deltaX, deltaY: deltaY, modifierMask: modifierMask)
-        case .mouseDown(let button, _):
+        case .mouseDown(let button, let modifierMask):
+            lastModifierMask = modifierMask
             return sendToActiveRemote(.mouseDown(button: button))
-        case .mouseUp(let button, _):
+        case .mouseUp(let button, let modifierMask):
+            lastModifierMask = modifierMask
             return sendToActiveRemote(.mouseUp(button: button))
-        case .mouseWheel(let xDelta, let yDelta, _):
+        case .mouseWheel(let xDelta, let yDelta, let modifierMask):
+            lastModifierMask = modifierMask
             return sendToActiveRemote(.mouseWheel(xDelta: xDelta, yDelta: yDelta))
         case .keyDown(let keyID, let modifierMask, let isRepeat):
+            lastModifierMask = modifierMask
             guard !isActiveScreen(localScreenName) else { return false }
             if let keyID {
                 let message: Message = isRepeat
@@ -437,6 +473,7 @@ public final class ServerSession: @unchecked Sendable {
             }
             return true
         case .keyUp(let keyID, let modifierMask):
+            lastModifierMask = modifierMask
             guard !isActiveScreen(localScreenName) else { return false }
             if let keyID {
                 _ = sendToActiveRemote(.keyUp(key: keyID, mask: modifierMask, button: 0))
