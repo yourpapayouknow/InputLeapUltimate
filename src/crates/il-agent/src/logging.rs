@@ -46,8 +46,11 @@ fn write(level: u8, message: &str) {
         .map(|value| value.clone())
         .unwrap_or_default();
     let path = if custom.is_empty() {
-        let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| "C:\\".into());
-        PathBuf::from(base).join("InputLeap").join("agent.log")
+        let directory = crate::settings::data_dir().map(PathBuf::from).unwrap_or_else(|| {
+            let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| "C:\\".into());
+            PathBuf::from(base).join("InputLeap")
+        });
+        directory.join("agent.log")
     } else {
         PathBuf::from(custom)
     };

@@ -404,6 +404,7 @@ struct AgentUiState {
 
 AgentUiState g_agent_state;
 std::atomic<bool> g_applying{false};
+std::atomic<bool> g_migrate_autostart{false};
 std::atomic<bool> g_grid_fetched{false};
 bool g_grid_applied = false;
 bool g_loaded_settings = false;
@@ -783,48 +784,6 @@ void request_agent_quit() {
     }
 }
 
-bool autostart_enabled() {
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-                      0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) {
-        return false;
-    }
-    wchar_t value[MAX_PATH * 2]{};
-    DWORD size = sizeof(value);
-    DWORD type = 0;
-    const bool present = RegQueryValueExW(key, L"InputLeapAgent", nullptr, &type,
-                                          reinterpret_cast<LPBYTE>(value), &size) == ERROR_SUCCESS
-                      && type == REG_SZ;
-    RegCloseKey(key);
-    return present;
-}
-
-bool set_autostart(bool enabled) {
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-                      0, KEY_SET_VALUE, &key) != ERROR_SUCCESS) {
-        return false;
-    }
-    bool ok = true;
-    if (enabled) {
-        const std::wstring directory = application_directory();
-        const std::wstring ui = directory + L"\\InputLeapUI.exe";
-        if (GetFileAttributesW(ui.c_str()) == INVALID_FILE_ATTRIBUTES) {
-            ok = false;
-        } else {
-            const std::wstring command = L"\"" + ui + L"\" --hidden";
-            ok = RegSetValueExW(key, L"InputLeapAgent", 0, REG_SZ,
-                                reinterpret_cast<const BYTE*>(command.c_str()),
-                                static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
-        }
-    } else {
-        const LONG result = RegDeleteValueW(key, L"InputLeapAgent");
-        ok = result == ERROR_SUCCESS || result == ERROR_FILE_NOT_FOUND;
-    }
-    RegCloseKey(key);
-    return ok;
-}
-
 bool secure_service_installed() {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!scm) return false;
@@ -833,6 +792,38 @@ bool secure_service_installed() {
     if (service) CloseServiceHandle(service);
     CloseServiceHandle(scm);
     return installed;
+}
+
+bool secure_service_ready() {
+    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!scm) return false;
+    SC_HANDLE service = OpenServiceW(scm, L"InputLeapSecure", SERVICE_QUERY_CONFIG);
+    if (!service) { CloseServiceHandle(scm); return false; }
+    DWORD needed = 0;
+    QueryServiceConfigW(service, nullptr, 0, &needed);
+    bool matches = false;
+    if (needed > 0) {
+        std::vector<BYTE> buffer(needed);
+        if (QueryServiceConfigW(service, reinterpret_cast<LPQUERY_SERVICE_CONFIGW>(buffer.data()), needed, &needed)) {
+            const auto* config = reinterpret_cast<LPQUERY_SERVICE_CONFIGW>(buffer.data());
+            const std::wstring expected = L"\"" + application_directory() + L"\\il-agent.exe\" --service";
+            matches = config->lpBinaryPathName && _wcsicmp(config->lpBinaryPathName, expected.c_str()) == 0;
+        }
+    }
+    CloseServiceHandle(service);
+    CloseServiceHandle(scm);
+    return matches;
+}
+
+bool clear_legacy_autostart() {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                      0, KEY_SET_VALUE, &key) == ERROR_SUCCESS) {
+        const bool existed = RegDeleteValueW(key, L"InputLeapAgent") == ERROR_SUCCESS;
+        RegCloseKey(key);
+        return existed;
+    }
+    return false;
 }
 
 void browse_folder(AppState& state) {
@@ -1420,8 +1411,8 @@ void apply_settings(AppState& state) {
     if (state.settingsTrayVisible) {
         ui_checkbox_set_checked(state.settingsTrayVisible, json_bool(json, "ShowTrayIcon") ? 1 : 0);
     }
-    if (state.settingsAutostart) ui_checkbox_set_checked(state.settingsAutostart, autostart_enabled() ? 1 : 0);
-    if (state.settingsUac) ui_checkbox_set_checked(state.settingsUac, secure_service_installed() ? 1 : 0);
+    if (state.settingsAutostart) ui_checkbox_set_checked(state.settingsAutostart, json_bool(json, "AutoStart") ? 1 : 0);
+    if (state.settingsUac) ui_checkbox_set_checked(state.settingsUac, secure_service_ready() ? 1 : 0);
 
     state.hotkeys = parse_hotkeys(json);
     state.hotkeySel = -1;
@@ -1514,10 +1505,6 @@ void save_settings_from_ui(AppState& state) {
     const bool trayVisible = state.settingsTrayVisible && ui_checkbox_get_checked(state.settingsTrayVisible) != 0;
     const bool logToFile = state.settingsLogToFile && ui_checkbox_get_checked(state.settingsLogToFile) != 0;
     const std::wstring logFile = state.settingsLogFile ? ui_text_input_get_text(state.settingsLogFile) : L"";
-    if (!set_autostart(autoStart)) {
-        set_settings_status(state, tr("msg.autostartFailed"), true);
-        return;
-    }
     state.minimizeToTray = tray;
     const int languageIndex = state.settingsLanguage ? ui_combobox_get_selected(state.settingsLanguage) : 2;
     const char* language = languageIndex == 1 ? "en-US" : (languageIndex == 2 ? "zh-Hans" : "");
@@ -1573,9 +1560,29 @@ void apply_grid_status(AppState& state);
 
 void CALLBACK agent_timer(HWND, UINT, UINT_PTR, DWORD) {
     if (g_app) {
+        if (g_migrate_autostart.load()) {
+            const std::string response = agent_request(
+                "{\"id\":8,\"command\":\"set_fields\",\"fields\":{\"AutoStart\":true},\"restart\":false}");
+            if (response.find("\"ok\":true") != std::string::npos) {
+                g_migrate_autostart.store(false);
+                if (g_app->settingsAutostart) {
+                    g_applying.store(true);
+                    ui_checkbox_set_checked(g_app->settingsAutostart, 1);
+                    g_applying.store(false);
+                }
+            }
+        }
         apply_agent_status(*g_app);
         apply_settings(*g_app);
         apply_grid_status(*g_app);
+        if (g_app->settingsUac) {
+            const int want = secure_service_ready() ? 1 : 0;
+            if (ui_checkbox_get_checked(g_app->settingsUac) != want) {
+                g_applying.store(true);
+                ui_checkbox_set_checked(g_app->settingsUac, want);
+                g_applying.store(false);
+            }
+        }
     }
 }
 
@@ -2299,10 +2306,10 @@ UiWidget buildSettingsView(AppState& state, UiWidget parent) {
         state.settingsMinTray = check(general, "check.minTray");
         state.settingsHide = check(general, "check.hideStart");
         state.settingsAutostart = check(general, "check.autostart");
-        ui_checkbox_set_checked(state.settingsAutostart, autostart_enabled() ? 1 : 0);
         const UiWidget uacRow = row(general, 6);
         state.settingsUac = check(uacRow, "check.uac");
-        ui_checkbox_set_checked(state.settingsUac, secure_service_installed() ? 1 : 0);
+        ui_checkbox_set_checked(state.settingsUac, secure_service_ready() ? 1 : 0);
+        enbl(state.settingsUac, 0);
         ui_widget_add_child(uacRow, ui_spacer(0));
         const UiWidget uacUpdate = button(uacRow, "btn.updateService", 78);
         ui_widget_on_click(uacUpdate, [](UiWidget, void* data) {
@@ -2377,11 +2384,6 @@ UiWidget buildSettingsView(AppState& state, UiWidget parent) {
         if (g_applying.load()) return;
         if (app.settingsLogFile) enbl(app.settingsLogFile, value != 0);
         if (app.settingsBrowseLog) enbl(app.settingsBrowseLog, value != 0);
-    }, &state);
-    ui_checkbox_on_changed(state.settingsUac, [](UiWidget, int value, void* data) {
-        auto& app = *static_cast<AppState*>(data);
-        if (g_applying.load()) return;
-        set_secure_service(app, value != 0);
     }, &state);
     return scroll;
 }
@@ -2526,6 +2528,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int) {
 
     ui_window_set_root(state.window, root);
     g_app = &state;
+    if (clear_legacy_autostart()) g_migrate_autostart.store(true);
+    if (lstrcmpW(args, L"--self-test") != 0 && !secure_service_ready()) {
+        set_secure_service(state, true);
+    }
     if (lstrcmpW(args, L"--self-test") != 0) ensure_agent_started();
     start_agent_poll();
     SetTimer(state.hwnd, 1, 700, agent_timer);

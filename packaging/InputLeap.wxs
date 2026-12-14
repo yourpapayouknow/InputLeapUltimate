@@ -2,7 +2,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="InputLeap"
            Manufacturer="InputLeap"
-           Version="1.0.1"
+           Version="1.0.2"
            UpgradeCode="7B2E4F1A-9C3D-4A58-B6E7-2F1D8C5A0314"
            Scope="perMachine"
            Compressed="yes">
@@ -70,6 +70,16 @@
     </Component>
 
     <!-- 安全桌面服务：安装时注册、卸载时移除，失败不阻断安装 -->
+    <CustomAction Id="StopUiApps"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="[SystemFolder]taskkill.exe /F /IM InputLeapUI.exe /IM InputLeapFileHost.exe"
+                  Execute="immediate"
+                  Return="ignore" />
+    <CustomAction Id="StopAgent"
+                  Directory="INSTALLFOLDER"
+                  ExeCommand="[SystemFolder]taskkill.exe /F /IM il-agent.exe"
+                  Execute="immediate"
+                  Return="ignore" />
     <CustomAction Id="InstallService"
                   FileRef="AgentExe"
                   ExeCommand="--install-service"
@@ -84,6 +94,8 @@
                   Return="ignore" />
 
     <InstallExecuteSequence>
+      <Custom Action="StopUiApps" Before="RemoveExistingProducts" Condition="1" />
+      <Custom Action="StopAgent" Before="RemoveExistingProducts" Condition="1" />
       <Custom Action="InstallService" After="InstallFiles" Condition="NOT (REMOVE OR UPGRADINGPRODUCTCODE)" />
       <Custom Action="UninstallService" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
     </InstallExecuteSequence>

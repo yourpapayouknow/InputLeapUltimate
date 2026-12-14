@@ -155,49 +155,6 @@ pub fn send(message: &Message) {
     }
 }
 
-/* 从 source.txt 指向的应用目录比对版本；不同则自我替换并退出，服务自动拉起新 worker。 */
-fn maybe_self_update() {
-    let base = std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into());
-    let directory = std::path::PathBuf::from(base).join("InputLeap").join("service");
-    let Ok(source_text) = std::fs::read_to_string(directory.join("source.txt")) else {
-        return;
-    };
-    let source = std::path::PathBuf::from(source_text.trim());
-    if source.as_os_str().is_empty() {
-        return;
-    }
-    let Ok(current) = std::env::current_exe() else { return };
-    if current == source {
-        return;
-    }
-    let (Ok(src), Ok(cur)) = (std::fs::metadata(&source), std::fs::metadata(&current)) else {
-        return;
-    };
-    let newer = match (src.modified().ok(), cur.modified().ok()) {
-        (Some(source_time), Some(current_time)) => source_time > current_time,
-        _ => false,
-    };
-    if src.len() == cur.len() && !newer {
-        return;
-    }
-    let backup = current.with_extension("old.exe");
-    let _ = std::fs::remove_file(&backup);
-    if std::fs::rename(&current, &backup).is_err() {
-        worker_log("self-update: rename failed");
-        return;
-    }
-    match std::fs::copy(&source, &current) {
-        Ok(_) => {
-            worker_log("worker self-updated, exiting for restart");
-            std::process::exit(0);
-        }
-        Err(error) => {
-            let _ = std::fs::rename(&backup, &current);
-            worker_log(&format!("self-update: copy failed: {error}"));
-        }
-    }
-}
-
 pub fn run_worker(pipe_name: &str, sid: &str) -> Result<()> {
     let mutex_name = wide("Local\\InputLeapSecureWorker");
     let mutex = unsafe {
@@ -236,7 +193,6 @@ pub fn run_worker(pipe_name: &str, sid: &str) -> Result<()> {
         }
     };
     worker_log(&format!("worker start desktop={desktop_name}"));
-    maybe_self_update();
     let mut injector = crate::input::InputInjector::new();
     let sddl = format!(
         "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;{})S:(ML;;NW;;;ME)",
@@ -300,7 +256,6 @@ pub fn run_worker(pipe_name: &str, sid: &str) -> Result<()> {
         let mut buffer = [0u8; 8192];
         let mut first_input = true;
         let mut last_desktop_check = std::time::Instant::now() - Duration::from_secs(1);
-        let mut last_update_check = std::time::Instant::now();
         loop {
             let mut read = 0u32;
             let ok = unsafe {
@@ -331,10 +286,6 @@ pub fn run_worker(pipe_name: &str, sid: &str) -> Result<()> {
                     if first_input && !matches!(message, Message::NoOp) {
                         first_input = false;
                         worker_log("worker first input");
-                    }
-                    if last_update_check.elapsed() > Duration::from_secs(60) {
-                        last_update_check = std::time::Instant::now();
-                        maybe_self_update();
                     }
                     if last_desktop_check.elapsed() > Duration::from_millis(50) {
                         last_desktop_check = std::time::Instant::now();

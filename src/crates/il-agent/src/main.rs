@@ -33,8 +33,11 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::Security::{
     GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
 };
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::CreateMutexW;
+use windows_sys::Win32::System::Threading::{CreateMutexW, OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
 use windows_sys::Win32::UI::Shell::{
@@ -61,6 +64,7 @@ const MENU_EXIT: usize = 3;
 
 static AGENT_HWND: AtomicIsize = AtomicIsize::new(0);
 static TRAY_VISIBLE: AtomicBool = AtomicBool::new(true);
+static LOGON_MODE: AtomicBool = AtomicBool::new(false);
 static HOTKEY_TX: std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<u32>>> =
     std::sync::Mutex::new(None);
 static HOTKEY_CHORD_LIST: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
@@ -155,7 +159,10 @@ pub(crate) fn request_quit() {
 
 pub(crate) fn apply_live_settings(settings: &settings::Settings) {
     logging::configure(&settings.log_level, settings.log_to_file, &settings.log_file);
-    TRAY_VISIBLE.store(settings.show_tray_icon, Ordering::Relaxed);
+    TRAY_VISIBLE.store(
+        settings.show_tray_icon && !LOGON_MODE.load(Ordering::SeqCst),
+        Ordering::Relaxed,
+    );
     if let Ok(mut chords) = HOTKEY_CHORD_LIST.lock() {
         *chords = settings.hotkeys.iter().map(|hotkey| hotkey.key.clone()).collect();
     }
@@ -451,7 +458,11 @@ unsafe fn create_window(state: *mut AgentState) -> HWND {
 }
 
 fn acquire_instance() -> HANDLE {
-    let name = wide("Local\\InputLeapAgent");
+    let name = if LOGON_MODE.load(Ordering::SeqCst) {
+        wide("Local\\InputLeapLogonClient")
+    } else {
+        wide("Local\\InputLeapAgent")
+    };
     let handle = unsafe { CreateMutexW(null(), 1, name.as_ptr()) };
     if handle.is_null() {
         log(&format!("CreateMutexW failed: {}", unsafe {
@@ -467,9 +478,68 @@ fn acquire_instance() -> HANDLE {
     handle
 }
 
+fn stop_apps() {
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+            return;
+        }
+        let mut entry: PROCESSENTRY32W = zeroed();
+        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let self_pid = std::process::id();
+        let mut ok = Process32FirstW(snapshot, &mut entry) != 0;
+        while ok {
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|value| *value == 0)
+                .unwrap_or(0);
+            let name = String::from_utf16_lossy(&entry.szExeFile[..len]).to_ascii_lowercase();
+            if entry.th32ProcessID != self_pid
+                && matches!(
+                    name.as_str(),
+                    "inputleapui.exe" | "inputleapfilehost.exe" | "il-agent.exe"
+                )
+            {
+                let process = OpenProcess(PROCESS_TERMINATE, 0, entry.th32ProcessID);
+                if !process.is_null() {
+                    let _ = TerminateProcess(process, 0);
+                    CloseHandle(process);
+                }
+            }
+            ok = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+}
+
+fn logon_settings(mut settings: settings::Settings, logon: bool) -> settings::Settings {
+    if logon {
+        settings.clipboard_sharing_enabled = false;
+        settings.file_transfer_enabled = false;
+    }
+    settings
+}
+
 fn main() {
     set_per_monitor_v2();
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--stop-apps") {
+        stop_apps();
+        return;
+    }
+    let logon_client = args.iter().any(|arg| arg == "--logon-client");
+    if let Some(position) = args
+        .iter()
+        .position(|arg| arg == "--logon-client" || arg == "--data-dir")
+    {
+        if let Some(dir) = args.get(position + 1) {
+            settings::set_data_dir(PathBuf::from(dir));
+        }
+    }
+    if logon_client {
+        LOGON_MODE.store(true, Ordering::SeqCst);
+    }
     if let Some(position) = args.iter().position(|arg| arg == "--clipboard-helper") {
         let result = args
             .get(position + 1)
@@ -593,8 +663,11 @@ fn main() {
             initial_settings.log_to_file,
             &initial_settings.log_file,
         );
-        TRAY_VISIBLE.store(initial_settings.show_tray_icon, Ordering::Relaxed);
-        if initial_settings.show_tray_icon {
+        TRAY_VISIBLE.store(
+            initial_settings.show_tray_icon && !logon_client,
+            Ordering::Relaxed,
+        );
+        if initial_settings.show_tray_icon && !logon_client {
             add_tray(&mut state);
         }
         refresh_hotkey_chords(&initial_settings);
@@ -615,20 +688,24 @@ fn main() {
                     };
                     let (quic_tx, _) = broadcast::channel(64);
                     let (capture_tx, _) = broadcast::channel(256);
-                    cleanup::start(
-                        &runtime,
-                        vec![
-                            initial_settings.transfer_directory(),
-                            session::outgoing_cache_directory(),
-                        ],
-                    );
+                    if !logon_client {
+                        cleanup::start(
+                            &runtime,
+                            vec![
+                                initial_settings.transfer_directory(),
+                                session::outgoing_cache_directory(),
+                            ],
+                        );
+                    }
                     let (restart_tx, mut restart_rx) = watch::channel(0u64);
                     ipc::set_restart_sender(restart_tx);
-                    runtime.spawn(async {
-                        if let Err(error) = ipc::serve().await {
-                            log(&format!("ipc stopped: {error:#}"));
-                        }
-                    });
+                    if !logon_client {
+                        runtime.spawn(async {
+                            if let Err(error) = ipc::serve().await {
+                                log(&format!("ipc stopped: {error:#}"));
+                            }
+                        });
+                    }
                     secure::start(&runtime);
                     let (ssl, cache) = {
                         let ssl = path
@@ -654,7 +731,7 @@ fn main() {
                     };
                     /* QUIC 接收器是文件链路的入口，启动失败（端口占用、证书尚未就绪）
                      * 不能就此放弃：每 5 秒重试，直到监听成功。 */
-                    {
+                    if !logon_client {
                         let ssl = ssl.clone();
                         let trusted = trusted.clone();
                         let cache = cache.clone();
@@ -687,7 +764,7 @@ fn main() {
                         });
                     }
                     runtime.block_on(async move {
-                    let mut settings = initial_settings;
+                    let mut settings = logon_settings(initial_settings, logon_client);
                     loop {
                         let client = settings.client();
                         ipc::init(&settings, if client { "client" } else { "server" }, elevated);
@@ -703,22 +780,34 @@ fn main() {
                                 _ = restart_rx.changed() => {}
                             }
                             if let Ok(next) = settings::load_settings(&path) {
-                                settings = next;
+                                settings = logon_settings(next, logon_client);
                             }
                             continue;
                         }
                         if !client {
+                            if logon_client {
+                                log("logon client: server role is not supported at logon screen");
+                                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                                if let Ok(next) = settings::load_settings(&path) {
+                                    settings = logon_settings(next, logon_client);
+                                }
+                                continue;
+                            }
                             if let Err(error) = capture::start(capture_tx.clone()) {
                                 log(&format!("capture unavailable: {error:#}"));
                             }
                         }
                         let run_settings = settings.clone();
-                        let quic_rx = quic_tx.subscribe();
+                        let mut quic_rx = quic_tx.subscribe();
                         let capture_rx = capture_tx.subscribe();
                         let result = tokio::select! {
                             result = async move {
                                 if client {
-                                    session::run_client(run_settings, quic_rx).await
+                                    if logon_client {
+                                        session::connect_once(&run_settings, &mut quic_rx).await
+                                    } else {
+                                        session::run_client(run_settings, quic_rx).await
+                                    }
                                 } else {
                                     server::run_server(run_settings, quic_rx, capture_rx).await
                                 }
@@ -733,12 +822,16 @@ fn main() {
                             }
                             None => log("role restart requested"),
                         }
+                        if logon_client && session::client_was_ready() {
+                            log("logon client replaced, exiting");
+                            std::process::exit(0);
+                        }
                         if !client {
                             capture::release_remote();
                             ipc::server_state(0, 0);
                         }
                         match settings::load_settings(&path) {
-                            Ok(next) => settings = next,
+                            Ok(next) => settings = logon_settings(next, logon_client),
                             Err(error) => log(&format!("settings reload failed: {error:#}")),
                         }
                         if settings.client() && !client {

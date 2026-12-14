@@ -1,6 +1,17 @@
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn set_data_dir(path: PathBuf) {
+    let _ = DATA_DIR.set(path);
+}
+
+pub fn data_dir() -> Option<&'static Path> {
+    DATA_DIR.get().map(PathBuf::as_path)
+}
 
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(default)]
@@ -57,6 +68,8 @@ pub struct Settings {
     pub minimize_to_tray: bool,
     #[serde(rename = "HideOnStartup")]
     pub hide_on_startup: bool,
+    #[serde(rename = "AutoStart")]
+    pub auto_start: bool,
     #[serde(rename = "LogLevel")]
     pub log_level: String,
     #[serde(rename = "LogToFile")]
@@ -122,6 +135,7 @@ impl Default for Settings {
             show_tray_icon: true,
             minimize_to_tray: false,
             hide_on_startup: false,
+            auto_start: false,
             log_level: "Info".into(),
             log_to_file: true,
             log_file: String::new(),
@@ -194,6 +208,9 @@ impl Settings {
 }
 
 pub fn settings_path() -> PathBuf {
+    if let Some(dir) = DATA_DIR.get() {
+        return dir.join("settings.json");
+    }
     let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| "C:\\".into());
     PathBuf::from(base).join("InputLeap").join("settings.json")
 }

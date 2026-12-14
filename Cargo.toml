@@ -3,5 +3,5 @@ resolver = "2"
 members = ["src/crates/il-proto", "src/crates/il-agent", "src/crates/accept-client"]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"

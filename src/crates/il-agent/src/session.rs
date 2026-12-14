@@ -26,6 +26,13 @@ use crate::tls;
 
 const MAXIMUM_TRANSFER_SIZE: u64 = 256 * 1024 * 1024;
 
+static CLIENT_READY_ONCE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn client_was_ready() -> bool {
+    CLIENT_READY_ONCE.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 fn log(message: &str) {
     crate::log(message);
 }
@@ -38,11 +45,11 @@ fn ssl_directory() -> PathBuf {
 }
 
 pub(crate) fn outgoing_cache_directory() -> PathBuf {
-    let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| "C:\\".into());
-    PathBuf::from(base)
-        .join("InputLeap")
-        .join("Transfers")
-        .join("outgoing")
+    let base = crate::settings::data_dir().map(PathBuf::from).unwrap_or_else(|| {
+        let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| "C:\\".into());
+        PathBuf::from(base).join("InputLeap")
+    });
+    base.join("Transfers").join("outgoing")
 }
 
 async fn send<W: AsyncWriteExt + Unpin>(writer: &mut W, message: &Message) -> Result<()> {
@@ -473,10 +480,11 @@ pub(crate) fn spawn_send_requested(
     }
 }
 
-async fn connect_once(
+pub(crate) async fn connect_once(
     settings: &Settings,
     events: &mut broadcast::Receiver<ReceivedFile>,
 ) -> Result<()> {
+    CLIENT_READY_ONCE.store(false, std::sync::atomic::Ordering::SeqCst);
     let host = settings.server_host.trim().to_string();
     let address = format!("{host}:{}", settings.port);
     let tcp = TcpStream::connect(&address)
@@ -591,6 +599,7 @@ async fn connect_once(
                             }
                             if !ready {
                                 ready = true;
+                                CLIENT_READY_ONCE.store(true, std::sync::atomic::Ordering::SeqCst);
                                 ipc::client_state(true, true, None);
                                 clipboard::request_force_refresh();
                                 log(&format!("client: ready options={options:?}"));
