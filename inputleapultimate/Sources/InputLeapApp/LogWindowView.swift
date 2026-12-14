@@ -6,21 +6,23 @@ struct LogWindowView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            ScrollView([.horizontal, .vertical]) {
-                Text(model.logText)
-                    .font(.system(.body, design: .monospaced))
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: true, vertical: true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(5)
+            GlassCard(cornerRadius: 12) {
+                ScrollView([.horizontal, .vertical]) {
+                    Text(model.logText)
+                        .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: true, vertical: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(6)
+                }
             }
-            .background(Color(nsColor: .textBackgroundColor))
-            .overlay(Rectangle().stroke(Color(nsColor: .separatorColor)))
 
             HStack {
                 Spacer()
                 Button("Clear Log") { model.logText = "" }
+                    .glassButtonStyle()
                 Button("Hide") { dismiss() }
+                    .glassButtonStyle()
             }
         }
         .padding(10)

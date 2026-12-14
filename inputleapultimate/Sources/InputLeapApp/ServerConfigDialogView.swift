@@ -38,15 +38,18 @@ struct ServerConfigDialogView: View {
             HStack(spacing: 6) {
                 Spacer()
                 Button("Cancel") { isPresented = false }
+                    .glassButtonStyle()
                 Button("OK") {
                     model.applyServerConfiguration(draft)
                     isPresented = false
                 }
                 .keyboardShortcut(.defaultAction)
+                .glassButtonStyle(prominent: true)
             }
         }
         .padding(8)
         .frame(width: 816, height: 545)
+        .groupBoxStyle(GlassGroupBoxStyle())
         .alert(AppLocalization.text(editorTitle, language: model.settings.language), isPresented: editorPresented) {
             TextField("", text: $editorText)
             Button("Cancel", role: .cancel) { editor = nil }
@@ -58,14 +61,14 @@ struct ServerConfigDialogView: View {
     private var screensTab: some View {
         VStack(spacing: 6) {
             HStack {
-                VStack(spacing: 2) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 36))
-                    Text("Trash").font(.caption)
+                GlassCard(cornerRadius: 10) {
+                    VStack(spacing: 2) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 36))
+                        Text("Trash").font(.caption)
+                    }
+                    .frame(width: 76, height: 64)
                 }
-                .frame(width: 76, height: 64)
-                .background(Color(nsColor: .controlBackgroundColor))
-                .overlay(Rectangle().stroke(Color(nsColor: .separatorColor)))
                 .help("Drag a screen from the grid to the trashcan to remove it.")
                 .dropDestination(for: String.self) { items, _ in
                     guard let token = items.first, token.hasPrefix("screen:") else { return false }
@@ -78,31 +81,31 @@ struct ServerConfigDialogView: View {
                     .multilineTextAlignment(.center)
                 Spacer()
 
-                VStack(spacing: 2) {
-                    Image(systemName: "display")
-                        .font(.system(size: 36))
-                    Text("New Screen").font(.caption)
+                GlassCard(cornerRadius: 10) {
+                    VStack(spacing: 2) {
+                        Image(systemName: "display")
+                            .font(.system(size: 36))
+                        Text("New Screen").font(.caption)
+                    }
+                    .frame(width: 76, height: 64)
                 }
-                .frame(width: 76, height: 64)
-                .background(Color(nsColor: .controlBackgroundColor))
-                .overlay(Rectangle().stroke(Color(nsColor: .separatorColor)))
                 .help("Drag this button to the grid to add a new screen.")
                 .draggable("new-screen")
             }
 
-            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-                ForEach(0..<3, id: \.self) { row in
-                    GridRow {
-                        ForEach(0..<5, id: \.self) { column in
-                            screenCell(row: row, column: column)
+            GlassCard(cornerRadius: 12) {
+                Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                    ForEach(0..<3, id: \.self) { row in
+                        GridRow {
+                            ForEach(0..<5, id: \.self) { column in
+                                screenCell(row: row, column: column)
+                            }
                         }
                     }
                 }
+                .padding(6)
+                .frame(maxWidth: .infinity, minHeight: 273, maxHeight: 273)
             }
-            .padding(6)
-            .frame(maxWidth: .infinity, minHeight: 273, maxHeight: 273)
-            .background(Color(nsColor: .textBackgroundColor))
-            .overlay(Rectangle().stroke(Color(nsColor: .separatorColor)))
 
             Text("Drag new screens to the grid or move existing ones around.\nDrag a screen to the trashcan to delete it.\nDouble click on a screen to edit its settings.")
                 .multilineTextAlignment(.center)
@@ -122,13 +125,16 @@ struct ServerConfigDialogView: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Button("New") { begin(.newHotkey, text: "") }
+                            .glassButtonStyle()
                         Button("Edit") {
                             guard let id = selectedHotkey, let hotkey = draft.hotkeys.first(where: { $0.id == id }) else { return }
                             begin(.editHotkey(id), text: hotkey.key)
                         }
                         .disabled(selectedHotkey == nil)
+                        .glassButtonStyle()
                         Button("Remove") { removeSelectedHotkey() }
                             .disabled(selectedHotkey == nil)
+                            .glassButtonStyle()
                         Spacer()
                     }
                     .frame(width: 76)
@@ -151,14 +157,17 @@ struct ServerConfigDialogView: View {
                             begin(.newAction(id), text: "")
                         }
                         .disabled(selectedHotkey == nil)
+                        .glassButtonStyle()
                         Button("Edit") {
                             guard let id = selectedHotkey, let index = selectedAction,
                                   let hotkey = selectedHotkeyValue, hotkey.actions.indices.contains(index) else { return }
                             begin(.editAction(hotkey: id, index: index), text: hotkey.actions[index])
                         }
                         .disabled(selectedAction == nil)
+                        .glassButtonStyle()
                         Button("Remove") { removeSelectedAction() }
                             .disabled(selectedAction == nil)
+                            .glassButtonStyle()
                         Spacer()
                     }
                     .frame(width: 76)
@@ -263,7 +272,7 @@ struct ServerConfigDialogView: View {
     private func cellContents(_ name: String?) -> some View {
         ZStack {
             Rectangle()
-                .fill(name == nil ? Color(nsColor: .windowBackgroundColor) : Color.accentColor.opacity(0.13))
+                .fill(name == nil ? Color.primary.opacity(0.04) : Color.accentColor.opacity(0.16))
             Rectangle()
                 .stroke(name == nil ? Color(nsColor: .separatorColor) : Color.accentColor)
             if let name {

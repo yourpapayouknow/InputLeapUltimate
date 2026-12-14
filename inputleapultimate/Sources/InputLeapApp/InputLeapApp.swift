@@ -11,9 +11,9 @@ struct InputLeapSwiftApp: App {
         Window("InputLeap", id: "main") {
             MainWindowView(model: model)
                 .environment(\.locale, AppLocalization.locale(for: model.settings.language))
+                .glassWindowChrome()
         }
-        .windowStyle(.titleBar)
-        .windowResizability(.contentSize)
+        .defaultSize(width: 480, height: 407)
         .commands {
             InputLeapCommands(model: model)
         }
@@ -21,6 +21,7 @@ struct InputLeapSwiftApp: App {
         Window("Log - InputLeap", id: "log") {
             LogWindowView(model: model)
                 .environment(\.locale, AppLocalization.locale(for: model.settings.language))
+                .glassWindowChrome()
         }
         .defaultSize(width: 800, height: 371)
 

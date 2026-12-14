@@ -42,6 +42,7 @@ struct AboutDialogView: View {
                 Spacer()
                 Button("Ok") { isPresented = false }
                     .keyboardShortcut(.defaultAction)
+                    .glassButtonStyle(prominent: true)
             }
         }
         .padding(14)

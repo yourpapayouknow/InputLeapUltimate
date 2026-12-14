@@ -114,6 +114,7 @@ struct MainWindowView: View {
                     model.showServerConfig = true
                 }
                 .disabled(model.serverConfigType != .internalConfig)
+                .glassButtonStyle()
                 .padding(.leading, 22)
 
                 NativeRadioButton(title: "Use existing configuration:", selection: configType, value: .externalConfig)
@@ -125,6 +126,7 @@ struct MainWindowView: View {
                         model.chooseConfigFile()
                     }
                     .disabled(model.serverConfigType != .externalConfig)
+                    .glassButtonStyle()
                 }
                 .padding(.leading, 22)
             }
@@ -134,6 +136,7 @@ struct MainWindowView: View {
             Toggle("Server (share this computer's mouse and keyboard):", isOn: serverSelected)
                 .toggleStyle(.checkbox)
         }
+        .groupBoxStyle(GlassGroupBoxStyle())
     }
 
     private var clientGroup: some View {
@@ -175,33 +178,35 @@ struct MainWindowView: View {
             Toggle("Client (use another computer's mouse and keyboard):", isOn: clientSelected)
                 .toggleStyle(.checkbox)
         }
+        .groupBoxStyle(GlassGroupBoxStyle())
     }
 
     private var fingerprintSection: some View {
-        DisclosureGroup {
-            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
-                GridRow {
-                    Text("SHA256:")
+        GlassCard(cornerRadius: 14) {
+            DisclosureGroup {
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
+                    GridRow {
+                        Text("SHA256:")
+                        Text(model.sslFingerprint)
+                            .font(.system(.body, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    GridRow {
+                        Text("SHA1 (deprecated, compare to old clients and servers only):")
+                            .gridCellColumns(2)
+                    }
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                HStack(spacing: 4) {
+                    Text("SSL Fingerprint:")
                     Text(model.sslFingerprint)
                         .font(.system(.body, design: .monospaced))
-                        .textSelection(.enabled)
-                }
-                GridRow {
-                    Text("SHA1 (deprecated, compare to old clients and servers only):")
-                        .gridCellColumns(2)
+                        .lineLimit(1)
                 }
             }
-            .padding(6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background)
-            .overlay(Rectangle().stroke(.separator))
-        } label: {
-            HStack(spacing: 4) {
-                Text("SSL Fingerprint:")
-                Text(model.sslFingerprint)
-                    .font(.system(.body, design: .monospaced))
-                    .lineLimit(1)
-            }
+            .padding(10)
         }
         .disabled(model.sslFingerprint.isEmpty)
     }
@@ -218,9 +223,11 @@ struct MainWindowView: View {
                 model.reload()
             }
             .disabled(!model.isActive)
+            .glassButtonStyle()
             Button(AppLocalization.text(model.isActive ? "Stop" : "Start", language: model.settings.language)) {
                 model.toggleStartStop()
             }
+            .glassButtonStyle(prominent: !model.isActive)
         }
     }
 }

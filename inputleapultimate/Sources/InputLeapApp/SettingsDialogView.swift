@@ -88,6 +88,7 @@ struct SettingsDialogView: View {
                         HStack(spacing: 6) {
                             TextField("", text: $fileTransferDestination)
                             Button("Browse...") { chooseFileTransferFolder() }
+                                .glassButtonStyle()
                         }
                     }
                 }
@@ -113,6 +114,7 @@ struct SettingsDialogView: View {
                                 .disabled(!draft.logToFile)
                             Button("Browse...") { chooseLogFile() }
                                 .disabled(!draft.logToFile)
+                                .glassButtonStyle()
                         }
                     }
                 }
@@ -122,6 +124,7 @@ struct SettingsDialogView: View {
             HStack(spacing: 6) {
                 Spacer()
                 Button("Cancel") { isPresented = false }
+                    .glassButtonStyle()
                 Button("OK") {
                     draft.port = min(max(draft.port, 0), 65_535)
                     model.applySettings(draft)
@@ -132,11 +135,13 @@ struct SettingsDialogView: View {
                     isPresented = false
                 }
                 .keyboardShortcut(.defaultAction)
+                .glassButtonStyle(prominent: true)
             }
         }
         .padding(10)
         .frame(width: 400)
         .environment(\.locale, AppLocalization.locale(for: draft.language))
+        .groupBoxStyle(GlassGroupBoxStyle())
     }
 
     private func chooseLogFile() {
