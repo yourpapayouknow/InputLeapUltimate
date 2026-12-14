@@ -60,11 +60,10 @@ public final class MacOSPasteboardManager {
         return false
     }
 
-    // 读取剪贴板快照并优先保留图像数据。
+    // 读取剪贴板快照：文件优先，只有没有文件 URL 时才取图像。
     public func readSnapshot() -> MacOSPasteboardSnapshot {
-        let image = readImage()
         let fileURLs: [URL]
-        if image == nil, pasteboard.availableType(from: [Self.lazyFileMarker]) == nil {
+        if pasteboard.availableType(from: [Self.lazyFileMarker]) == nil {
             let objects = pasteboard.readObjects(
                 forClasses: [NSURL.self],
                 options: [.urlReadingFileURLsOnly: true]
@@ -73,6 +72,7 @@ public final class MacOSPasteboardManager {
         } else {
             fileURLs = []
         }
+        let image = fileURLs.isEmpty ? readImage() : nil
         return MacOSPasteboardSnapshot(
             text: pasteboard.string(forType: .string),
             fileURLs: fileURLs,

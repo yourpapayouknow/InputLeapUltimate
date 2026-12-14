@@ -160,7 +160,7 @@ struct PlatformTests {
         #expect(finishCount == 1)
     }
 
-    // 验证混合剪贴板优先识别图像并完成回环。
+    // 验证纯图像剪贴板完成回环。
     @Test @MainActor func testImagePasteboardRoundTrip() throws {
         let pasteboard = NSPasteboard(
             name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
@@ -186,9 +186,7 @@ struct PlatformTests {
         pixels[2] = 0
         pixels[3] = 255
         let tiff = try #require(representation.representation(using: .tiff, properties: [:]))
-        let sourceURL = URL(fileURLWithPath: "/tmp/wechat-image.jpg")
         let copiedItem = NSPasteboardItem()
-        copiedItem.setString(sourceURL.absoluteString, forType: .fileURL)
         copiedItem.setData(tiff, forType: .tiff)
         #expect(pasteboard.writeObjects([copiedItem]))
 
@@ -202,6 +200,26 @@ struct PlatformTests {
         #expect(png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]))
         #expect(manager.setImage(.png(png)))
         #expect(pasteboard.data(forType: .png) == png)
+    }
+
+    // 验证混合剪贴板优先识别文件。
+    @Test @MainActor func testMixedPasteboardPrefersFiles() throws {
+        let pasteboard = NSPasteboard(
+            name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
+        )
+        pasteboard.clearContents()
+        defer { pasteboard.releaseGlobally() }
+
+        let sourceURL = URL(fileURLWithPath: "/tmp/wechat-image.jpg")
+        let copiedItem = NSPasteboardItem()
+        copiedItem.setString(sourceURL.absoluteString, forType: .fileURL)
+        copiedItem.setData(Data([137, 80, 78, 71]), forType: .tiff)
+        #expect(pasteboard.writeObjects([copiedItem]))
+
+        let manager = MacOSPasteboardManager(pasteboard: pasteboard)
+        let snapshot = manager.readSnapshot()
+        #expect(snapshot.fileURLs == [sourceURL])
+        #expect(snapshot.image == nil)
     }
 
     @Test @MainActor func testFinishedLazyProviderCannotResolveAgain() {
