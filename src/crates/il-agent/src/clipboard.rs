@@ -510,17 +510,7 @@ fn read_clipboard(png_format: u32) -> Result<Option<LocalClipboard>> {
         ));
     }
 
-    /* 图片优先：截屏工具会同时放图片和文件列表，按用户直觉应作为图片粘贴。 */
-    if let Some(image) = image {
-        return Ok(Some(LocalClipboard {
-            snapshot: ClipboardSnapshot {
-                text,
-                file_offer: None,
-                image: Some(image),
-            },
-            files: None,
-        }));
-    }
+    /* 文件优先：复制实体图片文件时系统会同时放文件 URL 和图标预览图，应按文件处理。 */
     if let Some(paths) = files {
         if let Some(local) = local_file_offer(&paths) {
             return Ok(Some(LocalClipboard {
@@ -532,6 +522,16 @@ fn read_clipboard(png_format: u32) -> Result<Option<LocalClipboard>> {
                 files: Some(local),
             }));
         }
+    }
+    if let Some(image) = image {
+        return Ok(Some(LocalClipboard {
+            snapshot: ClipboardSnapshot {
+                text,
+                file_offer: None,
+                image: Some(image),
+            },
+            files: None,
+        }));
     }
     if let Some(text) = text {
         return Ok(Some(LocalClipboard {
