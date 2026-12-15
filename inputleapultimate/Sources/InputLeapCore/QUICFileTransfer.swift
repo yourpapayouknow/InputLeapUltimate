@@ -382,10 +382,21 @@ public final class QUICFileTransferSender: @unchecked Sendable {
 
 }
 
+public enum QUICFileTransferReceiverEvent: Sendable {
+    case listening(port: UInt16)
+    case restarting(reason: String)
+    case failed(reason: String)
+}
+
 public final class QUICFileTransferReceiver: @unchecked Sendable {
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "inputleap.quic.receiver")
     private var isRunning = false
+    private var listenerReady = false
+    private var listenerPort: UInt16 = 24801
+    private var restartAttempt = 0
+    private var restartWorkItem: DispatchWorkItem?
+    private var healthTimer: DispatchSourceTimer?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var transferTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     private let destinationDirectory: URL
@@ -393,6 +404,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
     private let maximumFileSize: UInt64
     private let identity: ControlTLSIdentity
     private let trustedPeerCertificateSHA256: [Data]
+    private let onEvent: @Sendable (QUICFileTransferReceiverEvent) -> Void
     private let onFileReceived: @Sendable (UUID?, URL) -> Void
 
     public init(
@@ -401,6 +413,7 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         maximumFileSize: UInt64 = 256 * 1024 * 1024,
         identity: ControlTLSIdentity,
         trustedPeerCertificateSHA256: [Data],
+        onEvent: @escaping @Sendable (QUICFileTransferReceiverEvent) -> Void = { _ in },
         onFileReceived: @escaping @Sendable (UUID?, URL) -> Void = { _, _ in }
     ) throws {
         self.destinationDirectory = destinationDirectory
@@ -408,37 +421,40 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         self.maximumFileSize = maximumFileSize
         self.identity = identity
         self.trustedPeerCertificateSHA256 = try validatedQUICCertificateFingerprints(trustedPeerCertificateSHA256)
+        self.onEvent = onEvent
         self.onFileReceived = onFileReceived
     }
 
     public func start(port: UInt16 = 24801) throws {
-        let quicOptions = makeFileTransferQUICOptions()
-        let secOptions = quicOptions.securityProtocolOptions
-        try configureQUICMutualTLS(
-            secOptions,
-            identity: identity,
-            trustedPeerCertificateSHA256: trustedPeerCertificateSHA256,
-            queue: queue
-        )
-
-        let params = NWParameters(quic: quicOptions)
-        let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24801
-        let listener = try NWListener(using: params, on: endpointPort)
         queue.sync {
-            self.listener = listener
-            isRunning = true
+            self.listenerPort = port
+            self.isRunning = true
+            self.listenerReady = false
+            self.restartAttempt = 0
         }
-
-        listener.newConnectionHandler = { [weak self] conn in
-            self?.handleConnection(conn)
+        let listener: NWListener
+        do {
+            listener = try makeListener(port: port)
+        } catch {
+            queue.sync { self.isRunning = false }
+            throw error
         }
-
-        listener.start(queue: queue)
+        queue.sync {
+            self.installListener(listener)
+            self.startHealthTimer()
+        }
     }
 
     public func stop() {
-        let work = queue.sync {
+        let work = queue.sync { () -> ([NWConnection], [Task<Void, Never>]) in
             isRunning = false
+            listenerReady = false
+            restartWorkItem?.cancel()
+            restartWorkItem = nil
+            healthTimer?.cancel()
+            healthTimer = nil
+            listener?.stateUpdateHandler = nil
+            listener?.newConnectionHandler = nil
             listener?.cancel()
             listener = nil
             let work = (Array(connections.values), Array(transferTasks.values))
@@ -448,6 +464,96 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
         }
         work.1.forEach { $0.cancel() }
         work.0.forEach { $0.cancel() }
+    }
+
+    private func makeListener(port: UInt16) throws -> NWListener {
+        let quicOptions = makeFileTransferQUICOptions()
+        let secOptions = quicOptions.securityProtocolOptions
+        try configureQUICMutualTLS(
+            secOptions,
+            identity: identity,
+            trustedPeerCertificateSHA256: trustedPeerCertificateSHA256,
+            queue: queue
+        )
+        let params = NWParameters(quic: quicOptions)
+        let endpointPort = NWEndpoint.Port(rawValue: port) ?? 24801
+        return try NWListener(using: params, on: endpointPort)
+    }
+
+    private func installListener(_ listener: NWListener) {
+        self.listener = listener
+        listener.newConnectionHandler = { [weak self] conn in
+            self?.handleConnection(conn)
+        }
+        listener.stateUpdateHandler = { [weak self, weak listener] state in
+            guard let self, let listener, self.listener === listener else { return }
+            switch state {
+            case .ready:
+                self.listenerReady = true
+                self.restartAttempt = 0
+                self.restartWorkItem?.cancel()
+                self.restartWorkItem = nil
+                self.onEvent(.listening(port: self.listenerPort))
+            case .failed(let error):
+                self.onEvent(.failed(reason: error.localizedDescription))
+                self.scheduleRestart(reason: "listener failed: \(error.localizedDescription)")
+            case .waiting(let error):
+                self.scheduleRestart(
+                    reason: "listener waiting: \(error.localizedDescription)",
+                    delay: 3
+                )
+            case .cancelled:
+                if self.isRunning {
+                    self.scheduleRestart(reason: "listener cancelled")
+                }
+            default:
+                break
+            }
+        }
+        listener.start(queue: queue)
+    }
+
+    private func scheduleRestart(reason: String, delay: TimeInterval? = nil) {
+        guard isRunning, restartWorkItem == nil else { return }
+        listenerReady = false
+        let isFirstAttempt = restartAttempt == 0
+        let backoff = min(0.3 * pow(2.0, Double(restartAttempt)), 5.0)
+        let wait = delay ?? backoff
+        restartAttempt += 1
+        if isFirstAttempt {
+            onEvent(.restarting(reason: reason))
+        }
+        let oldListener = listener
+        listener = nil
+        oldListener?.stateUpdateHandler = nil
+        oldListener?.newConnectionHandler = nil
+        oldListener?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.restartWorkItem = nil
+            guard self.isRunning else { return }
+            do {
+                let listener = try self.makeListener(port: self.listenerPort)
+                self.installListener(listener)
+            } catch {
+                self.onEvent(.failed(reason: "listener restart failed: \(error.localizedDescription)"))
+                self.scheduleRestart(reason: "listener restart failed")
+            }
+        }
+        restartWorkItem = item
+        queue.asyncAfter(deadline: .now() + wait, execute: item)
+    }
+
+    private func startHealthTimer() {
+        healthTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 5, repeating: 5)
+        timer.setEventHandler { [weak self] in
+            guard let self, self.isRunning, !self.listenerReady, self.restartWorkItem == nil else { return }
+            self.scheduleRestart(reason: "listener watchdog")
+        }
+        timer.resume()
+        healthTimer = timer
     }
 
     private func handleConnection(_ conn: NWConnection) {

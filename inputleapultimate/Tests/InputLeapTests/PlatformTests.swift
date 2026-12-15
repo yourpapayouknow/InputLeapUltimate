@@ -119,7 +119,7 @@ struct PlatformTests {
         ) == .synchronous)
     }
 
-    @Test @MainActor func testFilePasteboardDetectionAndLazyResolution() throws {
+    @Test @MainActor func testFilePasteboardDetectionAndPublish() throws {
         let pasteboard = NSPasteboard(
             name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
         )
@@ -136,28 +136,15 @@ struct PlatformTests {
         #expect(copiedSnapshot.text == "source.txt")
         #expect(copiedSnapshot.fileURLs == [sourceURL])
 
-        var resolutionCount = 0
-        var finishCount = 0
         let receivedURL = URL(fileURLWithPath: "/tmp/received.txt")
-        #expect(manager.setLazyFileURLs([
-            MacOSLazyFile(
-                resolve: {
-                    resolutionCount += 1
-                    return receivedURL
-                },
-                didFinish: {
-                    finishCount += 1
-                }
-            ),
-        ]))
-        #expect(resolutionCount == 0)
-        #expect(manager.readSnapshot().fileURLs.isEmpty)
+        #expect(manager.setFileURLs([receivedURL]))
+        let snapshot = manager.readSnapshot()
+        #expect(snapshot.fileURLs == [receivedURL])
+        #expect(snapshot.fileURLs.first?.lastPathComponent == "received.txt")
+        #expect(!manager.hasChanged())
 
-        let item = try #require(pasteboard.pasteboardItems?.first)
-        #expect(item.string(forType: .fileURL) == receivedURL.absoluteString)
-        #expect(resolutionCount == 1)
         manager.setText("replacement")
-        #expect(finishCount == 1)
+        #expect(manager.readSnapshot().text == "replacement")
     }
 
     // 验证纯图像剪贴板完成回环。
@@ -220,34 +207,6 @@ struct PlatformTests {
         let snapshot = manager.readSnapshot()
         #expect(snapshot.fileURLs == [sourceURL])
         #expect(snapshot.image == nil)
-    }
-
-    @Test @MainActor func testFinishedLazyProviderCannotResolveAgain() {
-        let pasteboard = NSPasteboard(
-            name: NSPasteboard.Name("InputLeapTests.\(UUID().uuidString)")
-        )
-        pasteboard.clearContents()
-        defer { pasteboard.releaseGlobally() }
-
-        var resolutionCount = 0
-        var finishCount = 0
-        let provider = LazyFileURLProvider(file: MacOSLazyFile(
-            resolve: {
-                resolutionCount += 1
-                return URL(fileURLWithPath: "/tmp/stale.txt")
-            },
-            didFinish: {
-                finishCount += 1
-            }
-        ))
-        let staleItem = NSPasteboardItem()
-
-        provider.pasteboardFinishedWithDataProvider(pasteboard)
-        provider.pasteboard(pasteboard, item: staleItem, provideDataForType: .fileURL)
-
-        #expect(resolutionCount == 0)
-        #expect(finishCount == 1)
-        #expect(staleItem.string(forType: .fileURL) == nil)
     }
 
     @Test func testNativeFolderZIPRoundTripAndTraversalValidation() async throws {

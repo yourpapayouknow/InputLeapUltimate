@@ -143,7 +143,9 @@ final class AppModel: ObservableObject {
     private let pasteboardManager: MacOSPasteboardManager
     private var clipboardSettleDeadline: Date?
     private var clipboardItemSnapshot: Int?
-    private let lazyFilePasteCoordinator = LazyFilePasteCoordinator()
+    private let incomingFileOffers = IncomingFileOfferCoordinator()
+    private var incomingFileOfferRoute: ClipboardRoute?
+    private var incomingFileOfferChangeCount: Int?
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
     private var fileTransferReceiver: QUICFileTransferReceiver?
@@ -448,6 +450,7 @@ final class AppModel: ObservableObject {
         startTask?.cancel()
         startTask = nil
         cancelAllFileTransferTasks()
+        cancelIncomingFileOffer(notifyPeer: false, reason: "session stopped")
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
         switch activeRole {
@@ -517,6 +520,7 @@ final class AppModel: ObservableObject {
         switch state {
         case .disconnected:
             cancelAllFileTransferTasks()
+            cancelIncomingFileOffer(notifyPeer: false, reason: "session ended")
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
             activeRole = nil
@@ -543,6 +547,7 @@ final class AppModel: ObservableObject {
             refreshFileTransferReceiver()
         case .failed(let message):
             cancelAllFileTransferTasks()
+            cancelIncomingFileOffer(notifyPeer: false, reason: "session failed")
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
             activeRole = nil
@@ -556,14 +561,7 @@ final class AppModel: ObservableObject {
     }
 
     private func configureClientEngineCallback() {
-        let lazyFilePasteCoordinator = lazyFilePasteCoordinator
         clientEngine.onStateChanged = { [weak self] state in
-            switch state {
-            case .disconnected, .connecting, .failed:
-                lazyFilePasteCoordinator.cancelAll()
-            default:
-                break
-            }
             Task { @MainActor in self?.handleSessionState(state, source: .client) }
         }
         clientEngine.onClipboardSnapshot = { [weak self] snapshot in
@@ -574,9 +572,6 @@ final class AppModel: ObservableObject {
             }
         }
         clientEngine.onFileClipboardMessage = { [weak self] message in
-            if case .cancel(let request) = message {
-                lazyFilePasteCoordinator.cancel(request)
-            }
             Task { @MainActor in
                 guard let self else { return }
                 let host = self.serverIP.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -586,14 +581,7 @@ final class AppModel: ObservableObject {
     }
 
     private func configureServerEngineCallback() {
-        let lazyFilePasteCoordinator = lazyFilePasteCoordinator
         serverEngine.onStateChanged = { [weak self] state in
-            switch state {
-            case .disconnected, .connecting, .failed:
-                lazyFilePasteCoordinator.cancelAll()
-            default:
-                break
-            }
             Task { @MainActor in self?.handleSessionState(state, source: .server) }
         }
         serverEngine.onClipboardSnapshot = { [weak self] snapshot, peer in
@@ -602,17 +590,15 @@ final class AppModel: ObservableObject {
             }
         }
         serverEngine.onFileClipboardMessage = { [weak self] message, peer in
-            if case .cancel(let request) = message {
-                lazyFilePasteCoordinator.cancel(request)
-            }
             Task { @MainActor in
                 self?.handleFileClipboardMessage(message, from: .server(peer))
             }
         }
         serverEngine.onClipboardPeerDisconnected = { [weak self] _ in
-            lazyFilePasteCoordinator.cancelAll()
             Task { @MainActor in
-                self?.cancelAllFileTransferTasks()
+                guard let self else { return }
+                self.cancelIncomingFileOffer(notifyPeer: false, reason: "peer disconnected")
+                self.cancelAllFileTransferTasks()
             }
         }
     }
@@ -632,34 +618,27 @@ final class AppModel: ObservableObject {
                 delayedCacheDirectory: Self.incomingFileTransferCacheDirectory,
                 identity: security.identity,
                 trustedPeerCertificateSHA256: security.trustedFingerprints,
-                onFileReceived: { [lazyFilePasteCoordinator] transferID, url in
-                    guard let transferID,
-                          let item = lazyFilePasteCoordinator.item(for: transferID),
-                          item.kind == .directory else {
-                        lazyFilePasteCoordinator.complete(transferID: transferID, url: url)
-                        return
-                    }
-                    Task.detached {
-                        do {
-                            let extractedURL = try await MacOSFolderArchive.extractZIP(
-                                at: url,
-                                into: url.deletingLastPathComponent()
-                                    .appendingPathComponent("expanded", isDirectory: true),
-                                expectedDirectoryName: item.name
-                            )
-                            lazyFilePasteCoordinator.complete(
-                                transferID: transferID,
-                                url: extractedURL
-                            )
-                        } catch {
-                            lazyFilePasteCoordinator.fail(transferID: transferID)
+                onEvent: { [weak self] event in
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        switch event {
+                        case .listening(let port):
+                            self.appendLog("INFO", "File transfer receiver is listening on port \(port).")
+                        case .restarting(let reason):
+                            self.appendLog("WARNING", "File transfer receiver restarting: \(reason)")
+                        case .failed(let reason):
+                            self.appendLog("WARNING", "File transfer receiver error: \(reason)")
                         }
+                    }
+                },
+                onFileReceived: { [weak self] transferID, url in
+                    Task { @MainActor [weak self] in
+                        self?.handleIncomingFileReceived(transferID: transferID, url: url)
                     }
                 }
             )
             try receiver.start()
             fileTransferReceiver = receiver
-            appendLog("INFO", "File transfer receiver is listening on port 24801.")
         } catch {
             appendLog("WARNING", "File transfer receiver unavailable: \(error.localizedDescription)")
         }
@@ -681,12 +660,14 @@ final class AppModel: ObservableObject {
         clipboardMonitorTask = nil
         cancelDelayedFileTransferTasks()
         localFileOffers.removeAll()
-        lazyFilePasteCoordinator.cancelAll()
+        cancelIncomingFileOffer(notifyPeer: false, reason: "monitoring stopped")
     }
 
     private func pollClipboard() {
         guard runState == .running else { return }
+        applyIncomingFileActions(incomingFileOffers.expire())
         if pasteboardManager.hasChanged() {
+            cancelIncomingFileOffer(notifyPeer: true, reason: "local clipboard changed")
             /* 落定去抖：粘贴板写入可能是渐进的（外部脚本/大量文件），延迟 400ms 再读，
              * 避免只播报部分条目。 */
             clipboardSettleDeadline = Date().addingTimeInterval(0.6)
@@ -710,7 +691,6 @@ final class AppModel: ObservableObject {
         }
 
         localFileOffers.removeAll()
-        lazyFilePasteCoordinator.retireUnrequested()
         let before = pasteboardManager.currentChangeCount()
         let snapshot = pasteboardManager.readSnapshot()
         if pasteboardManager.currentChangeCount() != before {
@@ -923,9 +903,9 @@ final class AppModel: ObservableObject {
             receiveRemoteFileOffer(offer, from: route)
             return
         }
+        cancelIncomingFileOffer(notifyPeer: true, reason: "superseded by clipboard update")
         if let image = snapshot.image {
             localFileOffers.removeAll()
-            lazyFilePasteCoordinator.retireUnrequested()
             let platformImage: MacOSPasteboardImage = switch image {
             case .bitmap(let data): .bitmap(data)
             case .png(let data): .png(data)
@@ -935,7 +915,6 @@ final class AppModel: ObservableObject {
         }
         guard let text = snapshot.text else { return }
         localFileOffers.removeAll()
-        lazyFilePasteCoordinator.retireUnrequested()
         pasteboardManager.setText(text)
     }
 
@@ -955,7 +934,9 @@ final class AppModel: ObservableObject {
             sendRequestedFiles(request, to: route)
         case .cancel(let request):
             cancelDelayedFileTransferTasks(request.itemIDs)
-            lazyFilePasteCoordinator.cancel(request)
+            applyIncomingFileActions(
+                incomingFileOffers.cancel(offerID: request.offerID, itemIDs: request.itemIDs)
+            )
         }
     }
 
@@ -973,25 +954,111 @@ final class AppModel: ObservableObject {
         from route: ClipboardRoute
     ) {
         localFileOffers.removeAll()
-        let resolvers: [MacOSLazyFile]
+        if incomingFileOffers.hasActiveOffer {
+            cancelIncomingFileOffer(notifyPeer: true, reason: "superseded by new offer")
+        }
+        incomingFileOfferRoute = route
+        incomingFileOfferChangeCount = pasteboardManager.currentChangeCount()
+        applyIncomingFileActions(incomingFileOffers.start(offer: offer))
+        if incomingFileOffers.hasActiveOffer {
+            appendLog("INFO", "Receiving \(offer.items.count) item(s) for paste.")
+        }
+    }
+
+    private func applyIncomingFileActions(
+        _ actions: [IncomingFileOfferCoordinator.Action],
+        notifyPeer: Bool = true
+    ) {
+        for action in actions {
+            switch action {
+            case .request(let request):
+                if notifyPeer {
+                    sendFileClipboardMessage(.request(request), to: incomingFileOfferRoute)
+                }
+            case .cancel(let request):
+                if notifyPeer {
+                    sendFileClipboardMessage(.cancel(request), to: incomingFileOfferRoute)
+                }
+            case .publish(let urls):
+                publishIncomingFiles(urls)
+            case .drop(let reason):
+                incomingFileOfferRoute = nil
+                incomingFileOfferChangeCount = nil
+                appendLog("WARNING", "Incoming files dropped: \(reason).")
+            }
+        }
+    }
+
+    private func cancelIncomingFileOffer(notifyPeer: Bool, reason: String) {
+        applyIncomingFileActions(
+            incomingFileOffers.cancelAll(reason: reason),
+            notifyPeer: notifyPeer
+        )
+    }
+
+    private func sendFileClipboardMessage(
+        _ message: FileClipboardMessage,
+        to route: ClipboardRoute?
+    ) {
+        guard let route else { return }
         switch route {
         case .client:
-            let clientEngine = clientEngine
-            resolvers = lazyFilePasteCoordinator.install(offer: offer) {
-                try? clientEngine.sendFileClipboard(.request($0))
-            }
+            try? clientEngine.sendFileClipboard(message)
         case .server(let peer):
-            let serverEngine = serverEngine
-            resolvers = lazyFilePasteCoordinator.install(offer: offer) {
-                try? serverEngine.sendFileClipboard(.request($0), to: peer)
-            }
+            try? serverEngine.sendFileClipboard(message, to: peer)
         }
+    }
 
-        guard pasteboardManager.setLazyFileURLs(resolvers) else {
-            lazyFilePasteCoordinator.retireUnrequested()
+    private func publishIncomingFiles(_ urls: [URL]) {
+        defer {
+            incomingFileOfferRoute = nil
+            incomingFileOfferChangeCount = nil
+        }
+        guard let expected = incomingFileOfferChangeCount,
+              pasteboardManager.currentChangeCount() == expected else {
+            appendLog("WARNING", "Incoming files dropped: clipboard changed while receiving.")
             return
         }
-        appendLog("INFO", "Received \(offer.items.count) item(s) for delayed paste.")
+        if pasteboardManager.setFileURLs(urls) {
+            appendLog("INFO", "Received \(urls.count) file(s) ready to paste.")
+        } else {
+            appendLog("WARNING", "Could not publish received files to clipboard.")
+        }
+    }
+
+    private func handleIncomingFileReceived(transferID: UUID?, url: URL) {
+        guard let transferID,
+              let item = incomingFileOffers.item(for: transferID) else { return }
+        if item.kind == .directory {
+            let expectedName = item.name
+            Task.detached { [weak self] in
+                do {
+                    let extractedURL = try await MacOSFolderArchive.extractZIP(
+                        at: url,
+                        into: url.deletingLastPathComponent()
+                            .appendingPathComponent("expanded", isDirectory: true),
+                        expectedDirectoryName: expectedName
+                    )
+                    await self?.completeIncomingFile(transferID: transferID, url: extractedURL)
+                } catch {
+                    await self?.failIncomingFile(transferID: transferID, reason: "folder extraction failed")
+                }
+            }
+        } else {
+            completeIncomingFile(transferID: transferID, url: url)
+        }
+    }
+
+    private func completeIncomingFile(transferID: UUID, url: URL) {
+        applyIncomingFileActions(
+            incomingFileOffers.complete(itemID: transferID, url: url)
+        )
+    }
+
+    private func failIncomingFile(transferID: UUID, reason: String) {
+        applyIncomingFileActions(
+            incomingFileOffers.fail(itemID: transferID, reason: reason)
+        )
     }
 
     private func sendRequestedFiles(

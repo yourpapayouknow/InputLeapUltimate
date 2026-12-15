@@ -12,26 +12,11 @@ public enum MacOSPasteboardImage: Equatable, Sendable {
     case png(Data)
 }
 
-public struct MacOSLazyFile {
-    public let resolve: () -> URL?
-    public let didFinish: () -> Void
-
-    public init(
-        resolve: @escaping () -> URL?,
-        didFinish: @escaping () -> Void
-    ) {
-        self.resolve = resolve
-        self.didFinish = didFinish
-    }
-}
-
 public final class MacOSPasteboardManager {
-    private static let lazyFileMarker = NSPasteboard.PasteboardType("org.inputleap.lazy-file")
     private static let bitmapType = NSPasteboard.PasteboardType("com.microsoft.bmp")
 
     private let pasteboard: NSPasteboard
     private var lastChangeCount: Int
-    private var lazyFileProviders: [LazyFileURLProvider] = []
 
     public init(pasteboard: NSPasteboard = .general) {
         self.pasteboard = pasteboard
@@ -62,16 +47,11 @@ public final class MacOSPasteboardManager {
 
     // 读取剪贴板快照：文件优先，只有没有文件 URL 时才取图像。
     public func readSnapshot() -> MacOSPasteboardSnapshot {
-        let fileURLs: [URL]
-        if pasteboard.availableType(from: [Self.lazyFileMarker]) == nil {
-            let objects = pasteboard.readObjects(
-                forClasses: [NSURL.self],
-                options: [.urlReadingFileURLsOnly: true]
-            ) as? [NSURL]
-            fileURLs = objects?.map { $0 as URL } ?? []
-        } else {
-            fileURLs = []
-        }
+        let objects = pasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) as? [NSURL]
+        let fileURLs = objects?.map { $0 as URL } ?? []
         let image = fileURLs.isEmpty ? readImage() : nil
         return MacOSPasteboardSnapshot(
             text: pasteboard.string(forType: .string),
@@ -81,7 +61,6 @@ public final class MacOSPasteboardManager {
     }
 
     public func setText(_ text: String) {
-        retireLazyFileProviders()
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
         lastChangeCount = pasteboard.changeCount
@@ -89,7 +68,6 @@ public final class MacOSPasteboardManager {
 
     @discardableResult
     public func setImage(_ image: MacOSPasteboardImage) -> Bool {
-        retireLazyFileProviders()
         pasteboard.clearContents()
         let succeeded: Bool
         switch image {
@@ -105,28 +83,12 @@ public final class MacOSPasteboardManager {
     }
 
     @discardableResult
-    public func setLazyFileURLs(_ files: [MacOSLazyFile]) -> Bool {
-        guard !files.isEmpty else { return false }
-
-        let providers = files.map(LazyFileURLProvider.init)
-        let items = providers.map { provider in
-            let item = NSPasteboardItem()
-            item.setString("1", forType: Self.lazyFileMarker)
-            item.setDataProvider(provider, forTypes: [.fileURL])
-            return item
-        }
-
-        retireLazyFileProviders()
+    public func setFileURLs(_ urls: [URL]) -> Bool {
+        guard !urls.isEmpty else { return false }
         pasteboard.clearContents()
-        guard pasteboard.writeObjects(items) else { return false }
-        lazyFileProviders = providers
+        let succeeded = pasteboard.writeObjects(urls.map { $0 as NSURL })
         lastChangeCount = pasteboard.changeCount
-        return true
-    }
-
-    private func retireLazyFileProviders() {
-        lazyFileProviders.forEach { $0.retire() }
-        lazyFileProviders.removeAll()
+        return succeeded
     }
 
     private func readImage() -> MacOSPasteboardImage? {
@@ -178,44 +140,4 @@ public final class MacOSPasteboardManager {
         ]
     }
 
-}
-
-final class LazyFileURLProvider: NSObject, NSPasteboardItemDataProvider {
-    private let resolve: () -> URL?
-    private let didFinish: () -> Void
-    private let finishLock = NSLock()
-    private var finished = false
-
-    init(file: MacOSLazyFile) {
-        self.resolve = file.resolve
-        self.didFinish = file.didFinish
-    }
-
-    func pasteboard(
-        _ pasteboard: NSPasteboard?,
-        item: NSPasteboardItem,
-        provideDataForType type: NSPasteboard.PasteboardType
-    ) {
-        finishLock.lock()
-        let canResolve = !finished
-        finishLock.unlock()
-        guard canResolve else { return }
-        guard type == .fileURL, let url = resolve() else { return }
-        item.setString(url.absoluteString, forType: .fileURL)
-    }
-
-    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
-        retire()
-    }
-
-    func retire() {
-        finishLock.lock()
-        guard !finished else {
-            finishLock.unlock()
-            return
-        }
-        finished = true
-        finishLock.unlock()
-        didFinish()
-    }
 }
