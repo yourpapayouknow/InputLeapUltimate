@@ -20,9 +20,9 @@
 
 1. 前往[Release页面](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest)下载最新版的安装包：
    - macOS端下载 [InputLeap_macOS.dmg](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) 磁盘映像。
-   - Windows端下载 [InputLeapUltimate.msi](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) 安装包。
+   - Windows端下载 [InputLeap-1.1.1-x64.exe](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) 安装包。
 2. 在macOS上双击运行并打开 `.dmg`，将 `InputLeap.app` 拖入 `Applications` 文件夹。
-3. 在Windows上双击运行 `.msi` 引导完成安装。
+3. 在Windows上双击运行 `.exe` 引导完成安装。
 
 ## 系统要求
 
