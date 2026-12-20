@@ -2,7 +2,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="InputLeap"
            Manufacturer="InputLeap"
-           Version="1.0.2"
+           Version="1.1.1"
            UpgradeCode="7B2E4F1A-9C3D-4A58-B6E7-2F1D8C5A0314"
            Scope="perMachine"
            Compressed="yes">
