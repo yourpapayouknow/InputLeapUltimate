@@ -114,6 +114,11 @@ final class AppModel: ObservableObject {
         let items: [UUID: FileClipboardItem]
     }
 
+    private struct FileTransferReceiverKey: Equatable {
+        let role: AppRole
+        let destination: URL
+    }
+
     @Published var role: AppRole
     @Published var serverConfigType: ServerConfigType
     @Published var configFile: String
@@ -149,6 +154,7 @@ final class AppModel: ObservableObject {
     private var serverEngine: ServerSession
     private var clientEngine: ClientSession
     private var fileTransferReceiver: QUICFileTransferReceiver?
+    private var fileTransferReceiverKey: FileTransferReceiverKey?
     private var startTask: Task<Void, Never>?
     private var cachedTLSIdentity: ControlTLSIdentity?
     private var clipboardMonitorTask: Task<Void, Never>?
@@ -453,6 +459,7 @@ final class AppModel: ObservableObject {
         cancelIncomingFileOffer(notifyPeer: false, reason: "session stopped")
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
+        fileTransferReceiverKey = nil
         switch activeRole {
         case .server: serverEngine.stop()
         case .client: clientEngine.disconnect()
@@ -523,6 +530,7 @@ final class AppModel: ObservableObject {
             cancelIncomingFileOffer(notifyPeer: false, reason: "session ended")
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
+            fileTransferReceiverKey = nil
             activeRole = nil
             activeControlChannelUsesTLS = false
             controlChannelEncrypted = false
@@ -550,6 +558,7 @@ final class AppModel: ObservableObject {
             cancelIncomingFileOffer(notifyPeer: false, reason: "session failed")
             fileTransferReceiver?.stop()
             fileTransferReceiver = nil
+            fileTransferReceiverKey = nil
             activeRole = nil
             activeControlChannelUsesTLS = false
             controlChannelEncrypted = false
@@ -604,13 +613,25 @@ final class AppModel: ObservableObject {
     }
 
     private func refreshFileTransferReceiver() {
+        guard let activeRole, fileTransferEnabled else {
+            fileTransferReceiver?.stop()
+            fileTransferReceiver = nil
+            fileTransferReceiverKey = nil
+            return
+        }
+        let key = FileTransferReceiverKey(
+            role: activeRole,
+            destination: fileTransferDestinationURL
+        )
+        if fileTransferReceiver != nil, fileTransferReceiverKey == key {
+            return
+        }
         fileTransferReceiver?.stop()
         fileTransferReceiver = nil
-        guard let activeRole else { return }
-        guard fileTransferEnabled else { return }
+        fileTransferReceiverKey = nil
 
         do {
-            let destination = fileTransferDestinationURL
+            let destination = key.destination
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
             let security = try makeFileTransferSecurity(for: activeRole)
             let receiver = try QUICFileTransferReceiver(
@@ -639,6 +660,7 @@ final class AppModel: ObservableObject {
             )
             try receiver.start()
             fileTransferReceiver = receiver
+            fileTransferReceiverKey = key
         } catch {
             appendLog("WARNING", "File transfer receiver unavailable: \(error.localizedDescription)")
         }
