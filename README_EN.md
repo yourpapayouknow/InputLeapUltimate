@@ -20,9 +20,9 @@
 
 1. Head to the [Releases page](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) and download the latest packages:
    - For macOS: Download the `InputLeap_macOS.dmg` disk image.
-   - For Windows: Download the `InputLeapUltimate.msi` installer.
+   - For Windows: Download the `InputLeap-1.1.1-x64.exe` installer.
 2. On macOS, double-click to open `.dmg` and drag `InputLeap.app` into the `Applications` folder.
-3. On Windows, double-click `.msi` to guide through installation.
+3. On Windows, double-click `.exe` to guide through installation.
 
 ## System Requirements
 
