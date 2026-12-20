@@ -153,6 +153,7 @@ fn monitor() {
     let mut logon_session: u32 = u32::MAX;
     let mut observed_login: Option<(u32, String)> = None;
     let mut login_since: Option<Instant> = None;
+    let mut last_console_state: Option<(u32, Option<String>)> = None;
     let mut launched_ui: Option<(u32, String)> = None;
     let mut last_logon_attempt: Option<Instant> = None;
     let mut last_ui_attempt: Option<Instant> = None;
@@ -191,6 +192,11 @@ fn monitor() {
             }
         }
         let sid = console_user_sid(session);
+        let console_state = (session, sid.clone());
+        if last_console_state.as_ref() != Some(&console_state) {
+            last_console_state = Some(console_state);
+            stop_stale_user_ui(session);
+        }
         let data_dir = find_last_user_data_dir();
         let auto_start = data_dir
             .as_ref()
@@ -287,6 +293,54 @@ fn monitor() {
             }
         }
         std::thread::sleep(Duration::from_millis(700));
+    }
+}
+
+/* 单一控制权归属：只允许当前活动控制台会话内的用户界面树运行。
+ * 控制台会话/登录状态切换时（例如 RDP 断开后回到登录界面、切换用户），
+ * 旧会话（Disconnected）残留的 InputLeapUI 与 Job 内的用户 Agent 必须退出，
+ * 否则会与登录界面的 logon-client 争夺同名连接。 */
+fn stop_stale_user_ui(active_session: u32) {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE};
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return;
+        }
+        let mut entry: PROCESSENTRY32W = zeroed();
+        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snapshot, &mut entry) != 0;
+        while ok {
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|value| *value == 0)
+                .unwrap_or(0);
+            let name = String::from_utf16_lossy(&entry.szExeFile[..len]).to_ascii_lowercase();
+            if name == "inputleapui.exe" {
+                let mut session = u32::MAX;
+                if ProcessIdToSessionId(entry.th32ProcessID, &mut session) != 0
+                    && session != active_session
+                {
+                    let process = OpenProcess(PROCESS_TERMINATE, 0, entry.th32ProcessID);
+                    if !process.is_null() {
+                        let _ = TerminateProcess(process, 0);
+                        CloseHandle(process);
+                        log(&format!(
+                            "service: stopped stale UI in session {session} (active {active_session})"
+                        ));
+                    }
+                }
+            }
+            ok = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
     }
 }
 
