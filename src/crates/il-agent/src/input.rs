@@ -43,7 +43,7 @@ pub fn grab_foreground_under_cursor() {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DesktopBounds {
     pub x: i32,
     pub y: i32,

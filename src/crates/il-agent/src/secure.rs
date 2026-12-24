@@ -256,6 +256,7 @@ pub fn run_worker(pipe_name: &str, sid: &str) -> Result<()> {
         let mut buffer = [0u8; 8192];
         let mut first_input = true;
         let mut last_desktop_check = std::time::Instant::now() - Duration::from_secs(1);
+        let mut last_bounds = crate::input::DesktopBounds::current();
         loop {
             let mut read = 0u32;
             let ok = unsafe {
@@ -290,6 +291,12 @@ pub fn run_worker(pipe_name: &str, sid: &str) -> Result<()> {
                     if last_desktop_check.elapsed() > Duration::from_millis(50) {
                         last_desktop_check = std::time::Instant::now();
                         follow_input_desktop(&mut injector);
+                        /* 排布变化后 worker 收不到 WM_DISPLAYCHANGE，这里主动刷新映射。 */
+                        let bounds = crate::input::DesktopBounds::current();
+                        if bounds != last_bounds {
+                            last_bounds = bounds;
+                            injector.refresh_display();
+                        }
                     }
                     injector.apply(&message);
                     if crate::input::take_send_failures() > 0 {
