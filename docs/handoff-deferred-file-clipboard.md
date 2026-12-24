@@ -136,3 +136,11 @@ InputLeapUI.exe (C++/iwmeiUI)  ──创建 Job(kill-on-close)──▶ il-agent
 | 注入/坐标 | `win32/crates/il-agent/src/input.rs`（PMv2 + 物理绝对坐标） |
 | UI 进程树/生命周期 | `win32/ui/main.cpp`（`ensure_agent_started`/`request_agent_quit`/`apply_agent_status`） |
 | Mac 剪贴板监控与懒文件 | `inputleapultimate/Sources/InputLeapApp/AppModel.swift`、`InputLeapPlatform/MacOSPasteboardManager.swift`、`InputLeapApp/LazyFilePasteCoordinator.swift` |
+
+---
+
+## 9. 2026-12-24 稳定性修复
+
+- **QUIC 握手失败**：`quic.rs` 发送端曾硬编码 ALPN `inputleap`，与契约/TLS 配置/Mac 接收端的 `inputleap-file` 不一致，导致 Windows→Mac 文件粘贴时 `TLS alert error 46`。已改为使用 `il_proto::quic_wire::QUIC_ALPN`。
+- **多显示器控制死区**：Windows 端 `input.rs` 新增 `DisplayLayout`（`EnumDisplayMonitors` 采集每一块物理显示器，按行列聚类后分别切分协议包围盒并独立拉伸映射到各屏），消除混合高度多屏下包围盒空白区成为不可达死区的问题；Mac 端 `MacOSInputInjector.swift` 增加同构的 `MacOSDisplayLayout`。
+- **关闭 UI 导致 Agent 退出**：`main.cpp` 移除 `ui_run()` 结束后的 `request_agent_quit()` 与 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`；关闭按钮改为直接读取 `settings.json` 的 `MinimizeToTray`（true 隐藏窗口，false 关闭窗口），Agent 始终独立存活；打开设置页与保存设置后都会刷新内存设置缓存，取消回滚不再回到启动时旧值。
