@@ -34,7 +34,7 @@ struct AboutDialogView: View {
 
             HStack {
                 Text("Version:")
-                Text("1.1.1")
+                Text("1.1.2")
                 Spacer()
             }
 
