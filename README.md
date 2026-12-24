@@ -23,8 +23,8 @@
 ## 快速安装
 
 1. 前往 [Releases](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest) 下载对应平台的安装包：
-   - macOS：`InputLeap-1.1.1-macos.dmg`
-   - Windows：`InputLeap-1.1.1-x64.exe`
+   - macOS：`InputLeap-1.1.2-macos.dmg`
+   - Windows：`InputLeap-1.1.2-x64.exe`
 2. macOS 双击打开 `.dmg`，把 `InputLeap.app` 拖进「应用程序」；首次打开需右键选择「打开」。
 3. Windows 双击 `.exe` 按向导完成安装。
 4. 两端启动后在设置里填入对方 IP，确认证书指纹即可连接。
@@ -34,8 +34,8 @@
 ## 古法安装
 
 1. 前往[Release页面](https://github.com/yourpapayouknow/InputLeapUltimate/releases/latest)下载最新版的安装包：
-   - macOS端下载 `InputLeap-1.1.1-macos.dmg` 磁盘映像。
-   - Windows端下载 `InputLeap-1.1.1-x64.exe` 安装包。
+   - macOS端下载 `InputLeap-1.1.2-macos.dmg` 磁盘映像。
+   - Windows端下载 `InputLeap-1.1.2-x64.exe` 安装包。
 2. 在macOS上双击运行并打开 `.dmg`，将 `InputLeap.app` 拖入 `Applications` 文件夹。
 3. 在Windows上双击运行 `.exe` 引导完成安装。
 
