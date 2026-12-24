@@ -1,6 +1,6 @@
 use anyhow::{anyhow, Context, Result};
 use il_proto::quic_wire::{
-    validate_message_length, FileManifest, QuicFileMessage, QUIC_CHUNK_SIZE,
+    validate_message_length, FileManifest, QuicFileMessage, QUIC_ALPN, QUIC_CHUNK_SIZE,
     QUIC_MAXIMUM_FILE_SIZE, QUIC_MAXIMUM_MESSAGE_SIZE,
 };
 use sha2::{Digest, Sha256};
@@ -18,10 +18,6 @@ pub struct ReceivedFile {
 
 fn log(message: &str) {
     crate::log(message);
-}
-
-fn alpn_name() -> &'static str {
-    "inputleap"
 }
 
 async fn read_message(recv: &mut quinn::RecvStream) -> Result<QuicFileMessage> {
@@ -258,7 +254,8 @@ pub(crate) async fn send_to(
     let quic = quinn::crypto::rustls::QuicClientConfig::try_from(tls)?;
     let mut client = quinn::Endpoint::client("0.0.0.0:0".parse::<std::net::SocketAddr>()?)?;
     client.set_default_client_config(quinn::ClientConfig::new(Arc::new(quic)));
-    let connection = client.connect(remote, alpn_name())?.await?;
+    let alpn = std::str::from_utf8(QUIC_ALPN).context("QUIC ALPN is not UTF-8")?;
+    let connection = client.connect(remote, alpn)?.await?;
     let (mut send, mut recv) = connection.open_bi().await?;
     let file_size = tokio::fs::metadata(&source).await?.len();
     if file_size > QUIC_MAXIMUM_FILE_SIZE {

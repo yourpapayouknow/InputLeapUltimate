@@ -689,6 +689,9 @@ void about(AppState& state) {
     ui_msgbox(state.window, tr("about.title"), tr("about.text"), buttons, 1, 0, 0, UI_MSGBOX_ICON_INFO);
 }
 
+void apply_settings(AppState& state);
+void set_settings_status(AppState& state, const wchar_t* text, bool error);
+
 void titleMenu(AppState& state) {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, tr("menu.log"));
@@ -720,7 +723,18 @@ void titleMenu(AppState& state) {
             }
             break;
         }
-        case 2: showView(state, View::Settings); break;
+        case 2: {
+            const std::string fresh = read_settings_file();
+            if (!fresh.empty()) {
+                std::lock_guard<std::mutex> lock(g_agent_state.mutex);
+                g_agent_state.settings = fresh;
+            }
+            state.settingsLoaded = false;
+            apply_settings(state);
+            set_settings_status(state, L"", false);
+            showView(state, View::Settings);
+            break;
+        }
         case 3: ShowWindow(state.hwnd, SW_MINIMIZE); break;
         case 4:
             state.forceExit = true;
@@ -747,8 +761,7 @@ bool agent_reachable() {
     return true;
 }
 
-HANDLE g_agent_job = nullptr;
-
+/* 拉起常驻代理；代理独立于界面进程存活，界面关闭不结束代理。 */
 void ensure_agent_started() {
     if (agent_reachable()) return;
     const std::wstring directory = application_directory();
@@ -760,27 +773,9 @@ void ensure_agent_started() {
     PROCESS_INFORMATION info{};
     if (CreateProcessW(agent.c_str(), command.data(), nullptr, nullptr, FALSE,
                        CREATE_SUSPENDED, nullptr, directory.c_str(), &startup, &info)) {
-        if (!g_agent_job) {
-            g_agent_job = CreateJobObjectW(nullptr, nullptr);
-            if (g_agent_job) {
-                JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-                limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-                SetInformationJobObject(g_agent_job, JobObjectExtendedLimitInformation,
-                                        &limits, sizeof(limits));
-            }
-        }
-        if (g_agent_job) AssignProcessToJobObject(g_agent_job, info.hProcess);
         ResumeThread(info.hThread);
         CloseHandle(info.hThread);
         CloseHandle(info.hProcess);
-    }
-}
-
-void request_agent_quit() {
-    agent_request("{\"id\":99,\"command\":\"quit\"}");
-    for (int attempt = 0; attempt < 20; ++attempt) {
-        if (!agent_reachable()) return;
-        Sleep(50);
     }
 }
 
@@ -1540,6 +1535,13 @@ void save_settings_from_ui(AppState& state) {
             g_lang = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE ? Lang::Zh : Lang::En;
         }
         apply_language();
+        {
+            const std::string saved = read_settings_file();
+            if (!saved.empty()) {
+                std::lock_guard<std::mutex> lock(g_agent_state.mutex);
+                g_agent_state.settings = saved;
+            }
+        }
         set_status(state, "status.applying", "msg.settingsSaved", StatusTone::Muted);
         showView(state, View::Main);
     } else {
@@ -2446,7 +2448,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int) {
     ui_window_on_close_request(state.window, [](UiWindow, void* data) -> int {
         auto& app = *static_cast<AppState*>(data);
         if (app.forceExit) return 1;
-        if (app.minimizeToTray) {
+        /* 以磁盘设置为准：保存后的勾选立即对关闭按钮生效，不受内存时点影响。 */
+        const std::string persisted = read_settings_file();
+        const bool minimize_to_tray = json_bool(persisted, "MinimizeToTray");
+        app.minimizeToTray = minimize_to_tray;
+        if (minimize_to_tray) {
             ShowWindow(app.hwnd, SW_HIDE);
             return 0;
         }
@@ -2547,7 +2553,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int) {
         if (lstrcmpW(args, L"--settings") == 0) showView(state, View::Settings);
         if (lstrcmpW(args, L"--server-config") == 0) showView(state, View::ServerConfig);
         result = ui_run();
-        request_agent_quit();
     }
     KillTimer(state.hwnd, 1);
     g_app = nullptr;

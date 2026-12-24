@@ -2,6 +2,10 @@ use il_proto::Message;
 use std::collections::HashSet;
 use std::mem::zeroed;
 use std::sync::atomic::{AtomicBool, Ordering};
+use windows_sys::Win32::Foundation::{BOOL, LPARAM, RECT, TRUE};
+use windows_sys::Win32::Graphics::Gdi::{
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+};
 use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
@@ -87,6 +91,224 @@ impl DesktopBounds {
             (self.y + y as i32).clamp(self.y, self.y + self.height - 1),
         )
     }
+}
+
+/* 多显示器逻辑布局：把物理显示器按行列切分映射到协议包围盒的对应单元。
+ * 相邻列/行等比例分得协议轴区间，每块屏独立拉伸填满自己的逻辑单元，
+ * 避免不同高度并排时的包围盒空白区变成不可达死区。 */
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenCell {
+    pub logical_x: i32,
+    pub logical_y: i32,
+    pub logical_w: i32,
+    pub logical_h: i32,
+    pub physical_x: i32,
+    pub physical_y: i32,
+    pub physical_w: i32,
+    pub physical_h: i32,
+}
+
+#[derive(Debug, Clone)]
+pub struct DisplayLayout {
+    pub bounds: DesktopBounds,
+    pub cells: Vec<ScreenCell>,
+}
+
+impl DisplayLayout {
+    pub fn single(bounds: DesktopBounds) -> Self {
+        let width = bounds.width.max(1);
+        let height = bounds.height.max(1);
+        Self {
+            bounds,
+            cells: vec![ScreenCell {
+                logical_x: 0,
+                logical_y: 0,
+                logical_w: width,
+                logical_h: height,
+                physical_x: bounds.x,
+                physical_y: bounds.y,
+                physical_w: width,
+                physical_h: height,
+            }],
+        }
+    }
+
+    /* 枚举当前物理显示器矩形并构造列/行切分后的逻辑单元。 */
+    pub fn current(bounds: DesktopBounds) -> Self {
+        let mut rects: Vec<(i32, i32, i32, i32)> = Vec::new();
+        unsafe extern "system" fn callback(
+            monitor: HMONITOR,
+            _dc: HDC,
+            _rect: *mut RECT,
+            data: LPARAM,
+        ) -> BOOL {
+            let list = &mut *(data as *mut Vec<(i32, i32, i32, i32)>);
+            let mut info: MONITORINFO = zeroed();
+            info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if GetMonitorInfoW(monitor, &mut info) != 0 {
+                let r = info.rcMonitor;
+                let width = (r.right - r.left).max(1);
+                let height = (r.bottom - r.top).max(1);
+                list.push((r.left, r.top, width, height));
+            }
+            TRUE
+        }
+        let _ = unsafe {
+            EnumDisplayMonitors(
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                Some(callback),
+                &mut rects as *mut Vec<(i32, i32, i32, i32)> as LPARAM,
+            )
+        };
+        rects.retain(|(x, y, w, h)| {
+            *w > 0
+                && *h > 0
+                && *x < bounds.x + bounds.width
+                && *y < bounds.y + bounds.height
+                && *x + *w > bounds.x
+                && *y + *h > bounds.y
+        });
+        if rects.len() <= 1 {
+            return Self::single(bounds);
+        }
+        Self::build(bounds, &rects)
+    }
+
+    /* 行/列聚类：x 区间重叠的屏归为一列，y 区间重叠的屏归为一行。 */
+    fn build(bounds: DesktopBounds, rects: &[(i32, i32, i32, i32)]) -> Self {
+        let mut columns: Vec<(i32, i32, i32)> = Vec::new(); // (left, right, width)
+        for &(x, _, w, _) in rects {
+            let right = x + w;
+            if let Some(column) = columns
+                .iter_mut()
+                .find(|(left, r, _)| x < *r && right > *left)
+            {
+                column.0 = column.0.min(x);
+                column.1 = column.1.max(right);
+                column.2 = column.2.max(w);
+            } else {
+                columns.push((x, right, w));
+            }
+        }
+        columns.sort_by_key(|column| column.0);
+        let mut rows: Vec<(i32, i32, i32)> = Vec::new(); // (top, bottom, height)
+        for &(_, y, _, h) in rects {
+            let bottom = y + h;
+            if let Some(row) = rows
+                .iter_mut()
+                .find(|(top, b, _)| y < *b && bottom > *top)
+            {
+                row.0 = row.0.min(y);
+                row.1 = row.1.max(bottom);
+                row.2 = row.2.max(h);
+            } else {
+                rows.push((y, bottom, h));
+            }
+        }
+        rows.sort_by_key(|row| row.0);
+        let column_ranges = split_axis(columns.iter().map(|c| c.2).collect(), bounds.width);
+        let row_ranges = split_axis(rows.iter().map(|r| r.2).collect(), bounds.height);
+        let mut cells = Vec::with_capacity(rects.len());
+        for &(x, y, w, h) in rects {
+            let column = columns
+                .iter()
+                .position(|(left, right, _)| x < *right && x + w > *left)
+                .unwrap_or(0);
+            let row = rows
+                .iter()
+                .position(|(top, bottom, _)| y < *bottom && y + h > *top)
+                .unwrap_or(0);
+            let (lx, lw) = column_ranges[column];
+            let (ly, lh) = row_ranges[row];
+            cells.push(ScreenCell {
+                logical_x: lx,
+                logical_y: ly,
+                logical_w: lw.max(1),
+                logical_h: lh.max(1),
+                physical_x: x,
+                physical_y: y,
+                physical_w: w.max(1),
+                physical_h: h.max(1),
+            });
+        }
+        Self { bounds, cells }
+    }
+
+    pub fn size(&self) -> (u16, u16) {
+        (
+            self.bounds.width.clamp(1, u16::MAX as i32) as u16,
+            self.bounds.height.clamp(1, u16::MAX as i32) as u16,
+        )
+    }
+
+    /* 协议坐标（相对虚拟桌面左上角）映射到物理屏幕像素。 */
+    pub fn protocol_to_physical(&self, x: u16, y: u16) -> (i32, i32) {
+        let max_x = self.bounds.width.max(1) - 1;
+        let max_y = self.bounds.height.max(1) - 1;
+        let x = (x as i32).clamp(0, max_x);
+        let y = (y as i32).clamp(0, max_y);
+        let cell = self
+            .cells
+            .iter()
+            .find(|cell| {
+                x >= cell.logical_x
+                    && x < cell.logical_x + cell.logical_w
+                    && y >= cell.logical_y
+                    && y < cell.logical_y + cell.logical_h
+            })
+            .unwrap_or(&self.cells[0]);
+        let local_x = (x - cell.logical_x).clamp(0, cell.logical_w - 1);
+        let local_y = (y - cell.logical_y).clamp(0, cell.logical_h - 1);
+        let physical_x = cell.physical_x
+            + scale_axis(local_x, cell.logical_w, cell.physical_w);
+        let physical_y = cell.physical_y
+            + scale_axis(local_y, cell.logical_h, cell.physical_h);
+        (
+            physical_x.clamp(cell.physical_x, cell.physical_x + cell.physical_w - 1),
+            physical_y.clamp(cell.physical_y, cell.physical_y + cell.physical_h - 1),
+        )
+    }
+
+    #[cfg(test)]
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        self.cells.iter().any(|cell| {
+            x >= cell.logical_x
+                && x < cell.logical_x + cell.logical_w
+                && y >= cell.logical_y
+                && y < cell.logical_y + cell.logical_h
+        })
+    }
+}
+
+fn scale_axis(local: i32, logical: i32, physical: i32) -> i32 {
+    if logical <= 1 {
+        return 0;
+    }
+    let scaled = local as i64 * (physical as i64 - 1) / (logical as i64 - 1);
+    scaled.clamp(0, physical as i64 - 1) as i32
+}
+
+/* 各列/行按物理尺寸比例切分协议轴 [0, total)，末段贴齐 total。 */
+fn split_axis(sizes: Vec<i32>, total: i32) -> Vec<(i32, i32)> {
+    let count = sizes.len().max(1);
+    let total = total.max(1);
+    let sum: i64 = sizes.iter().map(|size| (*size).max(1) as i64).sum::<i64>().max(1);
+    let mut ranges = Vec::with_capacity(count);
+    let mut cursor = 0i64;
+    for index in 0..count {
+        let next = if index + 1 == count {
+            total as i64
+        } else {
+            let weight = sizes.get(index).copied().unwrap_or(1).max(1) as i64;
+            cursor + (total as i64) * weight / sum
+        };
+        let start = cursor.clamp(0, total as i64 - 1) as i32;
+        let end = next.clamp(start as i64 + 1, total as i64) as i32;
+        ranges.push((start, end - start));
+        cursor = next;
+    }
+    ranges
 }
 
 static DISPLAY_DIRTY: AtomicBool = AtomicBool::new(false);
@@ -257,16 +479,19 @@ pub struct InputInjector {
     pressed_keys: HashSet<u16>,
     pressed_buttons: HashSet<u8>,
     bounds: DesktopBounds,
+    layout: DisplayLayout,
     dpi: u32,
 }
 
 impl Default for InputInjector {
     fn default() -> Self {
+        let bounds = DesktopBounds::current();
         Self {
             pressed_modifiers: HashSet::new(),
             pressed_keys: HashSet::new(),
             pressed_buttons: HashSet::new(),
-            bounds: DesktopBounds::current(),
+            bounds,
+            layout: DisplayLayout::current(bounds),
             dpi: DesktopBounds::current_dpi(),
         }
     }
@@ -285,11 +510,12 @@ impl InputInjector {
 
     pub fn refresh_display(&mut self) {
         self.bounds = DesktopBounds::current();
+        self.layout = DisplayLayout::current(self.bounds);
         self.dpi = DesktopBounds::current_dpi();
     }
 
     pub fn protocol_size(&self) -> (u16, u16) {
-        self.bounds.protocol_size(self.dpi)
+        self.layout.size()
     }
 
     fn modifier_keys(mask: u16) -> Vec<(u16, u16)> {
@@ -355,7 +581,7 @@ impl InputInjector {
 
     pub fn mouse_absolute(&self, x: u16, y: u16) {
         let bounds = self.bounds;
-        let (px, py) = bounds.protocol_to_physical(x, y, self.dpi);
+        let (px, py) = self.layout.protocol_to_physical(x, y);
         let normalized_x =
             ((px - bounds.x) as i64 * 65535 / (bounds.width as i64 - 1).max(1)) as i32;
         let normalized_y =
@@ -482,5 +708,57 @@ mod tests {
             height: 100_000,
         };
         assert_eq!(bounds.protocol_size(96), (u16::MAX, u16::MAX));
+    }
+
+    /* 不同高度横向并排：底部空白由右屏纵向拉伸填满，右屏底边就是协议底边。 */
+    #[test]
+    fn mixed_height_side_by_side_maps_bottom_to_each_screen_bottom() {
+        let bounds = DesktopBounds {
+            x: -2732,
+            y: -235,
+            width: 6172,
+            height: 2048,
+        };
+        let layout = DisplayLayout::build(
+            bounds,
+            &[(-2732, -235, 2732, 2048), (0, 0, 3440, 1440)],
+        );
+        assert_eq!(layout.size(), (6172, 2048));
+        assert_eq!(layout.protocol_to_physical(0, 2047), (-2732, 1812));
+        assert_eq!(layout.protocol_to_physical(6171, 2047), (3439, 1439));
+        assert_eq!(layout.protocol_to_physical(2732, 2047), (0, 1439));
+        assert_eq!(layout.protocol_to_physical(6171, 0), (3439, 0));
+        assert!(layout.contains(3086, 2047));
+    }
+
+    /* 上下并排：按行切分，左右边缘贴齐各自屏幕的物理左右边。 */
+    #[test]
+    fn stacked_screens_split_rows() {
+        let bounds = DesktopBounds {
+            x: 0,
+            y: 0,
+            width: 2560,
+            height: 3240,
+        };
+        let layout = DisplayLayout::build(
+            bounds,
+            &[(0, 0, 1920, 1080), (0, 1080, 2560, 2160)],
+        );
+        assert_eq!(layout.protocol_to_physical(2559, 0), (1919, 0));
+        assert_eq!(layout.protocol_to_physical(2559, 3239), (2559, 3239));
+        assert_eq!(layout.protocol_to_physical(0, 1080), (0, 1080));
+    }
+
+    #[test]
+    fn single_screen_layout_matches_identity() {
+        let bounds = DesktopBounds {
+            x: -1280,
+            y: 0,
+            width: 3840,
+            height: 2160,
+        };
+        let layout = DisplayLayout::single(bounds);
+        assert_eq!(layout.protocol_to_physical(0, 0), (-1280, 0));
+        assert_eq!(layout.protocol_to_physical(3839, 2159), (2559, 2159));
     }
 }
