@@ -601,7 +601,11 @@ public final class QUICFileTransferReceiver: @unchecked Sendable {
                     }
                 }
                 transferTasks[id] = task
-            case .failed, .cancelled:
+            case .failed(let error):
+                print("QUIC receiver connection failed: \(error)")
+                connections.removeValue(forKey: id)
+                transferTasks.removeValue(forKey: id)?.cancel()
+            case .cancelled:
                 connections.removeValue(forKey: id)
                 transferTasks.removeValue(forKey: id)?.cancel()
             default:

@@ -60,6 +60,31 @@ struct PlatformTests {
         #expect(MacOSKeyMap.cgEventFlagsToMask(MacOSKeyMap.maskToCGEventFlags(mask)) == mask)
     }
 
+    /* 不同高度横向并排：每列独立拉伸到逻辑全高，协议底边始终映射到对应屏底边。 */
+    @Test func testDisplayLayoutMapsMixedHeightScreensWithoutDeadZone() {
+        let layout = MacOSDisplayLayout.build(
+            originX: -2732,
+            originY: -235,
+            width: 6172,
+            height: 2048,
+            rects: [
+                (-2732, -235, 2732, 2048),
+                (0, 0, 3440, 1440),
+            ]
+        )
+        #expect(layout.physicalPoint(x: 0, y: 2047) == CGPoint(x: -2732, y: 1812))
+        #expect(layout.physicalPoint(x: 6171, y: 2047) == CGPoint(x: 3439, y: 1439))
+        #expect(layout.physicalPoint(x: 2732, y: 2047) == CGPoint(x: 0, y: 1439))
+        #expect(layout.physicalPoint(x: 6171, y: 0) == CGPoint(x: 3439, y: 0))
+    }
+
+    @Test func testDisplayLayoutSingleScreenIsIdentity() {
+        let bounds = MacOSDisplayBounds(x: -1280, y: 0, width: 3840, height: 2160)
+        let layout = MacOSDisplayLayout.single(bounds)
+        #expect(layout.physicalPoint(x: 0, y: 0) == CGPoint(x: -1280, y: 0))
+        #expect(layout.physicalPoint(x: 3839, y: 2159) == CGPoint(x: 2559, y: 2159))
+    }
+
     @Test func testMouseModifierStateTracksKeyMasks() {
         let injector = MacOSInputInjector()
 
