@@ -1,8 +1,8 @@
 ; InputLeap Windows installer (Inno Setup 6.7.4+)
-; Build: packaging\build-installer.ps1  (or ISCC.exe /DMyAppVersion=1.1.1 InputLeap.iss)
+; Build: packaging\build-installer.ps1  (or ISCC.exe /DMyAppVersion=1.1.2 InputLeap.iss)
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.1"
+  #define MyAppVersion "1.1.2"
 #endif
 
 [Setup]
